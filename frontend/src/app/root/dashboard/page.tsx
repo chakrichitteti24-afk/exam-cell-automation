@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   Users,
@@ -94,6 +94,20 @@ export default function RootDashboardPage() {
   const assignedInvigilators = invigilators.filter((i) => i.assigned_room).length;
   const scheduledExams = exams.filter((e) => e.status === "SCHEDULED");
 
+  const examSessions = useMemo(() => {
+    const map = new Map<string, ApiExam[]>();
+    exams.forEach((ex) => {
+      const key = `${ex.exam_date} • ${ex.session || "FN"}`;
+      const list = map.get(key) || [];
+      list.push(ex);
+      map.set(key, list);
+    });
+    return Array.from(map.entries()).map(([sessionName, sessionExams]) => ({
+      sessionName,
+      sessionExams,
+    }));
+  }, [exams]);
+
   /* ── Handlers ── */
   const handleRunSeatingEngine = async () => {
     if (exams.length === 0 || rooms.length === 0) return;
@@ -106,6 +120,7 @@ export default function RootDashboardPage() {
           room_ids: roomIds,
           strategy: "MULTI_BRANCH_MIXING",
           arrangement_direction: "COLUMN_WISE",
+          shuffle_students: true,
         });
       } else {
         await api.allocation.generate({
@@ -113,6 +128,7 @@ export default function RootDashboardPage() {
           room_ids: roomIds,
           strategy: "MULTI_BRANCH_MIXING",
           arrangement_direction: "COLUMN_WISE",
+          shuffle_students: true,
         });
       }
       const updatedSummary = await api.allocation.getSummary();
@@ -134,6 +150,7 @@ export default function RootDashboardPage() {
         arrangement_direction: "COLUMN_WISE",
         room_ids: roomIds,
         auto_assign_invigilators: true,
+        shuffle_students: true,
       });
       setLaunchResult(res);
       setShowLaunchModal(true);
@@ -575,7 +592,7 @@ export default function RootDashboardPage() {
               <p className="text-xs text-slate-500 mt-1">
                 {exams.length === 0
                   ? "No examination sessions created"
-                  : `${activeExams} scheduled sessions`}
+                  : `${examSessions.length} session groups • ${activeExams} active`}
               </p>
             </div>
 

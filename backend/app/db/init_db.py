@@ -14,6 +14,7 @@ STANDARD_DEPARTMENTS = [
     ("EEE",   "Electrical & Electronics Engineering"),
     ("MECH",  "Mechanical Engineering"),
     ("CIVIL", "Civil Engineering"),
+    ("MBA",   "Master of Business Administration"),
 ]
 
 def create_admin_user(
@@ -56,6 +57,16 @@ def init_db(db: Session, force: bool = False) -> None:
     """
     # 1. Create tables if they do not exist
     Base.metadata.create_all(bind=engine)
+
+    # 1b. Schema migrations for existing databases
+    from sqlalchemy import inspect, text
+    inspector = inspect(engine)
+    if "exams" in inspector.get_table_names():
+        exam_cols = [c["name"] for c in inspector.get_columns("exams")]
+        if "arrangement_direction" not in exam_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE exams ADD COLUMN arrangement_direction VARCHAR(50) DEFAULT 'COLUMN_WISE'"))
+                conn.commit()
 
     # 2. Ensure standard institutional departments exist
     for code, name in STANDARD_DEPARTMENTS:

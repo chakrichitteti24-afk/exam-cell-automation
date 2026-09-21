@@ -32,6 +32,34 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# OWASP A05 Security Headers & Audit Logging Middleware
+from fastapi import Request
+import time
+import logging
+
+logger = logging.getLogger("audit")
+
+@app.middleware("http")
+async def add_security_headers_and_audit(request: Request, call_next):
+    # 1. Audit Logging for State-Changing Operations (OWASP A09)
+    if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
+        client_ip = request.client.host if request.client else "unknown"
+        path = request.url.path
+        logger.info(f"[AUDIT] {request.method} {path} initiated from {client_ip}")
+
+    # Process request
+    response = await call_next(request)
+
+    # 2. OWASP A05 Security Response Headers
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+
+    return response
+
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 @app.get("/")

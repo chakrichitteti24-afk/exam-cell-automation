@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api, ApiStudentDeskSlip } from "@/lib/api";
+import QRCode from "qrcode";
 
 export default function StudentDashboardPage() {
   const { user } = useAuth();
@@ -28,6 +29,24 @@ export default function StudentDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
+
+  useEffect(() => {
+    if (deskSlip?.qr_payload) {
+      QRCode.toDataURL(deskSlip.qr_payload, {
+        width: 200,
+        margin: 1,
+        color: {
+          dark: "#1e3a8a",
+          light: "#ffffff",
+        },
+      })
+        .then((url) => setQrDataUrl(url))
+        .catch((err) => console.error("QR generation failed", err));
+    } else {
+      setQrDataUrl("");
+    }
+  }, [deskSlip?.qr_payload]);
 
   useEffect(() => {
     async function loadDeskSlip() {
@@ -633,20 +652,17 @@ export default function StudentDashboardPage() {
 
           {/* Bento Row 4: Cryptographic QR Code & Verification Block */}
           <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-5 shadow-xs flex flex-col sm:flex-row items-center gap-5">
-            {/* QR Matrix Representation */}
-            <div className="h-24 w-24 shrink-0 rounded-xl bg-blue-50 border border-blue-200 p-2.5 flex flex-col items-center justify-center shadow-xs">
-              <div className="grid grid-cols-5 gap-1 w-full h-full">
-                {Array.from({ length: 25 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className={`rounded-xs ${
-                      (i % 2 === 0 || i === 7 || i === 11 || i === 13 || i === 18)
-                        ? "bg-blue-600"
-                        : "bg-blue-100"
-                    }`}
-                  />
-                ))}
-              </div>
+            {/* Real Scannable QR Code */}
+            <div className="h-28 w-28 shrink-0 rounded-xl bg-white border border-blue-200 p-1.5 flex items-center justify-center shadow-xs">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={`QR Verification Pass for ${candidateRoll}`}
+                  className="w-full h-full object-contain rounded-lg"
+                />
+              ) : (
+                <div className="text-[10px] text-slate-400 font-mono text-center">Generating QR...</div>
+              )}
             </div>
 
             {/* Cryptographic Details */}

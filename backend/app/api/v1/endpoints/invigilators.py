@@ -140,7 +140,17 @@ def assign_invigilator_duty(
 
     # 1. Determine target exams
     if payload.exam_id:
-        target_exam_ids = [payload.exam_id]
+        target_exam = db.execute(select(Exam).where(Exam.id == payload.exam_id)).scalar_one_or_none()
+        if target_exam:
+            concurrent = db.execute(
+                select(Exam.id).where(
+                    Exam.exam_date == target_exam.exam_date,
+                    Exam.session == target_exam.session
+                )
+            ).scalars().all()
+            target_exam_ids = list(set([target_exam.id] + list(concurrent)))
+        else:
+            target_exam_ids = [payload.exam_id]
     else:
         session_exams = db.execute(
             select(Exam.id).where(Exam.status.in_(["ACTIVE", "SCHEDULED"]))
@@ -158,11 +168,19 @@ def assign_invigilator_duty(
         all_rooms = list(db.execute(select(Room).order_by(Room.room_number)).scalars().all())
         all_invigilators = list(db.execute(select(Invigilator)).scalars().all())
 
-        # Determine target rooms (either Root-selected or all rooms)
+        # Determine target rooms (either Root-selected or utilized rooms with student allocations)
         if payload.selected_room_ids and len(payload.selected_room_ids) > 0:
             target_rooms = [r for r in all_rooms if r.id in payload.selected_room_ids]
         else:
-            target_rooms = all_rooms
+            allocated_room_ids = set(
+                db.execute(
+                    select(StudentAllocation.room_id).where(StudentAllocation.exam_id.in_(target_exam_ids))
+                ).scalars().all()
+            )
+            if allocated_room_ids:
+                target_rooms = [r for r in all_rooms if r.id in allocated_room_ids]
+            else:
+                target_rooms = all_rooms
 
         # Determine available faculty pool (strictly Root-selected if provided)
         if payload.selected_invigilator_ids and len(payload.selected_invigilator_ids) > 0:
@@ -232,7 +250,8 @@ def assign_invigilator_duty(
                     "room_id": room.id,
                     "room_number": room.room_number
                 })
-                for eid in target_exam_ids:
+                room_eids = set(a.exam_id for a in st_allocs) if st_allocs else set(target_exam_ids)
+                for eid in (room_eids or target_exam_ids):
                     alloc = InvigilatorAllocation(
                         exam_id=eid,
                         invigilator_id=chosen.id,
@@ -314,7 +333,15 @@ def assign_invigilator_duty(
     )
     db.flush()
 
-    for eid in target_exam_ids:
+    st_allocs = db.execute(
+        select(StudentAllocation.exam_id).where(
+            StudentAllocation.room_id == room.id,
+            StudentAllocation.exam_id.in_(target_exam_ids)
+        )
+    ).scalars().all()
+    applicable_eids = set(st_allocs) if st_allocs else set(target_exam_ids)
+
+    for eid in (applicable_eids or target_exam_ids):
         alloc = InvigilatorAllocation(
             exam_id=eid,
             invigilator_id=inv.id,

@@ -35,6 +35,8 @@ gkce_exam_cell.db
 .env
 .env*.local
 *.pem
+.jwt_secret
+backend/.jwt_secret
 CREDENTIALS.md
 backend/*.json
 backend/*.tsv

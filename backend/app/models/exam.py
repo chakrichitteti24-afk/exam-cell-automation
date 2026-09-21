@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 from sqlalchemy import String, Integer, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
@@ -18,6 +18,7 @@ class Exam(Base):
     academic_year: Mapped[str] = mapped_column(String(50), default="2026-2027")
     semester: Mapped[int] = mapped_column(Integer, default=5)
     status: Mapped[str] = mapped_column(String(50), default="SCHEDULED") # SCHEDULED, ACTIVE, COMPLETED
+    arrangement_direction: Mapped[Optional[str]] = mapped_column(String(50), default="COLUMN_WISE")
 
     # Relationships
     registered_students: Mapped[List["ExamStudent"]] = relationship("ExamStudent", back_populates="exam", cascade="all, delete-orphan")

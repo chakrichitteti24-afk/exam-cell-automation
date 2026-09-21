@@ -151,6 +151,7 @@ export interface ApiSeatStudent {
   attendance_status?: string;
   subject_code?: string;
   subject_name?: string;
+  exam_id?: number;
 }
 
 export interface ApiBenchSeating {
@@ -195,7 +196,7 @@ export interface ApiStudentDeskSlip {
   room_id: number;
   room_number: string;
   block: string;
-  floor: number;
+  floor: number | string;
   bench_number: number;
   seat_number: number;
   seat_label: string;
@@ -307,8 +308,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     }
 
     const isAuthLogin = endpoint.includes("/auth/login");
-    const isUserNotFound = typeof errorDetail === "string" && errorDetail.toLowerCase().includes("user not found");
-    if (!isAuthLogin && (response.status === 401 || isUserNotFound) && typeof window !== "undefined") {
+    if (!isAuthLogin && response.status === 401 && typeof window !== "undefined") {
       tokenStorage.clear();
       localStorage.removeItem("gkce_exam_cell_auth_session");
       if (window.location.pathname !== "/login") {
@@ -480,6 +480,7 @@ export const api = {
       strategy?: string;
       arrangement_direction?: string;
       auto_assign_invigilators?: boolean;
+      shuffle_students?: boolean;
     }): Promise<ApiExamLaunchResponse> =>
       request<ApiExamLaunchResponse>("/exams/launch", {
         method: "POST",
@@ -499,6 +500,7 @@ export const api = {
       exam_subdivision?: "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY";
       strategy?: string;
       arrangement_direction?: string;
+      shuffle_students?: boolean;
     }): Promise<ApiAllocationRunSummary> =>
       request<ApiAllocationRunSummary>("/allocation/generate", {
         method: "POST",
@@ -568,8 +570,8 @@ export function mapApiMatrixToRoomMatrix(apiM: ApiRoomSeatingMatrix, examId: num
     benches: apiM.benches.map((b) => {
       const s1 = b.seat1
         ? {
-            id: `alloc-${examId}-${b.seat1.student_id}`,
-            examId: String(examId),
+            id: `alloc-${b.seat1.exam_id || examId}-${b.seat1.student_id}`,
+            examId: String(b.seat1.exam_id || examId),
             studentId: String(b.seat1.student_id),
             studentRoll: b.seat1.roll_number,
             studentName: b.seat1.name,
@@ -587,8 +589,8 @@ export function mapApiMatrixToRoomMatrix(apiM: ApiRoomSeatingMatrix, examId: num
 
       const s2 = b.seat2
         ? {
-            id: `alloc-${examId}-${b.seat2.student_id}`,
-            examId: String(examId),
+            id: `alloc-${b.seat2.exam_id || examId}-${b.seat2.student_id}`,
+            examId: String(b.seat2.exam_id || examId),
             studentId: String(b.seat2.student_id),
             studentRoll: b.seat2.roll_number,
             studentName: b.seat2.name,

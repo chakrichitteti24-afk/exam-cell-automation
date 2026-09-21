@@ -20,8 +20,24 @@ def mark_student_attendance(
 ):
     """
     Mark student examination attendance (PRESENT, ABSENT, MALPRACTICE).
-    Enforces room sandboxing for invigilators: must be assigned to this room.
+    Enforces room sandboxing for invigilators: must be assigned to this room for this session.
+    Supports concurrent multi-exam rooms seamlessly.
     """
+    from app.models.exam import Exam
+
+    # Resolve concurrent session exams
+    base_exam = db.execute(select(Exam).where(Exam.id == payload.exam_id)).scalar_one_or_none()
+    concurrent_exam_ids = [payload.exam_id]
+    if base_exam:
+        s_exams = db.execute(
+            select(Exam.id).where(
+                Exam.exam_date == base_exam.exam_date,
+                Exam.session == base_exam.session
+            )
+        ).scalars().all()
+        if s_exams:
+            concurrent_exam_ids = list(s_exams)
+
     inv_id = None
     if current_user.role == "INVIGILATOR":
         inv = db.execute(select(Invigilator).where(Invigilator.user_id == current_user.id)).scalar_one_or_none()
@@ -29,11 +45,12 @@ def mark_student_attendance(
             raise HTTPException(status_code=403, detail="Invigilator profile not found.")
         inv_id = inv.id
 
-        # Verify duty assignment in this room
+        # Verify duty assignment in this room for this examination session
         assignment = db.execute(
             select(InvigilatorAllocation).where(
                 InvigilatorAllocation.invigilator_id == inv.id,
-                InvigilatorAllocation.room_id == payload.room_id
+                InvigilatorAllocation.room_id == payload.room_id,
+                InvigilatorAllocation.exam_id.in_(concurrent_exam_ids)
             )
         ).first()
         if not assignment:
@@ -42,12 +59,12 @@ def mark_student_attendance(
                 detail="Access Denied: You are not authorized to mark attendance for this room."
             )
 
-    # Verify student is allocated in this room
+    # Verify student is allocated in this room (checking matching or concurrent session exam)
     alloc = db.execute(
         select(StudentAllocation).where(
-            StudentAllocation.exam_id == payload.exam_id,
             StudentAllocation.student_id == payload.student_id,
-            StudentAllocation.room_id == payload.room_id
+            StudentAllocation.room_id == payload.room_id,
+            StudentAllocation.exam_id.in_(concurrent_exam_ids)
         )
     ).scalar_one_or_none()
     if not alloc:
@@ -56,17 +73,19 @@ def mark_student_attendance(
             detail="Student is not allocated in this examination room."
         )
 
-    # Upsert attendance record
+    effective_exam_id = alloc.exam_id
+
+    # Upsert attendance record under the student's actual exam ID
     record = db.execute(
         select(AttendanceRecord).where(
-            AttendanceRecord.exam_id == payload.exam_id,
+            AttendanceRecord.exam_id == effective_exam_id,
             AttendanceRecord.student_id == payload.student_id
         )
     ).scalar_one_or_none()
 
     if not record:
         record = AttendanceRecord(
-            exam_id=payload.exam_id,
+            exam_id=effective_exam_id,
             student_id=payload.student_id,
             room_id=payload.room_id,
             status=payload.status,
@@ -86,6 +105,7 @@ def mark_student_attendance(
     return {
         "success": True,
         "student_id": payload.student_id,
+        "exam_id": effective_exam_id,
         "status": record.status,
         "marked_at": record.marked_at.isoformat()
     }
@@ -99,8 +119,23 @@ def get_room_attendance_summary(
 ):
     """
     Get summary headcount of present, absent, and total candidates in a room.
-    Enforces room sandboxing for invigilators.
+    Enforces room sandboxing for invigilators and includes all concurrent session exams.
     """
+    from app.models.exam import Exam
+
+    # Resolve concurrent session exams so multi-branch rooms reflect full headcount
+    base_exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+    concurrent_exam_ids = [exam_id]
+    if base_exam:
+        session_exams = db.execute(
+            select(Exam.id).where(
+                Exam.exam_date == base_exam.exam_date,
+                Exam.session == base_exam.session
+            )
+        ).scalars().all()
+        if session_exams:
+            concurrent_exam_ids = list(session_exams)
+
     if current_user.role == "INVIGILATOR":
         inv = db.execute(select(Invigilator).where(Invigilator.user_id == current_user.id)).scalar_one_or_none()
         if not inv:
@@ -108,7 +143,8 @@ def get_room_attendance_summary(
         assignment = db.execute(
             select(InvigilatorAllocation).where(
                 InvigilatorAllocation.invigilator_id == inv.id,
-                InvigilatorAllocation.room_id == room_id
+                InvigilatorAllocation.room_id == room_id,
+                InvigilatorAllocation.exam_id.in_(concurrent_exam_ids)
             )
         ).first()
         if not assignment:
@@ -119,8 +155,8 @@ def get_room_attendance_summary(
 
     allocs = db.execute(
         select(StudentAllocation).where(
-            StudentAllocation.exam_id == exam_id,
-            StudentAllocation.room_id == room_id
+            StudentAllocation.room_id == room_id,
+            StudentAllocation.exam_id.in_(concurrent_exam_ids)
         )
     ).scalars().all()
 
@@ -129,10 +165,10 @@ def get_room_attendance_summary(
 
     records = db.execute(
         select(AttendanceRecord).where(
-            AttendanceRecord.exam_id == exam_id,
-            AttendanceRecord.student_id.in_(student_ids)
+            AttendanceRecord.room_id == room_id,
+            AttendanceRecord.exam_id.in_(concurrent_exam_ids)
         )
-    ).scalars().all()
+    ).scalars().all() if student_ids else []
 
     present_count = sum(1 for r in records if r.status == "PRESENT")
     absent_count = sum(1 for r in records if r.status == "ABSENT")

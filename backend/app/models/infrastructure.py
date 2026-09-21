@@ -51,4 +51,9 @@ class Seat(Base):
 
     # Relationships
     bench: Mapped["Bench"] = relationship("Bench", back_populates="seats")
-    student_allocation: Mapped[Optional["StudentAllocation"]] = relationship("StudentAllocation", back_populates="seat", uselist=False)
+    student_allocations: Mapped[List["StudentAllocation"]] = relationship("StudentAllocation", back_populates="seat", cascade="all, delete-orphan")
+
+    @property
+    def student_allocation(self) -> Optional["StudentAllocation"]:
+        return self.student_allocations[0] if self.student_allocations else None
+

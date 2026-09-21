@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from app.db.session import get_db
@@ -85,8 +85,10 @@ def create_exam(
     db.add(exam)
     db.flush()
 
-    # Register students from eligible department IDs (or all if empty)
+    # Register students from eligible department IDs and matching semester
     student_query = select(Student)
+    if payload.semester:
+        student_query = student_query.where(Student.semester == payload.semester)
     if payload.eligible_department_ids:
         student_query = student_query.where(Student.department_id.in_(payload.eligible_department_ids))
     students = db.execute(student_query).scalars().all()
@@ -118,6 +120,7 @@ def create_exam(
 @router.post("/launch", response_model=ExamLaunchResponse)
 def launch_exam_session(
     payload: ExamLaunchRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
 ):
@@ -162,7 +165,8 @@ def launch_exam_session(
         exam_subdivision=payload.exam_subdivision,
         strategy=payload.strategy or "MULTI_BRANCH_MIXING",
         arrangement_direction=payload.arrangement_direction or "COLUMN_WISE",
-        auto_assign_invigilators=payload.auto_assign_invigilators if payload.auto_assign_invigilators is not None else True
+        auto_assign_invigilators=payload.auto_assign_invigilators if payload.auto_assign_invigilators is not None else True,
+        shuffle_students=payload.shuffle_students or False
     )
 
     from sqlalchemy import func
@@ -243,42 +247,48 @@ def launch_exam_session(
                 )
             )
 
-    # BROADCAST NOTIFICATIONS to allocated students and invigilators
+    # BROADCAST NOTIFICATIONS to allocated students and invigilators (Offloaded to background task)
     from app.api.v1.endpoints.notifications import broadcast_notification
+    from app.db.session import SessionLocal
+
+    def _send_launch_notifications(s_uids: List[int], i_uids: List[int]):
+        bg_db = SessionLocal()
+        try:
+            if s_uids:
+                broadcast_notification(bg_db, s_uids, {
+                    "title": "📋 Exam Allocation Live",
+                    "body": "Your seating for the scheduled examination is now available.",
+                    "url": "/student/exam",
+                    "vibrate": [300, 100, 300, 100, 300]
+                })
+            if i_uids:
+                broadcast_notification(bg_db, i_uids, {
+                    "title": "🔔 Duty Assigned",
+                    "body": "You are assigned invigilation duty for the scheduled examination.",
+                    "url": "/invigilator/exams",
+                    "vibrate": [300, 100, 300, 100, 300]
+                })
+        except Exception as bg_err:
+            print(f"[BACKGROUND NOTIFICATIONS ERROR] {bg_err}")
+        finally:
+            bg_db.close()
+
     try:
-        # Get Student user IDs
-        student_uids = db.execute(
+        student_uids = list(db.execute(
             select(Student.user_id)
             .join(StudentAllocation, StudentAllocation.student_id == Student.id)
             .where(StudentAllocation.exam_id.in_(target_exam_ids))
-        ).scalars().all()
+        ).scalars().all())
 
-        # Get Invigilator user IDs
-        invig_uids = db.execute(
+        invig_uids = list(db.execute(
             select(Invigilator.user_id)
             .join(InvigilatorAllocation, InvigilatorAllocation.invigilator_id == Invigilator.id)
             .where(InvigilatorAllocation.exam_id.in_(target_exam_ids))
-        ).scalars().all()
+        ).scalars().all())
 
-        # Target Student Payload
-        if student_uids:
-            broadcast_notification(db, student_uids, {
-                "title": f"📋 Exam Allocation Live",
-                "body": f"Your seating for the scheduled examination is now available.",
-                "url": "/student/exam",
-                "vibrate": [300, 100, 300, 100, 300]
-            })
-
-        # Target Invigilator Payload
-        if invig_uids:
-            broadcast_notification(db, invig_uids, {
-                "title": f"🔔 Duty Assigned",
-                "body": f"You are assigned invigilation duty for the scheduled examination.",
-                "url": "/invigilator/exams",
-                "vibrate": [300, 100, 300, 100, 300]
-            })
+        background_tasks.add_task(_send_launch_notifications, student_uids, invig_uids)
     except Exception as e:
-        print(f"Failed to broadcast notifications: {e}")
+        print(f"Failed to schedule notifications: {e}")
 
     return ExamLaunchResponse(
         message=f"Successfully launched {len(launched_exams_res)} examination(s). {summary.total_students_allocated} candidates allocated across {summary.rooms_utilized} halls with 100% branch-mixing compliance.",
@@ -293,6 +303,7 @@ def launch_exam_session(
 @router.post("/{exam_id}/launch", response_model=ExamLaunchResponse)
 def launch_single_exam(
     exam_id: int,
+    background_tasks: BackgroundTasks,
     payload: Optional[ExamLaunchRequest] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
@@ -303,7 +314,7 @@ def launch_single_exam(
     """
     req = payload or ExamLaunchRequest(exam_id=exam_id)
     req.exam_id = exam_id
-    return launch_exam_session(payload=req, db=db, current_user=current_user)
+    return launch_exam_session(payload=req, background_tasks=background_tasks, db=db, current_user=current_user)
 
 @router.delete("/{exam_id}", status_code=status.HTTP_200_OK)
 def delete_exam(

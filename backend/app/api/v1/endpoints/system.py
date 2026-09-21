@@ -77,17 +77,59 @@ def get_system_database_status(
         'active_pool_size': getattr(engine.pool, 'size', lambda: 1)() if hasattr(engine, 'pool') else 1,
     }
 
+import ipaddress
+import socket
+import urllib.parse
+
+def validate_database_url_ssrf(url_str: str) -> str:
+    """
+    OWASP A10: Prevent Server-Side Request Forgery (SSRF) against internal network/metadata services.
+    """
+    clean_url = url_str.strip().strip("'").strip('"')
+    if not clean_url:
+        raise HTTPException(status_code=400, detail="Database connection URL is required.")
+
+    if clean_url.startswith("postgres://"):
+        clean_url = clean_url.replace("postgres://", "postgresql://", 1)
+
+    parsed = urllib.parse.urlparse(clean_url)
+    if parsed.scheme.lower() not in ("postgresql", "postgres"):
+        raise HTTPException(status_code=400, detail="Only secure PostgreSQL / Neon connection URLs are permitted.")
+
+    hostname = parsed.hostname
+    if not hostname:
+        raise HTTPException(status_code=400, detail="Database URL must contain a valid hostname.")
+
+    # Reject loopback and internal hostname patterns
+    if hostname.lower() in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "metadata.google.internal"):
+        raise HTTPException(status_code=400, detail="Database URL cannot point to loopback or metadata addresses.")
+
+    try:
+        ip = ipaddress.ip_address(hostname)
+        if ip.is_private or ip.is_loopback or ip.is_reserved or ip.is_link_local:
+            raise HTTPException(status_code=400, detail="Database URL cannot point to private or internal network addresses.")
+    except ValueError:
+        # Hostname is a domain name - resolve to ensure it does not resolve to private/link-local IP
+        try:
+            resolved_ips = socket.getaddrinfo(hostname, None)
+            for item in resolved_ips:
+                resolved_ip_str = item[4][0]
+                res_ip = ipaddress.ip_address(resolved_ip_str)
+                if res_ip.is_private or res_ip.is_loopback or res_ip.is_reserved or res_ip.is_link_local:
+                    raise HTTPException(status_code=400, detail="Database hostname resolves to a restricted internal network address.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+    return clean_url
+
 @router.post('/test-neon')
 def test_neon_connection(
     payload: NeonTestPayload,
     current_user: User = Depends(require_role(['ROOT']))
 ):
-    url = payload.neon_url.strip().strip("'").strip('"')
-    if not url:
-        raise HTTPException(status_code=400, detail='Neon connection URL cannot be empty.')
-
-    if url.startswith('postgres://'):
-        url = url.replace('postgres://', 'postgresql://', 1)
+    url = validate_database_url_ssrf(payload.neon_url)
 
     t0 = time.time()
     try:
@@ -128,12 +170,7 @@ def migrate_data_to_neon(
     payload: NeonMigratePayload,
     current_user: User = Depends(require_role(['ROOT']))
 ):
-    url = payload.neon_url.strip().strip("'").strip('"')
-    if not url:
-        raise HTTPException(status_code=400, detail='Neon connection URL is required.')
-
-    if url.startswith('postgres://'):
-        url = url.replace('postgres://', 'postgresql://', 1)
+    url = validate_database_url_ssrf(payload.neon_url)
 
     from migrate_to_neon import migrate_to_neon
     try:

@@ -284,10 +284,18 @@ export default function RootAllocationPage() {
 
       let res;
       if (targetMode === "MULTI_SESSION" && departmentalExams.length > 0) {
-        // Concurrent allocation for CSE, ECE, EEE, MECH, CIVIL
-        let targetExams = departmentalExams;
+        // Concurrent allocation: group exams sharing the same exam date & session
+        const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
+        const sessionDate = activeEx?.exam_date;
+        const sessionSlot = activeEx?.session;
+        let targetExams = departmentalExams.filter(
+          (e) => (!sessionDate || e.exam_date === sessionDate) && (!sessionSlot || e.session === sessionSlot)
+        );
+        if (targetExams.length === 0) {
+          targetExams = departmentalExams;
+        }
         if (branchCodesToAllocate) {
-          const filtered = departmentalExams.filter((e) =>
+          const filtered = targetExams.filter((e) =>
             branchCodesToAllocate.some((code) => {
               if (code === "CIVIL") return e.subject_code.startsWith("CE");
               if (code === "MECH") return e.subject_code.startsWith("ME");
@@ -305,6 +313,7 @@ export default function RootAllocationPage() {
           arrangement_direction: arrangementDirection,
           exam_type: examType,
           exam_subdivision: examSubdivision,
+          shuffle_students: shuffleStudents,
         });
       } else {
         // Single exam allocation
@@ -317,6 +326,7 @@ export default function RootAllocationPage() {
           arrangement_direction: arrangementDirection,
           exam_type: examType,
           exam_subdivision: examSubdivision,
+          shuffle_students: shuffleStudents,
         });
       }
 
@@ -333,9 +343,13 @@ export default function RootAllocationPage() {
       if (targetRoomId !== activeRoomId) {
         setActiveRoomId(targetRoomId);
       }
-      if (targetRoomId && selectedExamId) {
-        const updatedApiMatrix = await api.allocation.getRoomMatrix(targetRoomId, selectedExamId);
-        setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, selectedExamId));
+      const displayExamId = res.exam_id || selectedExamId;
+      if (displayExamId && displayExamId !== selectedExamId) {
+        setSelectedExamId(displayExamId);
+      }
+      if (targetRoomId && displayExamId) {
+        const updatedApiMatrix = await api.allocation.getRoomMatrix(targetRoomId, displayExamId);
+        setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
       } else {
         setCurrentMatrix(null);
       }
@@ -363,9 +377,17 @@ export default function RootAllocationPage() {
 
       let res;
       if (targetMode === "MULTI_SESSION" && departmentalExams.length > 0) {
-        let targetExams = departmentalExams;
+        const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
+        const sessionDate = activeEx?.exam_date;
+        const sessionSlot = activeEx?.session;
+        let targetExams = departmentalExams.filter(
+          (e) => (!sessionDate || e.exam_date === sessionDate) && (!sessionSlot || e.session === sessionSlot)
+        );
+        if (targetExams.length === 0) {
+          targetExams = departmentalExams;
+        }
         if (branchCodesToAllocate) {
-          const filtered = departmentalExams.filter((e) =>
+          const filtered = targetExams.filter((e) =>
             branchCodesToAllocate.some((code) => {
               if (code === "CIVIL") return e.subject_code.startsWith("CE");
               if (code === "MECH") return e.subject_code.startsWith("ME");
@@ -404,9 +426,13 @@ export default function RootAllocationPage() {
       if (targetRoomId !== activeRoomId) {
         setActiveRoomId(targetRoomId);
       }
-      if (targetRoomId && selectedExamId) {
-        const updatedApiMatrix = await api.allocation.getRoomMatrix(targetRoomId, selectedExamId);
-        setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, selectedExamId));
+      const displayExamId = res.launched_exams?.[0]?.id || selectedExamId;
+      if (displayExamId && displayExamId !== selectedExamId) {
+        setSelectedExamId(displayExamId);
+      }
+      if (targetRoomId && displayExamId) {
+        const updatedApiMatrix = await api.allocation.getRoomMatrix(targetRoomId, displayExamId);
+        setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
       } else {
         setCurrentMatrix(null);
       }
@@ -799,10 +825,10 @@ export default function RootAllocationPage() {
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setSelectedBranches(["CSE", "ECE", "EEE", "MECH", "CIVIL"])}
+                    onClick={() => setSelectedBranches(availableBranches)}
                     className="text-[10px] font-semibold text-blue-600 hover:text-blue-800 hover:underline px-1"
                   >
-                    All 5
+                    All {availableBranches.length}
                   </button>
                   <span className="text-slate-300 text-[10px]">|</span>
                   <button

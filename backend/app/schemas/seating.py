@@ -10,6 +10,7 @@ class AllocationGenerateRequest(BaseModel):
     exam_subdivision: Optional[str] = None # MID_1, MID_2, REGULAR, SUPPLEMENTARY
     strategy: str = "STRICT_ALTERNATE_BRANCH" # STRICT_ALTERNATE_BRANCH
     arrangement_direction: Optional[str] = "COLUMN_WISE" # COLUMN_WISE, ROW_WISE, SNAKE_COLUMN, SNAKE_ROW
+    shuffle_students: Optional[bool] = False
 
 class AllocationRunSummary(BaseModel):
     exam_id: Optional[int] = None
@@ -37,6 +38,7 @@ class SeatStudent(BaseModel):
     attendance_status: str = "PRESENT"
     subject_code: Optional[str] = None
     subject_name: Optional[str] = None
+    exam_id: Optional[int] = None
 
 class BenchSeating(BaseModel):
     bench_id: int

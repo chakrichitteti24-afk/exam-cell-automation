@@ -25,7 +25,7 @@ class StudentAllocation(Base):
     student: Mapped["Student"] = relationship("Student", back_populates="allocations")
     room: Mapped["Room"] = relationship("Room", back_populates="student_allocations")
     bench: Mapped["Bench"] = relationship("Bench")
-    seat: Mapped["Seat"] = relationship("Seat", back_populates="student_allocation")
+    seat: Mapped["Seat"] = relationship("Seat", back_populates="student_allocations")
 
 class InvigilatorAllocation(Base):
     __tablename__ = "invigilator_allocations"

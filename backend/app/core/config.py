@@ -48,8 +48,23 @@ class Settings(BaseSettings):
             alt = os.environ.get("GKCE_JWT_SECRET") or os.environ.get("SECRET_KEY")
             if alt:
                 return alt
-            # Generate a secure 256-bit cryptographically strong token for local development
-            return secrets.token_urlsafe(32)
+            # Persist secret key across process restarts so sessions aren't dropped
+            secret_file = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".jwt_secret"))
+            if os.path.exists(secret_file):
+                try:
+                    with open(secret_file, "r", encoding="utf-8") as f:
+                        key = f.read().strip()
+                        if key:
+                            return key
+                except Exception:
+                    pass
+            new_key = secrets.token_urlsafe(32)
+            try:
+                with open(secret_file, "w", encoding="utf-8") as f:
+                    f.write(new_key)
+            except Exception:
+                pass
+            return new_key
         return v
 
     @field_validator("DATABASE_URL", mode="before")

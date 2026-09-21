@@ -1,4 +1,4 @@
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Optional, Tuple, Set
 from sqlalchemy.orm import Session
 from sqlalchemy import select, delete
 from app.models.exam import Exam, ExamStudent
@@ -35,7 +35,8 @@ class SeatingEngine:
         exam_subdivision: Optional[str] = None,
         strategy: str = "STRICT_ALTERNATE_BRANCH",
         arrangement_direction: str = "COLUMN_WISE",
-        auto_assign_invigilators: bool = True
+        auto_assign_invigilators: bool = True,
+        shuffle_students: bool = False
     ) -> AllocationRunSummary:
         # 1. Resolve Target Exams
         target_exam_ids: List[int] = []
@@ -86,9 +87,14 @@ class SeatingEngine:
                 branch_pools[dept_code] = []
             branch_pools[dept_code].append((student, st_exam_id, st_sub_code))
 
-        # Sort each branch pool by roll number
-        for d in branch_pools:
-            branch_pools[d].sort(key=lambda item: item[0].roll_number)
+        # Sort or randomly shuffle candidate rosters per branch pool
+        import random
+        if shuffle_students:
+            for d in branch_pools:
+                random.shuffle(branch_pools[d])
+        else:
+            for d in branch_pools:
+                branch_pools[d].sort(key=lambda item: item[0].roll_number)
 
         # Filter by selected department codes if provided
         if department_codes:
@@ -107,29 +113,21 @@ class SeatingEngine:
         if not rooms:
             raise ValueError("No available examination rooms configured.")
 
-        # 4. Remove existing allocations for all concurrent session exams so unselected rooms are cleanly emptied
-        session_exams = self.db.execute(
-            select(Exam.id).where(
-                Exam.exam_date == primary_exam.exam_date,
-                Exam.session == primary_exam.session
-            )
-        ).scalars().all()
-        all_session_exam_ids = list(set(list(session_exams) + target_exam_ids))
-
-        # Delete existing attendance records and allocations for these exams
+        # 4. Remove existing allocations strictly for the exams being allocated
+        # Prevents unintended wiping of other concurrent exams in different rooms/slots
         self.db.execute(
             delete(AttendanceRecord).where(
-                AttendanceRecord.exam_id.in_(all_session_exam_ids)
+                AttendanceRecord.exam_id.in_(target_exam_ids)
             )
         )
         self.db.execute(
             delete(StudentAllocation).where(
-                StudentAllocation.exam_id.in_(all_session_exam_ids)
+                StudentAllocation.exam_id.in_(target_exam_ids)
             )
         )
         self.db.execute(
             delete(InvigilatorAllocation).where(
-                InvigilatorAllocation.exam_id.in_(all_session_exam_ids)
+                InvigilatorAllocation.exam_id.in_(target_exam_ids)
             )
         )
         self.db.commit()
@@ -145,38 +143,78 @@ class SeatingEngine:
 
         # Helper to pick next candidate enforcing branch & exam separation
         def get_next_candidate(
-            exclude_dept_id: Optional[int] = None,
-            exclude_exam_id: Optional[int] = None
+            mandatory_exclude_dept_id: Optional[int] = None,
+            mandatory_exclude_exam_id: Optional[int] = None,
+            preferred_exclude_dept_ids: Optional[Set[int]] = None,
+            preferred_exclude_exam_ids: Optional[Set[int]] = None,
         ) -> Optional[Tuple[Student, int, str]]:
-            available_depts = [
+            pref_depts = preferred_exclude_dept_ids or set()
+            pref_exams = preferred_exclude_exam_ids or set()
+
+            # Level 1: Strict - avoid both mandatory and preferred depts & exams
+            candidates_lvl1 = [
                 d for d, pool in branch_pools.items()
                 if len(pool) > 0
-                and (exclude_dept_id is None or pool[0][0].department_id != exclude_dept_id)
-                and (exclude_exam_id is None or pool[0][1] != exclude_exam_id)
+                and (mandatory_exclude_dept_id is None or pool[0][0].department_id != mandatory_exclude_dept_id)
+                and (mandatory_exclude_exam_id is None or pool[0][1] != mandatory_exclude_exam_id)
+                and (pool[0][0].department_id not in pref_depts)
+                and (pool[0][1] not in pref_exams)
             ]
-            if not available_depts:
-                # If strict exam + dept exclusion yielded no candidates, relax exam check if dept check still holds
-                if exclude_dept_id is not None:
-                    diff_dept_only = [
-                        d for d, pool in branch_pools.items()
-                        if len(pool) > 0 and pool[0][0].department_id != exclude_dept_id
-                    ]
-                    if diff_dept_only:
-                        best_d = max(diff_dept_only, key=lambda d: len(branch_pools[d]))
-                        return branch_pools[best_d].pop(0)
-                # If dept exclusion not possible, check if different exam is available
-                if exclude_exam_id is not None:
-                    diff_exam_only = [
-                        d for d, pool in branch_pools.items()
-                        if len(pool) > 0 and pool[0][1] != exclude_exam_id
-                    ]
-                    if diff_exam_only:
-                        best_d = max(diff_exam_only, key=lambda d: len(branch_pools[d]))
-                        return branch_pools[best_d].pop(0)
-                return None
+            if candidates_lvl1:
+                best_d = max(candidates_lvl1, key=lambda d: len(branch_pools[d]))
+                return branch_pools[best_d].pop(0)
 
-            best_dept = max(available_depts, key=lambda d: len(branch_pools[d]))
-            return branch_pools[best_dept].pop(0)
+            # Level 2: Relax preferred exams, but maintain preferred & mandatory departments
+            candidates_lvl2 = [
+                d for d, pool in branch_pools.items()
+                if len(pool) > 0
+                and (mandatory_exclude_dept_id is None or pool[0][0].department_id != mandatory_exclude_dept_id)
+                and (mandatory_exclude_exam_id is None or pool[0][1] != mandatory_exclude_exam_id)
+                and (pool[0][0].department_id not in pref_depts)
+            ]
+            if candidates_lvl2:
+                best_d = max(candidates_lvl2, key=lambda d: len(branch_pools[d]))
+                return branch_pools[best_d].pop(0)
+
+            # Level 3: Relax preferred departments, but strictly maintain mandatory exclusions
+            candidates_lvl3 = [
+                d for d, pool in branch_pools.items()
+                if len(pool) > 0
+                and (mandatory_exclude_dept_id is None or pool[0][0].department_id != mandatory_exclude_dept_id)
+                and (mandatory_exclude_exam_id is None or pool[0][1] != mandatory_exclude_exam_id)
+            ]
+            if candidates_lvl3:
+                best_d = max(candidates_lvl3, key=lambda d: len(branch_pools[d]))
+                return branch_pools[best_d].pop(0)
+
+            # Level 4: If mandatory exam exclusion was set (e.g. multi-exam pairing), relax exam exclusion if different dept still holds
+            if mandatory_exclude_dept_id is not None:
+                candidates_lvl4 = [
+                    d for d, pool in branch_pools.items()
+                    if len(pool) > 0 and pool[0][0].department_id != mandatory_exclude_dept_id
+                ]
+                if candidates_lvl4:
+                    best_d = max(candidates_lvl4, key=lambda d: len(branch_pools[d]))
+                    return branch_pools[best_d].pop(0)
+
+            # Level 5: If mandatory dept exclusion was set, check if different exam exists
+            if mandatory_exclude_exam_id is not None:
+                candidates_lvl5 = [
+                    d for d, pool in branch_pools.items()
+                    if len(pool) > 0 and pool[0][1] != mandatory_exclude_exam_id
+                ]
+                if candidates_lvl5:
+                    best_d = max(candidates_lvl5, key=lambda d: len(branch_pools[d]))
+                    return branch_pools[best_d].pop(0)
+
+            # Level 6: Absolute fallback (only when no mandatory exclusions are active)
+            if mandatory_exclude_dept_id is None and mandatory_exclude_exam_id is None:
+                remaining_depts = [d for d, pool in branch_pools.items() if len(pool) > 0]
+                if remaining_depts:
+                    best_d = max(remaining_depts, key=lambda d: len(branch_pools[d]))
+                    return branch_pools[best_d].pop(0)
+
+            return None
 
         for room in rooms:
             benches = list(self.db.execute(
@@ -198,8 +236,11 @@ class SeatingEngine:
                 benches.sort(key=lambda b: b.bench_number)
 
             room_alloc_count = 0
-            last_allocated_dept_id: Optional[int] = None
-            last_allocated_exam_id: Optional[int] = None
+            # Track seated candidates on a 2D coordinate grid for spatial neighbor anti-cheating:
+            # grid_seated[(row, col)] = (cand1, cand2)
+            grid_seated: Dict[Tuple[int, int], Tuple[Optional[Tuple[Student, int, str]], Optional[Tuple[Student, int, str]]]] = {}
+            prev_bench_seat1: Optional[Tuple[Student, int, str]] = None
+            prev_bench_seat2: Optional[Tuple[Student, int, str]] = None
 
             for bench in benches:
                 seats = self.db.execute(
@@ -217,45 +258,95 @@ class SeatingEngine:
                 cand1 = None
                 cand2 = None
 
+                r_idx = bench.row_index
+                c_idx = bench.col_index
+
+                # Physical neighbors in examination hall:
+                # 1. Front neighbor bench (row - 1, col)
+                front_bench = grid_seated.get((r_idx - 1, c_idx))
+                # 2. Back neighbor bench (row + 1, col) - if traversed from back (snake/row)
+                back_bench = grid_seated.get((r_idx + 1, c_idx))
+                # 3. Left neighbor across aisle / bench (row, col - 1)
+                left_bench = grid_seated.get((r_idx, c_idx - 1))
+
                 if is_sem:
                     # ── SEMESTER EXAMINATION (SEM) POLICY ──
                     # Exactly 1 candidate per bench (Seat 01 only). Seat 02 remains strictly vacant.
-                    # Consecutive benches alternate departments/exams for maximum anti-cheating separation.
+                    # Anti-cheating: Exclude departments of front, back, left, and preceding bench.
+                    preferred_depts: Set[int] = set()
+                    preferred_exams: Set[int] = set()
+
+                    if front_bench and front_bench[0]:
+                        preferred_depts.add(front_bench[0][0].department_id)
+                        preferred_exams.add(front_bench[0][1])
+                    if back_bench and back_bench[0]:
+                        preferred_depts.add(back_bench[0][0].department_id)
+                        preferred_exams.add(back_bench[0][1])
+                    if left_bench and left_bench[0]:
+                        preferred_depts.add(left_bench[0][0].department_id)
+                        preferred_exams.add(left_bench[0][1])
+                    if prev_bench_seat1:
+                        preferred_depts.add(prev_bench_seat1[0].department_id)
+                        preferred_exams.add(prev_bench_seat1[1])
+
                     cand1 = get_next_candidate(
-                        exclude_dept_id=last_allocated_dept_id,
-                        exclude_exam_id=last_allocated_exam_id if len(target_exam_ids) > 1 else None
+                        preferred_exclude_dept_ids=preferred_depts,
+                        preferred_exclude_exam_ids=preferred_exams if len(target_exam_ids) > 1 else None
                     )
-                    if not cand1:
-                        # Fallback if no different department is available in pools
-                        cand1 = get_next_candidate(exclude_dept_id=None, exclude_exam_id=None)
-
-                    if cand1:
-                        last_allocated_dept_id = cand1[0].department_id
-                        last_allocated_exam_id = cand1[1]
-
-                    cand2 = None  # Seat 2 strictly vacant for Semester Exams
+                    cand2 = None
                 else:
                     # ── MID EXAMINATION (MID) POLICY ──
                     # Exactly 2 candidates per bench with strict cross-branch / cross-exam pairing.
-                    # On alternating benches, alternate which branch sits in Seat 1 vs Seat 2
-                    # to prevent the same branch from lining up in front and behind on consecutive benches.
-                    if bench.bench_number % 2 == 0 and last_allocated_dept_id is not None:
-                        cand1 = get_next_candidate(
-                            exclude_dept_id=last_allocated_dept_id,
-                            exclude_exam_id=None
-                        )
-                        if not cand1:
-                            cand1 = get_next_candidate(exclude_dept_id=None, exclude_exam_id=None)
-                    else:
-                        cand1 = get_next_candidate(exclude_dept_id=None, exclude_exam_id=None)
+                    # 2D Spatial Chessboard Pattern:
+                    # Seat 1: Avoid department of front, back, and preceding bench Seat 1, plus left bench Seat 2.
+                    s1_pref_depts: Set[int] = set()
+                    s1_pref_exams: Set[int] = set()
+
+                    if front_bench and front_bench[0]:
+                        s1_pref_depts.add(front_bench[0][0].department_id)
+                        s1_pref_exams.add(front_bench[0][1])
+                    if back_bench and back_bench[0]:
+                        s1_pref_depts.add(back_bench[0][0].department_id)
+                        s1_pref_exams.add(back_bench[0][1])
+                    if prev_bench_seat1:
+                        s1_pref_depts.add(prev_bench_seat1[0].department_id)
+                        s1_pref_exams.add(prev_bench_seat1[1])
+                    if left_bench and left_bench[1]:
+                        s1_pref_depts.add(left_bench[1][0].department_id)
+
+                    cand1 = get_next_candidate(
+                        preferred_exclude_dept_ids=s1_pref_depts,
+                        preferred_exclude_exam_ids=s1_pref_exams if len(target_exam_ids) > 1 else None
+                    )
 
                     if cand1:
-                        last_allocated_dept_id = cand1[0].department_id
-                        last_allocated_exam_id = cand1[1]
+                        # Seat 2:
+                        # Mandatory exclusion: cand1's department and exam
+                        # Preferred exclusions: Seat 2 in front, Seat 2 behind, Seat 2 previous bench
+                        s2_pref_depts: Set[int] = set()
+                        s2_pref_exams: Set[int] = set()
+
+                        if front_bench and front_bench[1]:
+                            s2_pref_depts.add(front_bench[1][0].department_id)
+                            s2_pref_exams.add(front_bench[1][1])
+                        if back_bench and back_bench[1]:
+                            s2_pref_depts.add(back_bench[1][0].department_id)
+                            s2_pref_exams.add(back_bench[1][1])
+                        if prev_bench_seat2:
+                            s2_pref_depts.add(prev_bench_seat2[0].department_id)
+                            s2_pref_exams.add(prev_bench_seat2[1])
+
                         cand2 = get_next_candidate(
-                            exclude_dept_id=cand1[0].department_id,
-                            exclude_exam_id=cand1[1] if len(target_exam_ids) > 1 else None
+                            mandatory_exclude_dept_id=cand1[0].department_id,
+                            mandatory_exclude_exam_id=cand1[1] if len(target_exam_ids) > 1 else None,
+                            preferred_exclude_dept_ids=s2_pref_depts,
+                            preferred_exclude_exam_ids=s2_pref_exams if len(target_exam_ids) > 1 else None
                         )
+
+                # Record in spatial grid and sequence tracking
+                grid_seated[(r_idx, c_idx)] = (cand1, cand2)
+                prev_bench_seat1 = cand1
+                prev_bench_seat2 = cand2
 
                 # Add Seat 1 allocation
                 if cand1 and cand1[0].id not in assigned_student_ids:
@@ -383,9 +474,10 @@ class SeatingEngine:
                         f"Invigilator Shortage: Room {room.room_number} has {room_allocation_counts.get(f'Room {room.room_number}', 0)} candidates seated, but no faculty supervisor was available. Please assign staff manually."
                     )
 
-        # 7. Update exams status to ACTIVE and persist exam_type & exam_subdivision if explicitly provided
+        # 7. Update exams status to ACTIVE and persist exam_type, exam_subdivision & arrangement_direction
         for ex in exams:
             ex.status = "ACTIVE"
+            ex.arrangement_direction = norm_dir
             if exam_type:
                 ex.exam_type = effective_exam_type
             if exam_subdivision:

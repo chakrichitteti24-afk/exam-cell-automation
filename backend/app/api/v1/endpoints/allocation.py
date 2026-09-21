@@ -43,7 +43,8 @@ def generate_seating_allocation(
             exam_type=payload.exam_type,
             exam_subdivision=payload.exam_subdivision,
             strategy=payload.strategy,
-            arrangement_direction=payload.arrangement_direction or "COLUMN_WISE"
+            arrangement_direction=payload.arrangement_direction or "COLUMN_WISE",
+            shuffle_students=payload.shuffle_students or False
         )
         return summary
     except ValueError as e:
@@ -186,7 +187,8 @@ def get_room_seating_matrix(
                     seat_label=seats[0].seat_label,
                     attendance_status=att.status if att else "PRESENT",
                     subject_code=cand_exam1.subject_code if cand_exam1 else None,
-                    subject_name=cand_exam1.subject_name if cand_exam1 else None
+                    subject_name=cand_exam1.subject_name if cand_exam1 else None,
+                    exam_id=alloc1.exam_id
                 )
 
         if len(seats) > 1:
@@ -209,7 +211,8 @@ def get_room_seating_matrix(
                     seat_label=seats[1].seat_label,
                     attendance_status=att2.status if att2 else "PRESENT",
                     subject_code=cand_exam2.subject_code if cand_exam2 else None,
-                    subject_name=cand_exam2.subject_name if cand_exam2 else None
+                    subject_name=cand_exam2.subject_name if cand_exam2 else None,
+                    exam_id=alloc2.exam_id
                 )
 
         is_mixed = True
@@ -260,7 +263,7 @@ def get_room_seating_matrix(
         benches=bench_seating_list,
         department_breakdown=dept_breakdown,
         mixing_compliance_percent=compliance,
-        arrangement_direction="COLUMN_WISE"
+        arrangement_direction=getattr(base_exam, "arrangement_direction", "COLUMN_WISE") or "COLUMN_WISE"
     )
 
 @router.get("/student/me", response_model=List[StudentDeskSlipResponse])
@@ -303,13 +306,19 @@ def get_my_desk_slip(
             StudentAllocation.student_id != student.id
         )
     ).scalars().all()
-    partner_by_bench = {p.bench_id: p for p in partner_allocs}
 
     partner_st_ids = [p.student_id for p in partner_allocs]
     partner_students = {s.id: s for s in db.execute(select(Student).where(Student.id.in_(partner_st_ids))).scalars().all()} if partner_st_ids else {}
-    
-    partner_exam_ids = [p.exam_id for p in partner_allocs]
+
+    partner_exam_ids = list({p.exam_id for p in partner_allocs})
     partner_exams = {e.id: e for e in db.execute(select(Exam).where(Exam.id.in_(partner_exam_ids))).scalars().all()} if partner_exam_ids else {}
+
+    # Key partner allocations strictly by (exam_date, session, bench_id) to prevent cross-session / cross-date leakage
+    partner_by_session_bench = {}
+    for p in partner_allocs:
+        p_exam = partner_exams.get(p.exam_id)
+        if p_exam:
+            partner_by_session_bench[(p_exam.exam_date, p_exam.session, p.bench_id)] = p
 
     all_depts = {d.id: d.code for d in db.execute(select(Department)).scalars().all()}
 
@@ -330,7 +339,7 @@ def get_my_desk_slip(
         if exam_type == "SEM":
             partner_sub_name = "Single-Seater Policy (Semester Examination)"
         else:
-            partner_alloc = partner_by_bench.get(alloc.bench_id)
+            partner_alloc = partner_by_session_bench.get((exam.exam_date, exam.session, alloc.bench_id))
             if partner_alloc:
                 partner_st = partner_students.get(partner_alloc.student_id)
                 if partner_st:
@@ -498,6 +507,7 @@ def get_allocation_global_summary(
     Restricted strictly to ROOT administrators.
     """
     total_students_allocated = db.execute(select(func.count(StudentAllocation.id))).scalar() or 0
+    total_students_enrolled = db.execute(select(func.count(Student.id))).scalar() or 0
     total_active_exams = db.execute(select(func.count(Exam.id))).scalar() or 0
     total_rooms_available = db.execute(select(func.count(Room.id))).scalar() or 0
 
@@ -511,6 +521,7 @@ def get_allocation_global_summary(
 
     return {
         "total_students_allocated": total_students_allocated,
+        "total_students_enrolled": total_students_enrolled,
         "total_active_exams": total_active_exams,
         "total_rooms_utilized": total_rooms_utilized,
         "total_rooms_available": total_rooms_available,

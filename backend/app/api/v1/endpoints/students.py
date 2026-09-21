@@ -136,6 +136,31 @@ def create_student(
         user_id=student.user_id
     )
 
+def _clean_str(val, default: str = "") -> str:
+    """Helper to safely clean string data from pandas DataFrames, neutralizing NaNs."""
+    if val is None or pd.isna(val):
+        return default
+    s = str(val).strip()
+    return default if s.lower() == "nan" else s
+
+def _clean_int(val, default: int = 1) -> int:
+    """Helper to safely parse integer fields from pandas DataFrames."""
+    if val is None or pd.isna(val):
+        return default
+    try:
+        return int(float(val))
+    except (ValueError, TypeError):
+        return default
+
+def sanitize_csv_field(val: str) -> str:
+    """OWASP A03: Neutralize formula injection characters (=, +, -, @, tab, CR)."""
+    if not val:
+        return val
+    s = str(val)
+    if s.startswith(('=', '+', '-', '@', '\t', '\r')):
+        return f"'{s}"
+    return s
+
 @router.post("/import-csv", response_model=StudentImportSummary)
 async def import_students_from_file(
     file: UploadFile = File(...),
@@ -187,11 +212,13 @@ async def import_students_from_file(
     candidate_rolls = set()
     candidate_emails = set()
     for _, row in df.iterrows():
-        r = str(row.get("roll_number", "")).strip().upper()
-        em = str(row.get("email", f"{r.lower()}@student.gkce.edu.in")).strip()
-        if r:
+        r_raw = _clean_str(row.get("roll_number", "")).upper()
+        if r_raw:
+            r = sanitize_csv_field(r_raw)
             candidate_rolls.add(r)
-        if em:
+            em = _clean_str(row.get("email", ""))
+            if not em:
+                em = f"{r.lower()}@student.gkce.edu.in"
             candidate_emails.add(em)
 
     # Bulk fetch existing records in 3 fast indexed queries
@@ -210,21 +237,24 @@ async def import_students_from_file(
     seen_rolls = set()
     seen_emails = set()
 
-    import secrets
-
     for idx, row in df.iterrows():
         try:
-            roll = str(row.get("roll_number", "")).strip().upper()
-            name = str(row.get("name", "")).strip()
-            dept_code = str(row.get("department", "CSE")).strip().upper()
-            sem = int(row.get("semester", 5))
-            sec = str(row.get("section", "A")).strip()
-            email_val = str(row.get("email", f"{roll.lower()}@gkce.edu.in")).strip()
-            acad_year = str(row.get("academic_year", "2026-2027")).strip()
+            roll_raw = _clean_str(row.get("roll_number", "")).upper()
+            name_raw = _clean_str(row.get("name", ""))
 
-            if not roll or not name:
+            if not roll_raw or not name_raw:
                 skipped += 1
                 continue
+
+            roll = sanitize_csv_field(roll_raw)
+            name = sanitize_csv_field(name_raw)
+            dept_code = _clean_str(row.get("department", "CSE")).upper()
+            sem = _clean_int(row.get("semester", 5), default=5)
+            sec = sanitize_csv_field(_clean_str(row.get("section", "A"), default="A"))
+            email_val = _clean_str(row.get("email", ""))
+            if not email_val:
+                email_val = f"{roll.lower()}@gkce.edu.in"
+            acad_year = sanitize_csv_field(_clean_str(row.get("academic_year", "2026-2027"), default="2026-2027"))
 
             # Skip if roll number already exists in DB or current import batch
             if roll in existing_rolls or roll in seen_rolls:

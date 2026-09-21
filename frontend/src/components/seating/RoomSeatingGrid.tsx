@@ -25,7 +25,9 @@ import {
   Sparkles,
   Compass,
   ArrowDown,
+  ArrowUp,
   ArrowRight,
+  ArrowLeft,
   Eye,
   Maximize2,
   Minimize2,
@@ -232,6 +234,36 @@ export function RoomSeatingGrid({
     return map;
   }, [matrix.benches, matrix.arrangementDirection, isSemExam]);
 
+  const distinctRows = useMemo(() => {
+    const s = new Set<number>();
+    matrix.benches.forEach((b) => {
+      s.add(b.rowIndex ?? Math.floor((b.benchNumber - 1) / 4) + 1);
+    });
+    const maxR = Math.max(6, ...Array.from(s));
+    return Array.from({ length: maxR }, (_, i) => i + 1);
+  }, [matrix.benches]);
+
+  const distinctCols = useMemo(() => {
+    const s = new Set<number>();
+    matrix.benches.forEach((b) => {
+      s.add(b.colIndex ?? (((b.benchNumber - 1) % 4) + 1));
+    });
+    const maxC = Math.max(4, ...Array.from(s));
+    return Array.from({ length: maxC }, (_, i) => i + 1);
+  }, [matrix.benches]);
+
+  const getFlowIndicator = (colNum: number) => {
+    const direction = matrix.arrangementDirection || "COLUMN_WISE";
+    if (direction === "COLUMN_WISE") {
+      return { Icon: ArrowDown, text: "Flow ↓" };
+    } else if (direction === "SNAKE_COLUMN") {
+      return colNum % 2 === 0 ? { Icon: ArrowUp, text: "Flow ↑" } : { Icon: ArrowDown, text: "Flow ↓" };
+    } else if (direction === "ROW_WISE" || direction === "SNAKE_ROW") {
+      return { Icon: ArrowRight, text: "Across →" };
+    }
+    return { Icon: ArrowDown, text: "Flow ↓" };
+  };
+
   // Handle student click to open inspector with bench partner info
   const handleStudentClick = (
     student: StudentAllocation,
@@ -253,6 +285,15 @@ export function RoomSeatingGrid({
 
   // Export hall seating chart to CSV roster
   const handleExportCSV = () => {
+    // OWASP A03: Neutralize formula injection characters (=, +, -, @, tab, CR)
+    const sanitizeCsvCell = (val: string) => {
+      const s = String(val ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) {
+        return `'${s}`;
+      }
+      return s;
+    };
+
     const rows = [
       ["Room", "Block", "Desk Number", "Seat Number", "Student Roll", "Student Name", "Branch", "Subject", "Attendance"]
     ];
@@ -284,7 +325,7 @@ export function RoomSeatingGrid({
         ]);
       }
     });
-    const csvContent = "data:text/csv;charset=utf-8," + rows.map((e) => e.map((val) => `"${val.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csvContent = "data:text/csv;charset=utf-8," + rows.map((e) => e.map((val) => `"${sanitizeCsvCell(val).replace(/"/g, '""')}"`).join(",")).join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -1177,37 +1218,43 @@ export function RoomSeatingGrid({
                   ROW
                 </div>
                 <div className="flex-1 grid grid-cols-4 gap-3 sm:gap-4 text-center font-mono text-[11px] font-black">
-                  {[
-                    { title: "COLUMN 1", sub: "Aisle Left (D01, D05..D21)" },
-                    { title: "COLUMN 2", sub: "Center-L (D02, D06..D22)" },
-                    { title: "COLUMN 3", sub: "Center-R (D03, D07..D23)" },
-                    { title: "COLUMN 4", sub: "Window (D04, D08..D24)" },
-                  ].map((col, idx) => (
-                    <div
-                      key={idx}
-                      className={cn(
-                        "py-2 rounded-xl border shadow-2xs flex items-center justify-center gap-1.5",
-                        blueprintMode
-                          ? "bg-cyan-950/70 border-cyan-700 text-cyan-200"
-                          : "bg-slate-200/70 border-slate-300/80 text-slate-700"
-                      )}
-                    >
-                      <span>{col.title}</span>
-                      {showSequenceFlow ? (
-                        <span className="flex items-center text-[10px] text-blue-600 font-bold bg-blue-100 px-1 rounded">
-                          <ArrowDown className="h-3 w-3 inline" /> Flow
-                        </span>
-                      ) : (
-                        <span className="font-normal text-[10px] opacity-70 hidden sm:inline">({col.sub})</span>
-                      )}
-                    </div>
-                  ))}
+                  {distinctCols.map((colNum) => {
+                    const flow = getFlowIndicator(colNum);
+                    const FlowIcon = flow.Icon;
+                    const subLabels: Record<number, string> = {
+                      1: "Aisle Left",
+                      2: "Center-L",
+                      3: "Center-R",
+                      4: "Window",
+                    };
+                    const subLabel = subLabels[colNum] || `Col ${colNum}`;
+                    return (
+                      <div
+                        key={colNum}
+                        className={cn(
+                          "py-2 rounded-xl border shadow-2xs flex items-center justify-center gap-1.5",
+                          blueprintMode
+                            ? "bg-cyan-950/70 border-cyan-700 text-cyan-200"
+                            : "bg-slate-200/70 border-slate-300/80 text-slate-700"
+                        )}
+                      >
+                        <span>COLUMN {colNum}</span>
+                        {showSequenceFlow ? (
+                          <span className="flex items-center text-[10px] text-blue-600 font-bold bg-blue-100 px-1 rounded">
+                            <FlowIcon className="h-3 w-3 inline mr-0.5" /> {flow.text}
+                          </span>
+                        ) : (
+                          <span className="font-normal text-[10px] opacity-70 hidden sm:inline">({subLabel})</span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* 6 Rows of Benches with Physical Row Markers */}
-              {[1, 2, 3, 4, 5, 6].map((rowNum) => {
-                const rowBenches = [1, 2, 3, 4].map((colNum) => {
+              {/* Rows of Benches with Physical Row Markers */}
+              {distinctRows.map((rowNum) => {
+                const rowBenches = distinctCols.map((colNum) => {
                   return matrix.benches.find(
                     (b) =>
                       (b.rowIndex ?? Math.floor((b.benchNumber - 1) / 4) + 1) === rowNum &&
@@ -1234,7 +1281,7 @@ export function RoomSeatingGrid({
                       </span>
                     </div>
 
-                    {/* 4 Physical Benches in this Row */}
+                    {/* Physical Benches in this Row */}
                     <div className="flex-1 grid grid-cols-4 gap-3 sm:gap-4">
                       {rowBenches.map((bench, idx) =>
                         bench ? (
@@ -1287,7 +1334,7 @@ export function RoomSeatingGrid({
             {/* Sub-header for Column View with Density Toggle */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
               <span className="text-slate-600 text-xs font-medium">
-                Vertical column lanes with aisle flow • All 4 columns displayed side-by-side
+                Vertical column lanes with aisle flow • All columns displayed side-by-side
               </span>
               <div className="flex items-center bg-slate-200/80 p-0.5 rounded-xl border border-slate-300/80 text-xs self-start sm:self-auto shadow-2xs">
                 <button
@@ -1298,7 +1345,7 @@ export function RoomSeatingGrid({
                       ? "bg-white text-blue-700 shadow-xs border border-slate-200"
                       : "text-slate-600 hover:text-slate-900"
                   )}
-                  title="Compact height cards: All 6 desks fit in a single view"
+                  title="Compact height cards: Desks fit in a single view"
                 >
                   Compact Lanes (Single View)
                 </button>
@@ -1317,10 +1364,12 @@ export function RoomSeatingGrid({
               </div>
             </div>
 
-            {/* Horizontal Scroll wrapper guaranteeing 4 columns stay side by side without wrapping into 2 rows */}
+            {/* Horizontal Scroll wrapper guaranteeing columns stay side by side without wrapping into 2 rows */}
             <div className="overflow-x-auto pb-3">
               <div className="grid grid-cols-4 min-w-[780px] gap-3">
-                {[1, 2, 3, 4].map((colNum) => {
+                {distinctCols.map((colNum) => {
+                  const flow = getFlowIndicator(colNum);
+                  const FlowIcon = flow.Icon;
                   const colBenches = matrix.benches
                     .filter((b) => (b.colIndex ?? (((b.benchNumber - 1) % 4) + 1)) === colNum)
                     .sort((a, b) => {
@@ -1350,7 +1399,7 @@ export function RoomSeatingGrid({
                       <div className="p-2.5 rounded-xl bg-gradient-to-r from-blue-700 to-indigo-700 text-white text-center shadow-xs shrink-0">
                         <div className="text-xs font-black tracking-wide uppercase flex items-center justify-center gap-1.5">
                           <span>Column {colNum}</span>
-                          <ArrowDown className="h-3.5 w-3.5" />
+                          <FlowIcon className="h-3.5 w-3.5" />
                         </div>
                         <div className="text-[10px] text-blue-100 font-medium mt-0.5">
                           {colNum === 1
@@ -1359,7 +1408,9 @@ export function RoomSeatingGrid({
                             ? "Center Left"
                             : colNum === 3
                             ? "Center Right"
-                            : "Right Window"}{" "}
+                            : colNum === 4
+                            ? "Right Window"
+                            : `Column ${colNum}`}{" "}
                           • {colBenches.length} Desks ({deskRangeStr})
                         </div>
                       </div>
@@ -1397,13 +1448,14 @@ export function RoomSeatingGrid({
         {viewMode === "ROW_WISE" && (
           <div className="space-y-3 overflow-x-auto pb-3">
             <div className="min-w-[780px] space-y-3">
-              {[1, 2, 3, 4, 5, 6].map((rowNum) => {
+              {distinctRows.map((rowNum) => {
+                const isSnakeReversed = matrix.arrangementDirection === "SNAKE_ROW" && rowNum % 2 === 0;
                 const rowBenches = matrix.benches
                   .filter((b) => (b.rowIndex ?? Math.floor((b.benchNumber - 1) / 4) + 1) === rowNum)
                   .sort((a, b) => {
                     const colA = a.colIndex ?? (((a.benchNumber - 1) % 4) + 1);
                     const colB = b.colIndex ?? (((b.benchNumber - 1) % 4) + 1);
-                    return colA - colB;
+                    return isSnakeReversed ? colB - colA : colA - colB;
                   });
 
                 if (rowBenches.length === 0) return null;
@@ -1424,9 +1476,13 @@ export function RoomSeatingGrid({
                           ROW {rowNum}
                         </span>
                         <span className="text-xs font-bold">
-                          {rowNum === 1 ? "Front Row (Near Teacher Podium)" : rowNum === 6 ? "Rear Row (Back Aisle)" : `Row ${rowNum} Desks`}
+                          {rowNum === 1 ? "Front Row (Near Teacher Podium)" : rowNum === distinctRows.length ? "Rear Row (Back Aisle)" : `Row ${rowNum} Desks`}
                         </span>
-                        <ArrowRight className="h-3.5 w-3.5 opacity-60" />
+                        {isSnakeReversed ? (
+                          <ArrowLeft className="h-3.5 w-3.5 opacity-60 text-blue-600" />
+                        ) : (
+                          <ArrowRight className="h-3.5 w-3.5 opacity-60" />
+                        )}
                       </div>
                       <span className="text-[11px] font-mono opacity-70 font-semibold">
                         {rowBenches.length} Desks • {rowBenches.length * (isSemExam ? 1 : 2)} Allocated Seats

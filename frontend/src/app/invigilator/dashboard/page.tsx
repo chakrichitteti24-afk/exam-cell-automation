@@ -57,8 +57,9 @@ export default function InvigilatorDashboardPage() {
       }, 0)
     : 0;
 
-  const totalSeats = matrix ? matrix.capacity : 48;
-  const absentCount = totalSeats - presentCount;
+  const totalAllocated = matrix ? matrix.allocatedCount : (duty?.total_students || 0);
+  const totalCapacity = matrix ? matrix.capacity : 48;
+  const absentCount = Math.max(0, totalAllocated - presentCount);
 
   const handleUpdateAttendance = async (allocId: string, isPresent: boolean) => {
     if (!duty || !matrix) return;
@@ -82,14 +83,15 @@ export default function InvigilatorDashboardPage() {
       };
     });
 
-    // Extract studentId from allocId (e.g. alloc-1-12)
+    // Extract studentId and examId from allocId (e.g. alloc-1-12)
     const parts = allocId.split("-");
+    const seatExamId = parts[1] ? Number(parts[1]) : duty.exam_id;
     const studentId = Number(parts[2]);
 
     if (!isNaN(studentId)) {
       try {
         await api.attendance.mark({
-          exam_id: duty.exam_id,
+          exam_id: seatExamId || duty.exam_id,
           student_id: studentId,
           room_id: duty.room_id,
           status: isPresent ? "PRESENT" : "ABSENT",
@@ -187,14 +189,14 @@ export default function InvigilatorDashboardPage() {
           icon={<UserCheck className="h-4 w-4" />}
           badge={
             <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full font-mono">
-              {totalSeats > 0 ? ((presentCount / totalSeats) * 100).toFixed(0) : 100}%
+              {totalAllocated > 0 ? ((presentCount / totalAllocated) * 100).toFixed(0) : 100}%
             </span>
           }
         >
           <div className="mt-2">
             <div className="flex items-baseline gap-1.5">
               <span className="text-4xl font-black text-slate-900 font-mono">{presentCount}</span>
-              <span className="text-xs font-mono font-bold text-gray-400">/ {totalSeats}</span>
+              <span className="text-xs font-mono font-bold text-gray-400">/ {totalAllocated}</span>
             </div>
             <div className="flex items-center justify-between text-xs mt-1">
               <span className="text-emerald-700 font-bold font-mono">{presentCount} Present</span>
@@ -203,7 +205,7 @@ export default function InvigilatorDashboardPage() {
             <div className="mt-2 w-full h-1.5 rounded-full bg-gray-100 overflow-hidden">
               <div
                 className="h-1.5 rounded-full bg-blue-600 transition-all"
-                style={{ width: totalSeats > 0 ? `${(presentCount / totalSeats) * 100}%` : "100%" }}
+                style={{ width: totalAllocated > 0 ? `${(presentCount / totalAllocated) * 100}%` : "100%" }}
               />
             </div>
           </div>
@@ -224,7 +226,7 @@ export default function InvigilatorDashboardPage() {
         >
           <div className="mt-2">
             <p className="text-4xl font-black text-slate-900 font-mono">
-              {totalSeats}
+              {totalCapacity}
             </p>
             <p className="text-[11px] text-gray-500 font-medium mt-1">
               2 seats / bench · cross-branch mixed
