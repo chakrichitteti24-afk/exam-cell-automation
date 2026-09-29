@@ -93,6 +93,8 @@ class SeatingEngine:
                     select(Student, Department.code, Exam.id, Exam.subject_code)
                     .join(Department, Department.id == Student.department_id)
                     .join(Exam, Exam.id == primary_exam.id)
+                    # BUG-02 FIX: filter by semester so only eligible students are allocated
+                    .where(Student.semester == primary_exam.semester)
                 )
                 registered_records = self.db.execute(stmt).all()
 
@@ -341,10 +343,12 @@ class SeatingEngine:
                         preferred_exclude_exam_ids=s1_pref_exams if len(target_exam_ids) > 1 else None
                     )
 
-                    if cand1:
-                        # Seat 2:
-                        # Mandatory exclusion: cand1's department and exam
-                        # Preferred exclusions: Seat 2 in front, Seat 2 behind, Seat 2 previous bench
+                    # BUG-01 FIX: only pop cand2 from the pool AFTER confirming seat2 exists.
+                    # Previously, cand2 was consumed regardless of seat2 availability,
+                    # causing a student to vanish from the allocation silently.
+                    cand2 = None
+                    if cand1 and seat2:
+                        # Seat 2: mandatory exclusion of cand1's dept/exam + preferred exclusions
                         s2_pref_depts: Set[int] = set()
                         s2_pref_exams: Set[int] = set()
 

@@ -74,7 +74,7 @@ def get_system_database_status(
         'latency_ms': latency_ms,
         'connection_url': masked_url,
         'records_summary': records,
-        'active_pool_size': getattr(engine.pool, 'size', lambda: 1)() if hasattr(engine, 'pool') else 1,
+        'active_pool_size': (engine.pool.size() if callable(getattr(engine.pool, 'size', None)) else getattr(engine.pool, 'size', 1)) if hasattr(engine, 'pool') else 1,
     }
 
 import ipaddress

@@ -306,6 +306,7 @@ async def import_students_from_file(
             credentials.append({"roll_number": roll, "email": email_val, "temp_password": temp_pw})
             imported += 1
         except Exception as row_err:
+            db.rollback()  # BUG-06 FIX: clear broken transaction state for next row
             errors.append(f"Row {idx+2}: {str(row_err)}")
             skipped += 1
 

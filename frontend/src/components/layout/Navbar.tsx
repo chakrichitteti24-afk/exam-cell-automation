@@ -126,7 +126,7 @@ export function Navbar({
               <button
                 onClick={handleLogout}
                 title="Secure Sign Out"
-                className="flex items-center justify-center gap-1.5 h-9 sm:h-auto px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 hover:bg-rose-50 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-medium transition shadow-2xs touch-target sm:touch-auto"
+                className="flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 hover:bg-rose-50 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-medium transition shadow-2xs touch-target sm:touch-auto"
               >
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">Sign Out</span>

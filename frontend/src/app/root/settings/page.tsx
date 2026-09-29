@@ -327,7 +327,7 @@ export default function RootSettingsPage() {
                 <span className="text-base font-black text-slate-900">{dbStatus?.records_summary?.rooms ?? 0}</span>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] text-slate-500 font-semibold block uppercase">Scheduled Exams</span>
+                <span className="text-[10px] text-slate-500 font-semibold block uppercase truncate">Scheduled Exams</span>
                 <span className="text-base font-black text-slate-900">{dbStatus?.records_summary?.exams ?? 0}</span>
               </div>
             </div>

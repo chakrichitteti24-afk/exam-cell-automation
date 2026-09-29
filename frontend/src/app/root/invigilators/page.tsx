@@ -277,8 +277,25 @@ export default function RootInvigilatorsPage() {
     if (!roomAssignModal.room) return;
     setIsSavingDuty(true);
     try {
+      let invigId = roomAssignModal.selectedInvigId;
+
+      // BUG-11 FIX: when HOLD (0) is selected, resolve the currently assigned
+      // invigilator by room number so the backend can unassign them correctly.
+      if (invigId === 0) {
+        const currentlyAssigned = invigilators.find(
+          (i) => i.assigned_room === roomAssignModal.room!.room_number
+        );
+        if (!currentlyAssigned) {
+          // Room already unassigned — nothing to do
+          setRoomAssignModal({ isOpen: false, room: null, selectedInvigId: 0 });
+          setIsSavingDuty(false);
+          return;
+        }
+        invigId = currentlyAssigned.id;
+      }
+
       const res = await api.invigilators.assign({
-        invigilator_id: roomAssignModal.selectedInvigId,
+        invigilator_id: invigId,
         room_id: roomAssignModal.selectedInvigId === 0 ? 0 : roomAssignModal.room.id,
       });
       await loadData();
@@ -529,22 +546,24 @@ export default function RootInvigilatorsPage() {
       {/* Multi-Select Toolbar & Search Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/60 backdrop-blur-xl p-3 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleSelectAll}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition touch-target"
-          >
-            <CheckSquare className="h-3.5 w-3.5 text-blue-600" />
-            <span>Select All ({invigilators.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleDeselectAll}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition touch-target"
-          >
-            <Square className="h-3.5 w-3.5 text-slate-400" />
-            <span>Deselect All</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSelectAll}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition touch-target"
+            >
+              <CheckSquare className="h-3.5 w-3.5 text-blue-600" />
+              <span>Select All ({invigilators.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDeselectAll}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition touch-target"
+            >
+              <Square className="h-3.5 w-3.5 text-slate-400" />
+              <span>Deselect All</span>
+            </button>
+          </div>
           <span className="text-xs text-slate-500 font-medium pl-2 hidden md:inline">
             Selected for Allocation: <strong className="text-blue-700">{selectedInvigIds.length}</strong> / {invigilators.length}
           </span>

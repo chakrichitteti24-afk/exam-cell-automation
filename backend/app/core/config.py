@@ -39,6 +39,9 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
         "http://localhost:8000",
         "http://127.0.0.1:8000",
+        # Production deployments
+        "https://exam-cell-automation-wqhg.vercel.app",
+        "https://exam-cell-automation.vercel.app",
     ]
 
     @field_validator("SECRET_KEY", mode="before")

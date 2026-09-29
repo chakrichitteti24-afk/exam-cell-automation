@@ -19,7 +19,6 @@ body {
   color-scheme: light;
   font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
 
 /* Perfect alignment & responsive utilities */

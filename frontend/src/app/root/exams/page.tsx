@@ -148,12 +148,12 @@ export default function RootExamsPage() {
             <span className="font-mono text-[10px]">01</span>
             <span>Schedule Exam</span>
           </div>
-          <ArrowRight className="h-3.5 w-3.5 text-blue-400 shrink-0" />
+          <ArrowRight className="h-3.5 w-3.5 text-blue-400 shrink-0 hidden sm:block" />
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-blue-700 font-semibold">
             <Rocket className="h-3.5 w-3.5" />
             <span>Run Allocation Engine</span>
           </div>
-          <ArrowRight className="h-3.5 w-3.5 text-blue-400 shrink-0" />
+          <ArrowRight className="h-3.5 w-3.5 text-blue-400 shrink-0 hidden sm:block" />
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-700 font-semibold">
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>Live for Students &amp; Invigilators</span>
@@ -285,7 +285,7 @@ export default function RootExamsPage() {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+              <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                 {exam.status === "ACTIVE" ? (
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 shrink-0">
                     <CheckCircle2 className="h-3.5 w-3.5" />
@@ -365,7 +365,7 @@ export default function RootExamsPage() {
       {/* Add Exam Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+          <div className="bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
                 Schedule New Examination

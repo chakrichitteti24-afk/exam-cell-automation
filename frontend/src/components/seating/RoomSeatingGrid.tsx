@@ -275,12 +275,26 @@ export function RoomSeatingGrid({
   };
 
   // Quick toggle attendance directly from 2D seat
+  // BUG-16 FIX: track in-flight marks per student ID to prevent concurrent
+  // API calls from rapid clicks corrupting optimistic state
+  const [markingInFlight, setMarkingInFlight] = useState<Set<string>>(new Set());
+
   const handleToggleAttendance = (e: React.MouseEvent, allocation: StudentAllocation) => {
     e.stopPropagation();
     if (!interactive || !onUpdateAttendance) return;
+    if (markingInFlight.has(allocation.id)) return; // already in-flight for this student
     const newStatus = allocation.isPresent === false;
+    setMarkingInFlight((prev) => new Set(prev).add(allocation.id));
     onUpdateAttendance(allocation.id, newStatus);
     allocation.isPresent = newStatus;
+    // Clear the in-flight flag after a short grace period
+    setTimeout(() => {
+      setMarkingInFlight((prev) => {
+        const next = new Set(prev);
+        next.delete(allocation.id);
+        return next;
+      });
+    }, 1500);
   };
 
   // Export hall seating chart to CSV roster
@@ -325,14 +339,18 @@ export function RoomSeatingGrid({
         ]);
       }
     });
-    const csvContent = "data:text/csv;charset=utf-8," + rows.map((e) => e.map((val) => `"${sanitizeCsvCell(val).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = rows.map((e) => e.map((val) => `"${sanitizeCsvCell(val).replace(/"/g, '""')}"`).join(",")).join("\n");
+    // BUG-18 FIX: encodeURI doesn't encode '#', breaking CSV when names contain it.
+    // Use Blob + createObjectURL for safe, full-content downloads.
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", blobUrl);
     link.setAttribute("download", `Room_${matrix.roomNumber}_Seating_Roster.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   /**

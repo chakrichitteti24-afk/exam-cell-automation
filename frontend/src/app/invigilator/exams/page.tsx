@@ -135,7 +135,7 @@ export default function InvigilatorExamsPage() {
             {exams.map((ex) => (
               <div
                 key={ex.id}
-                className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl p-4 flex items-center justify-between text-xs shadow-xs"
+                className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl p-4 flex flex-col sm:flex-row sm:items-center items-start justify-between gap-3 text-xs shadow-xs"
               >
                 <div>
                   <div className="font-bold text-slate-900">

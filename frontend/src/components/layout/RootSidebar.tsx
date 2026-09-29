@@ -132,7 +132,11 @@ export function RootSidebar({
             </span>
           )}
           <button
-            onClick={() => onCollapsedChange(!collapsed)}
+            onClick={() => {
+              const next = !collapsed;
+              onCollapsedChange(next);
+              localStorage.setItem("sidebar_collapsed", String(next));
+            }}
             className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}

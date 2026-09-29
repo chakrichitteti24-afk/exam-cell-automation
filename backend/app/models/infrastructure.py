@@ -21,8 +21,8 @@ class Room(Base):
 
     # Relationships
     benches: Mapped[List["Bench"]] = relationship("Bench", back_populates="room", cascade="all, delete-orphan")
-    invigilator_allocations: Mapped[List["InvigilatorAllocation"]] = relationship("InvigilatorAllocation", back_populates="room")
-    student_allocations: Mapped[List["StudentAllocation"]] = relationship("StudentAllocation", back_populates="room")
+    invigilator_allocations: Mapped[List["InvigilatorAllocation"]] = relationship("InvigilatorAllocation", back_populates="room", cascade="all, delete-orphan")
+    student_allocations: Mapped[List["StudentAllocation"]] = relationship("StudentAllocation", back_populates="room", cascade="all, delete-orphan")
 
 class Bench(Base):
     __tablename__ = "benches"

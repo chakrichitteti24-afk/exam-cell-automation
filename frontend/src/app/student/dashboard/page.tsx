@@ -482,8 +482,8 @@ export default function StudentDashboardPage() {
               </div>
 
               {/* 2. Column Headers Aligned with Benches (Horizontal Scroll Safe on Mobile) */}
-              <div className="overflow-x-auto pb-2 -mx-1 px-1 no-scrollbar sm:overflow-visible">
-                <div className="min-w-[480px] sm:min-w-0">
+              <div className="w-full overflow-x-auto pb-2 no-scrollbar sm:overflow-visible">
+                <div className="min-w-max sm:min-w-0">
                   <div className="flex items-center gap-1.5 sm:gap-2 mb-3.5">
                     <div className="shrink-0 w-6 sm:w-7 text-center font-mono text-[9px] font-bold text-slate-400">
                       ROW
@@ -511,14 +511,16 @@ export default function StudentDashboardPage() {
                     <div className="flex-1 grid grid-cols-4 gap-1.5 sm:gap-3">
                       {[1, 2, 3, 4].map((colNum) => {
                         const benchNumber = (rowNum - 1) * 4 + colNum;
-                        const isCandidateBench = benchNumber === deskSlip.bench_number;
+                        // BUG-10 FIX: deskSlip can be null mid-render inside map closure
+                        // even after top-level early-return — use optional chaining
+                        const isCandidateBench = benchNumber === (deskSlip?.bench_number ?? -1);
 
                         if (isCandidateBench) {
                           return (
                             /* CANDIDATE'S ASSIGNED BENCH */
                             <div
                               key={benchNumber}
-                              className={`relative rounded-xl border-2 bg-white backdrop-blur-xl p-1.5 sm:p-2 shadow-sm z-10 h-[76px] flex flex-col justify-between ${
+                              className={`relative rounded-xl border-2 bg-white backdrop-blur-xl p-1.5 sm:p-2 shadow-sm z-10 min-h-[76px] flex flex-col justify-between ${
                                 isSem ? "border-purple-600" : "border-blue-600"
                               }`}
                             >

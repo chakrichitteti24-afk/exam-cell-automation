@@ -31,7 +31,7 @@ class Student(Base):
     # Relationships
     user: Mapped[Optional["User"]] = relationship("User", back_populates="student_profile")
     department: Mapped["Department"] = relationship("Department", back_populates="students")
-    allocations: Mapped[List["StudentAllocation"]] = relationship("StudentAllocation", back_populates="student")
+    allocations: Mapped[List["StudentAllocation"]] = relationship("StudentAllocation", back_populates="student", cascade="all, delete-orphan")
     exam_registrations: Mapped[List["ExamStudent"]] = relationship("ExamStudent", back_populates="student")
 
 class Invigilator(Base):
@@ -49,4 +49,4 @@ class Invigilator(Base):
     # Relationships
     user: Mapped[Optional["User"]] = relationship("User", back_populates="invigilator_profile")
     department: Mapped["Department"] = relationship("Department", back_populates="invigilators")
-    allocations: Mapped[List["InvigilatorAllocation"]] = relationship("InvigilatorAllocation", back_populates="invigilator")
+    allocations: Mapped[List["InvigilatorAllocation"]] = relationship("InvigilatorAllocation", back_populates="invigilator", cascade="all, delete-orphan")

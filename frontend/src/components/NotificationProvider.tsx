@@ -23,7 +23,8 @@ export default function NotificationProvider({ children }: { children: React.Rea
       const registration = await registerServiceWorker();
       if (!registration) return;
 
-      // 2. Check Push Permission
+      // 2. Check Push Permission — guard for browsers that don't support Notification API (e.g. iOS Safari)
+      if (!("Notification" in window)) return;
       if (Notification.permission === "default") {
         setShowPrompt(true);
       } else if (Notification.permission === "granted") {
@@ -92,7 +93,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
 
       {/* Foreground Toast Notification */}
       {toast && (
-        <div className="fixed top-6 right-6 bg-white border border-slate-200 shadow-xl rounded-xl p-4 z-50 max-w-sm animate-in slide-in-from-right-8">
+        <div className="fixed top-4 left-4 right-4 sm:top-6 sm:left-auto sm:right-6 bg-white border border-slate-200 shadow-xl rounded-xl p-4 z-50 w-auto sm:w-full sm:max-w-sm animate-in slide-in-from-right-8">
           <div className="flex justify-between items-start gap-4">
             <div className="flex items-start gap-3">
               <div className="mt-0.5 h-8 w-8 bg-blue-100 rounded-lg flex items-center justify-center shrink-0 text-blue-600">

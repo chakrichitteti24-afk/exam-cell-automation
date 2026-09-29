@@ -43,29 +43,37 @@ export default function InvigilatorRoomsPage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+
     async function fetchMatrixForRoom() {
       if (!selectedRoomId || duties.length === 0) return;
-      const examId = duties[0].exam_id;
+
+      // BUG-09 FIX: pick the duty for the selected room, not blindly duties[0]
+      const relevantDuty = duties.find(d => d.room_id === selectedRoomId) ?? duties[0];
+      const examId = relevantDuty.exam_id;
 
       try {
         const apiMatrix = await api.allocation.getRoomMatrix(selectedRoomId, examId);
+        if (!active) return; // stale response guard — discard if room changed
         setMatrix(mapApiMatrixToRoomMatrix(apiMatrix, examId));
         setIsAccessDenied(false);
         setAccessDeniedMessage("");
       } catch (err: unknown) {
-        const error = err as { status?: number; message?: string };
-        if (error.status === 403 || (error.message && error.message.includes("Access Denied"))) {
+        if (!active) return;
+        const error = err instanceof Error ? err as unknown as { status?: number; message?: string } : null;
+        if (error && ((error as {status?: number}).status === 403 || (error.message && error.message.includes("Access Denied")))) {
           setIsAccessDenied(true);
           setAccessDeniedMessage(error.message || "403 Forbidden: Sandboxed strictly to your assigned examination room.");
         } else {
           setIsAccessDenied(true);
-          setAccessDeniedMessage(error.message || "Access restricted.");
+          setAccessDeniedMessage(error?.message || "Access restricted.");
         }
         setMatrix(null);
       }
     }
 
     fetchMatrixForRoom();
+    return () => { active = false; };
   }, [selectedRoomId, duties]);
 
   const assignedRoomId = duties.length > 0 ? duties[0].room_id : null;
@@ -123,8 +131,8 @@ export default function InvigilatorRoomsPage() {
       {/* Authorization Check Enforcement */}
       {!isAccessDenied && matrix ? (
         <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-4 sm:p-5 shadow-xs">
-          <div className="flex items-center gap-2 mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          <div className="flex items-start gap-2 mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
             <span>
               <strong>Access Granted:</strong> You are the verified duty invigilator for <strong>Room {matrix.roomNumber} (Block {matrix.block})</strong>. Candidate roster and real-time attendance controls are active.
             </span>
@@ -133,7 +141,7 @@ export default function InvigilatorRoomsPage() {
           <RoomSeatingGrid matrix={matrix} interactive={true} />
         </div>
       ) : isAccessDenied ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-12 text-center space-y-4 shadow-xs">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-6 sm:p-12 text-center space-y-4 shadow-xs">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 shadow-inner">
             <ShieldAlert className="h-8 w-8" />
           </div>

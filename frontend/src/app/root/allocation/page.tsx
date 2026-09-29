@@ -537,14 +537,14 @@ export default function RootAllocationPage() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <button
             onClick={handleReset}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-rose-50 text-slate-700 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-rose-50 text-slate-700 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset to NULL</span>
           </button>
           <Link
             href="/root/reports"
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-slate-500" />
             <span>Door Notices</span>

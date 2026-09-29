@@ -255,7 +255,7 @@ export default function RootDashboardPage() {
           {/* Secondary White Button */}
           <Link
             href="/root/students"
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-white/80 backdrop-blur-xl border border-slate-300 hover:bg-slate-50 text-slate-800 shadow-2xs transition touch-target sm:touch-auto"
+            className="flex-1 sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-white/80 backdrop-blur-xl border border-slate-300 hover:bg-slate-50 text-slate-800 shadow-2xs transition touch-target sm:touch-auto"
           >
             <UploadCloud className="h-3.5 w-3.5 text-slate-500" />
             <span>Import Candidates</span>
@@ -265,7 +265,7 @@ export default function RootDashboardPage() {
           <button
             onClick={handleRunSeatingEngine}
             disabled={isAllocating || isLaunching || exams.length === 0}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-blue-700 hover:bg-blue-800 active:bg-blue-900 disabled:opacity-50 text-white shadow-sm shadow-blue-700/20 transition touch-target sm:touch-auto"
+            className="flex-1 sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-blue-700 hover:bg-blue-800 active:bg-blue-900 disabled:opacity-50 text-white shadow-sm shadow-blue-700/20 transition touch-target sm:touch-auto"
           >
             <Sparkles className={`h-3.5 w-3.5 ${isAllocating ? "animate-spin" : ""}`} />
             <span>
@@ -281,7 +281,7 @@ export default function RootDashboardPage() {
           <button
             onClick={handleLaunchExamSession}
             disabled={isAllocating || isLaunching || exams.length === 0}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white shadow-sm shadow-emerald-600/20 transition touch-target sm:touch-auto"
+            className="flex-1 sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white shadow-sm shadow-emerald-600/20 transition touch-target sm:touch-auto"
           >
             <Rocket className={`h-3.5 w-3.5 ${isLaunching ? "animate-bounce" : ""}`} />
             <span>
@@ -414,7 +414,7 @@ export default function RootDashboardPage() {
               <button
                 onClick={handleRunSeatingEngine}
                 disabled={isAllocating || exams.length === 0}
-                className="flex-1 w-full flex items-center justify-center gap-2 p-3 rounded-xl bg-blue-700 hover:bg-blue-800 active:bg-blue-900 disabled:opacity-50 text-white font-bold text-xs shadow-sm shadow-blue-700/20 transition"
+                className="w-full sm:flex-1 flex items-center justify-center gap-2 p-3 rounded-xl bg-blue-700 hover:bg-blue-800 active:bg-blue-900 disabled:opacity-50 text-white font-bold text-xs shadow-sm shadow-blue-700/20 transition"
               >
                 <Sparkles className={`h-4 w-4 ${isAllocating ? "animate-spin" : ""}`} />
                 <span>

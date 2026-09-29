@@ -28,16 +28,22 @@ export default function InvigilatorDashboardPage() {
       setLoading(true);
       try {
         const duties = await api.invigilators.myDuties();
+        // BUG-15 FIX: guard against empty array — duties[0] would be undefined
         if (duties.length > 0) {
           const activeDuty = duties[0];
           setDuty(activeDuty);
 
-          const apiMatrix = await api.allocation.getRoomMatrix(activeDuty.room_id, activeDuty.exam_id);
-          const mapped = mapApiMatrixToRoomMatrix(apiMatrix, activeDuty.exam_id);
-          setMatrix(mapped);
+          try {
+            const apiMatrix = await api.allocation.getRoomMatrix(activeDuty.room_id, activeDuty.exam_id);
+            const mapped = mapApiMatrixToRoomMatrix(apiMatrix, activeDuty.exam_id);
+            setMatrix(mapped);
+          } catch (matrixErr) {
+            console.error("Failed to load seating matrix:", matrixErr);
+            // duty loaded but no seating allocated yet — show empty state
+          }
         }
       } catch (err) {
-        console.error("Failed to load duty roster or seating matrix:", err);
+        console.error("Failed to load duty roster:", err);
       } finally {
         setLoading(false);
       }
