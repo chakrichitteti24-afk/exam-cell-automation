@@ -400,56 +400,60 @@ export function RoomSeatingGrid({
         )}
 
         {/* 2D Ergonomic Chairs Behind the Desk */}
-        <div className="w-full flex justify-around px-4 -mb-2 z-0">
+        <div className="w-full grid grid-cols-2 gap-2 px-2 -mb-2 z-0">
           {/* Seat 1 Chair Backrest */}
-          <div
-            className={cn(
-              "w-11 h-4 rounded-t-lg border shadow-2xs transition-transform duration-150 flex items-center justify-center",
-              blueprintMode
-                ? bench.seat1
-                  ? "bg-cyan-900 border-cyan-400 text-[8px] text-cyan-200 font-mono"
-                  : "bg-slate-800 border-dashed border-cyan-800"
-                : bench.seat1
-                ? `${seat1Theme.chairBg} ${seat1Theme.chairBorder}`
-                : "bg-slate-300 border-slate-400 opacity-60",
-              "group-hover/bench:-translate-y-0.5"
-            )}
-            title={bench.seat1 ? `Seat 01: ${bench.seat1.studentName} (${bench.seat1.studentRoll})` : "Seat 01: Unoccupied"}
-          >
-            {blueprintMode && <span className="text-[7px] font-mono text-cyan-300">C1</span>}
-          </div>
-
-          {/* Seat 2 Chair Backrest */}
-          {bench.isSemSingleSeater || isSemExam ? (
-            <div
-              className={cn(
-                "w-11 h-4 rounded-t-lg border border-dashed flex items-center justify-center",
-                blueprintMode
-                  ? "border-cyan-800/60 bg-cyan-950/40 text-[7px] text-cyan-500 font-mono"
-                  : "border-purple-300 bg-purple-100/60 opacity-70"
-              )}
-              title="Seat 02: Semester Single-Seater Buffer Zone"
-            >
-              <span className="text-[7px] font-mono opacity-80">BUFFER</span>
-            </div>
-          ) : (
+          <div className="flex justify-center">
             <div
               className={cn(
                 "w-11 h-4 rounded-t-lg border shadow-2xs transition-transform duration-150 flex items-center justify-center",
                 blueprintMode
-                  ? bench.seat2
+                  ? bench.seat1
                     ? "bg-cyan-900 border-cyan-400 text-[8px] text-cyan-200 font-mono"
                     : "bg-slate-800 border-dashed border-cyan-800"
-                  : bench.seat2
-                  ? `${seat2Theme.chairBg} ${seat2Theme.chairBorder}`
+                  : bench.seat1
+                  ? `${seat1Theme.chairBg} ${seat1Theme.chairBorder}`
                   : "bg-slate-300 border-slate-400 opacity-60",
                 "group-hover/bench:-translate-y-0.5"
               )}
-              title={bench.seat2 ? `Seat 02: ${bench.seat2.studentName} (${bench.seat2.studentRoll})` : "Seat 02: Unoccupied"}
+              title={bench.seat1 ? `Seat 01: ${bench.seat1.studentName} (${bench.seat1.studentRoll})` : "Seat 01: Unoccupied"}
             >
-              {blueprintMode && <span className="text-[7px] font-mono text-cyan-300">C2</span>}
+              {blueprintMode && <span className="text-[7px] font-mono text-cyan-300">C1</span>}
             </div>
-          )}
+          </div>
+
+          {/* Seat 2 Chair Backrest */}
+          <div className="flex justify-center">
+            {bench.isSemSingleSeater || isSemExam ? (
+              <div
+                className={cn(
+                  "w-11 h-4 rounded-t-lg border border-dashed flex items-center justify-center",
+                  blueprintMode
+                    ? "border-cyan-800/60 bg-cyan-950/40 text-[7px] text-cyan-500 font-mono"
+                    : "border-purple-300 bg-purple-100/60 opacity-70"
+                )}
+                title="Seat 02: Semester Single-Seater Buffer Zone"
+              >
+                <span className="text-[7px] font-mono opacity-80">BUFFER</span>
+              </div>
+            ) : (
+              <div
+                className={cn(
+                  "w-11 h-4 rounded-t-lg border shadow-2xs transition-transform duration-150 flex items-center justify-center",
+                  blueprintMode
+                    ? bench.seat2
+                      ? "bg-cyan-900 border-cyan-400 text-[8px] text-cyan-200 font-mono"
+                      : "bg-slate-800 border-dashed border-cyan-800"
+                    : bench.seat2
+                    ? `${seat2Theme.chairBg} ${seat2Theme.chairBorder}`
+                    : "bg-slate-300 border-slate-400 opacity-60",
+                  "group-hover/bench:-translate-y-0.5"
+                )}
+                title={bench.seat2 ? `Seat 02: ${bench.seat2.studentName} (${bench.seat2.studentRoll})` : "Seat 02: Unoccupied"}
+              >
+                {blueprintMode && <span className="text-[7px] font-mono text-cyan-300">C2</span>}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 2D Examination Desk Top Surface */}
@@ -704,15 +708,15 @@ export function RoomSeatingGrid({
               <div className="font-mono font-black text-[11px] truncate mt-0.5">
                 {bench.seat1.studentRoll}
               </div>
-              <div className="flex items-center justify-between mt-0.5">
-                <span className="text-[9px] truncate max-w-[70px] opacity-80">
+              <div className="flex items-center justify-between gap-1 mt-0.5 min-w-0">
+                <span className="text-[9px] truncate min-w-0 flex-1 opacity-80" title={bench.seat1.studentName}>
                   {bench.seat1.studentName}
                 </span>
                 <button
                   type="button"
                   onClick={(e) => bench.seat1 && handleToggleAttendance(e, bench.seat1)}
                   className={cn(
-                    "text-[8px] font-bold px-1 rounded",
+                    "text-[8px] font-bold px-1.5 py-0.5 rounded shrink-0 min-w-[18px] text-center",
                     bench.seat1.isPresent !== false ? "text-emerald-700 bg-emerald-100" : "text-rose-700 bg-rose-100",
                     !interactive && "pointer-events-none"
                   )}
@@ -760,15 +764,15 @@ export function RoomSeatingGrid({
               <div className="font-mono font-black text-[11px] truncate mt-0.5">
                 {bench.seat2.studentRoll}
               </div>
-              <div className="flex items-center justify-between mt-0.5">
-                <span className="text-[9px] truncate max-w-[70px] opacity-80">
+              <div className="flex items-center justify-between gap-1 mt-0.5 min-w-0">
+                <span className="text-[9px] truncate min-w-0 flex-1 opacity-80" title={bench.seat2.studentName}>
                   {bench.seat2.studentName}
                 </span>
                 <button
                   type="button"
                   onClick={(e) => bench.seat2 && handleToggleAttendance(e, bench.seat2)}
                   className={cn(
-                    "text-[8px] font-bold px-1 rounded",
+                    "text-[8px] font-bold px-1.5 py-0.5 rounded shrink-0 min-w-[18px] text-center",
                     bench.seat2.isPresent !== false ? "text-emerald-700 bg-emerald-100" : "text-rose-700 bg-rose-100",
                     !interactive && "pointer-events-none"
                   )}
@@ -790,15 +794,31 @@ export function RoomSeatingGrid({
 
   return (
     <div className={cn("space-y-5", isFullscreen && "fixed inset-0 z-50 bg-slate-900/90 p-4 sm:p-8 overflow-y-auto backdrop-blur-md")}>
+      {/* ── Official Print-Only Institutional Header ── */}
+      <div className="hidden print:block pb-4 mb-4 border-b-2 border-slate-900 text-center">
+        <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">
+          Gokula Krishna College of Engineering
+        </h1>
+        <p className="text-xs font-bold text-slate-700 uppercase tracking-widest mt-0.5">
+          Autonomous Examination Cell • 2D Examination Hall Seating Radar & Attendance Chart
+        </p>
+        <div className="mt-3 grid grid-cols-4 gap-2 text-xs font-mono border-t border-b border-slate-300 py-1.5 text-slate-900 bg-slate-50">
+          <div><strong>Hall:</strong> Room {matrix.roomNumber} ({matrix.block && matrix.block.length <= 2 ? `Block ${matrix.block}` : matrix.block})</div>
+          <div><strong>Type:</strong> {isSemExam ? "Semester (Single-Seater)" : "Mid Exam (Dual-Seater)"}</div>
+          <div><strong>Total Benches:</strong> {totalBenches} Desks</div>
+          <div><strong>Seated:</strong> {matrix.allocatedCount} Candidates</div>
+        </div>
+      </div>
+
       {/* ── Top Controls & Statistics Banner ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white/80 backdrop-blur-xl border border-slate-200/80 text-slate-900 p-5 rounded-2xl shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white/80 backdrop-blur-xl border border-slate-200/80 text-slate-900 p-5 rounded-2xl shadow-xs print:hidden">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-xl bg-blue-600 text-white text-xs font-bold tracking-wide uppercase shadow-xs">
               Room {matrix.roomNumber}
             </span>
             <span className="text-slate-700 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-slate-100 border border-slate-200">
-              Block {matrix.block}
+              {matrix.block && matrix.block.length <= 2 ? `Block ${matrix.block}` : matrix.block}
             </span>
             <span
               className={cn(
@@ -972,7 +992,7 @@ export function RoomSeatingGrid({
       </div>
 
       {/* ── Interactive Filters, Toggles & Visual Overlays Ribbon ── */}
-      <div className="p-3.5 rounded-2xl bg-white/80 backdrop-blur-xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="p-3.5 rounded-2xl bg-white/80 backdrop-blur-xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs print:hidden">
         {/* Branch Filter Chips */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1 mr-1">
@@ -1141,7 +1161,7 @@ export function RoomSeatingGrid({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Invigilator Station • Room {matrix.roomNumber} (Block {matrix.block}) • Autonomous Cell
+                  Invigilator Station • Room {matrix.roomNumber} ({matrix.block && matrix.block.length <= 2 ? `Block ${matrix.block}` : matrix.block}) • Autonomous Cell
                 </p>
               </div>
             </div>
@@ -1323,6 +1343,25 @@ export function RoomSeatingGrid({
                   <span>•</span>
                   <span>Exit Door B (Clearance 1.5m)</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Official Print Signatures Block */}
+            <div className="hidden print:flex justify-between items-end pt-10 text-xs text-slate-900 border-t border-slate-300 mt-6 break-inside-avoid">
+              <div className="text-center w-52">
+                <div className="h-12 border-b border-slate-400"></div>
+                <p className="mt-1.5 font-bold">Invigilator Signature</p>
+                <p className="text-[10px] text-slate-500 font-mono">Hall Physical Proctor</p>
+              </div>
+              <div className="text-center w-52">
+                <div className="h-12 border-b border-slate-400"></div>
+                <p className="mt-1.5 font-bold">Chief Superintendent</p>
+                <p className="text-[10px] text-slate-500 font-mono">GKCE Examination Center</p>
+              </div>
+              <div className="text-center w-52">
+                <div className="h-12 border-b border-slate-400"></div>
+                <p className="mt-1.5 font-bold">Controller of Examinations</p>
+                <p className="text-[10px] text-slate-500 font-mono">Autonomous Cell Official Seal</p>
               </div>
             </div>
           </div>
@@ -1684,7 +1723,7 @@ function CandidateDeskSlip({
     <div
       onClick={onClick}
       className={cn(
-        "h-24 rounded-xl border p-2 flex flex-col justify-between cursor-pointer transition-all duration-150 shadow-2xs relative overflow-hidden group",
+        "min-h-[6.5rem] h-auto rounded-xl border p-2 flex flex-col justify-between cursor-pointer transition-all duration-150 shadow-2xs relative overflow-hidden group",
         blueprintMode
           ? "bg-cyan-950/70 border-cyan-600/60 text-cyan-100 hover:border-cyan-400"
           : `${theme.bg} ${theme.border}`,
@@ -1695,7 +1734,7 @@ function CandidateDeskSlip({
       )}
     >
       {/* Top row: Seat Label & Department Badge & Sequence Tag */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-1">
           <span className="text-[9px] font-mono font-bold uppercase tracking-tighter opacity-70">
             S0{seatNumber}

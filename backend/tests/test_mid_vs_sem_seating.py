@@ -15,8 +15,8 @@ from app.algorithms.seating_engine import SeatingEngine
 def test_mid_examination_two_students_per_bench():
     db = SessionLocal()
     try:
-        room_101 = db.execute(select(Room).where(Room.room_number == '101')).scalar_one()
-        room_102 = db.execute(select(Room).where(Room.room_number == '102')).scalar_one()
+        room_101 = db.execute(select(Room).where(Room.room_number == '101')).scalars().first()
+        room_102 = db.execute(select(Room).where(Room.room_number == '102')).scalars().first()
         exam_mid = db.execute(select(Exam).where(Exam.subject_code == 'MAT301')).scalar_one()
         assert exam_mid.exam_type == 'MID'
 
@@ -69,9 +69,9 @@ def test_mid_examination_two_students_per_bench():
 def test_sem_examination_one_student_per_bench():
     db = SessionLocal()
     try:
-        rooms = db.execute(select(Room).order_by(Room.room_number)).scalars().all()
+        rooms = db.execute(select(Room).order_by(Room.id)).scalars().all()[:4]
         room_ids = [r.id for r in rooms]
-        assert len(room_ids) >= 4
+        assert len(room_ids) == 4
 
         exam_sem = db.execute(select(Exam).where(Exam.subject_code == 'MAT302')).scalar_one()
         assert exam_sem.exam_type == 'SEM'
@@ -89,12 +89,12 @@ def test_sem_examination_one_student_per_bench():
         assert summary.rooms_utilized == 4
 
         for r in rooms:
-            count = summary.details_by_room.get(f'Room {r.room_number}', 0)
+            count = summary.details_by_room.get(str(r.id), summary.details_by_room.get(f'Room {r.room_number}', 0))
             assert count == 24, f'SEM Exam: Room {r.room_number} must have exactly 24 candidates (1 per bench)'
 
-        room_101 = [r for r in rooms if r.room_number == '101'][0]
+        room_first = rooms[0]
         benches = db.execute(
-            select(Bench).where(Bench.room_id == room_101.id).order_by(Bench.col_index, Bench.row_index)
+            select(Bench).where(Bench.room_id == room_first.id).order_by(Bench.col_index, Bench.row_index)
         ).scalars().all()
         assert len(benches) == 24
 
@@ -133,8 +133,8 @@ def test_sem_examination_one_student_per_bench():
 def test_exam_subdivisions_mid_and_sem():
     db = SessionLocal()
     try:
-        room_101 = db.execute(select(Room).where(Room.room_number == '101')).scalar_one()
-        room_102 = db.execute(select(Room).where(Room.room_number == '102')).scalar_one()
+        room_101 = db.execute(select(Room).where(Room.room_number == '101')).scalars().first()
+        room_102 = db.execute(select(Room).where(Room.room_number == '102')).scalars().first()
         exam_mid = db.execute(select(Exam).where(Exam.subject_code == 'MAT301')).scalar_one()
         exam_sem = db.execute(select(Exam).where(Exam.subject_code == 'MAT302')).scalar_one()
 
@@ -163,7 +163,7 @@ def test_exam_subdivisions_mid_and_sem():
         assert summary_mid2.seats_per_bench == 2
 
         # 3. Test Semester Regular subdivision (REGULAR)
-        rooms = db.execute(select(Room).order_by(Room.room_number)).scalars().all()
+        rooms = db.execute(select(Room).order_by(Room.id)).scalars().all()[:4]
         summary_sem_reg = engine.run_allocation(
             exam_id=exam_sem.id,
             room_ids=[r.id for r in rooms],

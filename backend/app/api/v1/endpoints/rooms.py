@@ -20,7 +20,7 @@ def list_rooms(
     """
     List all examination halls.
     """
-    rooms = db.execute(select(Room).order_by(Room.room_number)).scalars().all()
+    rooms = db.execute(select(Room).order_by(Room.block, Room.room_number)).scalars().all()
     
     from sqlalchemy import func
     bench_data = db.execute(
@@ -137,9 +137,12 @@ def create_room(
     if not room_num:
         raise HTTPException(status_code=400, detail="Room number is required.")
 
-    existing = db.execute(select(Room).where(Room.room_number == room_num)).scalar_one_or_none()
+    block_val = payload.block.strip() if payload.block else "Block A"
+    existing = db.execute(
+        select(Room).where(Room.room_number == room_num, Room.block == block_val)
+    ).scalar_one_or_none()
     if existing:
-        raise HTTPException(status_code=400, detail=f"Room '{room_num}' already exists.")
+        raise HTTPException(status_code=400, detail=f"Room '{room_num}' already exists in {block_val}.")
 
     total_benches = payload.total_benches or 24
     seats_per_bench = payload.seats_per_bench or 2
@@ -153,7 +156,7 @@ def create_room(
 
     room = Room(
         room_number=room_num,
-        block=payload.block.strip() if payload.block else "Block A",
+        block=block_val,
         floor=floor_str,
         total_benches=total_benches,
         seats_per_bench=seats_per_bench,

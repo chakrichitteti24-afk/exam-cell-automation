@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
+import { Footer } from "@/components/layout/Footer";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -55,19 +56,7 @@ export default function RootLayout({
           </div>
           
           {/* Global Attribution Footer */}
-          <footer className="py-4 text-center z-40 bg-white/40 backdrop-blur-sm border-t border-slate-200/50 mt-auto">
-            <p className="text-[11px] font-medium text-slate-500 flex items-center justify-center gap-1">
-              Engineered & Designed by
-              <a 
-                href="https://cipherflux-labs.vercel.app" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="font-bold text-blue-600 hover:text-blue-700 transition flex items-center gap-1 ml-0.5"
-              >
-                Cipherflux Labs
-              </a>
-            </p>
-          </footer>
+          <Footer />
         </AuthProvider>
       </body>
     </html>

@@ -10,7 +10,6 @@ import {
   Database,
   RefreshCw,
   Trash2,
-  ShieldCheck,
   AlertTriangle,
   Loader2,
 } from "lucide-react";
@@ -25,7 +24,7 @@ export default function RootSettingsPage() {
     latency_ms: number;
     records_summary: Record<string, number>;
   } | null>(null);
-  const [dbLoading, setDbLoading] = useState(false);
+  const [dbLoading, setDbLoading] = useState(true);
   const [purging, setPurging] = useState(false);
   const [purgeMsg, setPurgeMsg] = useState("");
 
@@ -52,7 +51,21 @@ export default function RootSettingsPage() {
   };
 
   useEffect(() => {
-    loadDbStatus();
+    let active = true;
+    async function initDbStatus() {
+      try {
+        const res = await api.system.getStatus();
+        if (active) setDbStatus(res);
+      } catch (err) {
+        console.error("Failed to load DB status:", err);
+      } finally {
+        if (active) setDbLoading(false);
+      }
+    }
+    initDbStatus();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handlePurgeData = async () => {
@@ -101,7 +114,7 @@ export default function RootSettingsPage() {
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Branch Mixing Algorithm Configuration */}
-        <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-5 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <Sliders className="h-4 w-4 text-blue-600" />
             <h2 className="text-sm font-bold text-slate-900">
@@ -154,7 +167,7 @@ export default function RootSettingsPage() {
         </div>
 
         {/* Room & Bench Defaults */}
-        <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-5 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <Layers className="h-4 w-4 text-emerald-600" />
             <h2 className="text-sm font-bold text-slate-900">
@@ -217,7 +230,7 @@ export default function RootSettingsPage() {
         </div>
 
         {/* Institution Details */}
-        <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-5 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <Building className="h-4 w-4 text-purple-600" />
             <h2 className="text-sm font-bold text-slate-900">
@@ -257,7 +270,7 @@ export default function RootSettingsPage() {
         </div>
 
         {/* Database & Storage Status */}
-        <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Database className="h-4 w-4 text-indigo-600" />

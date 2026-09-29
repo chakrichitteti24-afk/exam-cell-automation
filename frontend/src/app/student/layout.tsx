@@ -24,7 +24,7 @@ export default function StudentLayout({
           <Navbar />
 
           {/* Candidate Mobile Header */}
-          <div className="bg-white/60 backdrop-blur-xl border-white/60 border-b border-slate-200">
+          <div className="bg-white/80 backdrop-blur-xl border-b border-slate-200">
             <div className="max-w-4xl mx-auto px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="h-10 w-10 shrink-0 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-xs">

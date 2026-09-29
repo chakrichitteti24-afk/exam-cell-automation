@@ -88,7 +88,7 @@ export default function StudentExamPage() {
                   <div className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-200/80">
                     <span className="text-blue-600 text-[10px] font-medium">Hall</span>
                     <p className="font-bold text-blue-700">
-                      Room {slip.room_number} (Block {slip.block})
+                      Room {slip.room_number} ({slip.block && slip.block.length <= 2 ? `Block ${slip.block}` : slip.block})
                     </p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-200/80">

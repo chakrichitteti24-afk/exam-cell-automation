@@ -255,7 +255,7 @@ export default function RootDashboardPage() {
           {/* Secondary White Button */}
           <Link
             href="/root/students"
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-white/60 backdrop-blur-xl border-white/60 border border-slate-300 hover:bg-slate-50 text-slate-800 shadow-2xs transition touch-target sm:touch-auto"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-semibold bg-white/80 backdrop-blur-xl border border-slate-300 hover:bg-slate-50 text-slate-800 shadow-2xs transition touch-target sm:touch-auto"
           >
             <UploadCloud className="h-3.5 w-3.5 text-slate-500" />
             <span>Import Candidates</span>
@@ -328,7 +328,7 @@ export default function RootDashboardPage() {
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                     allocationMode === "MULTI_EXAM"
                       ? "bg-blue-600 text-white shadow-xs shadow-blue-500/20"
-                      : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-600 border border-slate-200 hover:bg-slate-100"
+                      : "bg-white/80 backdrop-blur-xl text-slate-600 border border-slate-200 hover:bg-slate-100"
                   }`}
                 >
                   Multi-Exam Session
@@ -339,7 +339,7 @@ export default function RootDashboardPage() {
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                     allocationMode === "COMMON_EXAM"
                       ? "bg-blue-600 text-white shadow-xs shadow-blue-500/20"
-                      : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-600 border border-slate-200 hover:bg-slate-100"
+                      : "bg-white/80 backdrop-blur-xl text-slate-600 border border-slate-200 hover:bg-slate-100"
                   }`}
                 >
                   Common Exam
@@ -439,7 +439,7 @@ export default function RootDashboardPage() {
                     onClick={handleResetAllocations}
                     disabled={isAllocating}
                     title="Reset allocations back to unassigned"
-                    className="w-full sm:w-auto p-3 rounded-xl border border-slate-300 bg-white/60 backdrop-blur-xl border-white/60 text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 text-xs font-semibold shadow-2xs transition"
+                    className="w-full sm:w-auto p-3 rounded-xl border border-slate-300 bg-white/80 backdrop-blur-xl text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 text-xs font-semibold shadow-2xs transition"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                   </button>
@@ -472,12 +472,19 @@ export default function RootDashboardPage() {
               </p>
             </div>
 
-            <div className="pt-3 border-t border-slate-100">
+            <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
+              <Link
+                href="/root/students"
+                className="flex items-center justify-between w-full px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition shadow-xs"
+              >
+                <span>+ Add / Import Candidates</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
               <Link
                 href="/root/students"
                 className="flex items-center justify-between w-full px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-xs font-semibold text-slate-800 transition shadow-2xs"
               >
-                <span>Manage Candidates</span>
+                <span>Manage / View Candidates</span>
                 <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
               </Link>
             </div>
@@ -766,7 +773,7 @@ export default function RootDashboardPage() {
             </div>
 
             {/* Metrics Ribbon */}
-            <div className="grid grid-cols-3 gap-3 p-5 bg-white/60 backdrop-blur-xl border-white/60 border-b border-slate-100 text-center">
+            <div className="grid grid-cols-3 gap-3 p-5 bg-white/80 backdrop-blur-xl border-b border-slate-100 text-center">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
                 <div className="text-2xl font-black text-slate-900 font-mono">
                   {launchResult.total_students_allocated}
@@ -803,7 +810,7 @@ export default function RootDashboardPage() {
                   {launchResult.duty_roster.map((item, idx) => (
                     <div
                       key={idx}
-                      className="p-3 bg-white/60 backdrop-blur-xl border-white/60 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 transition"
+                      className="p-3 bg-white/80 backdrop-blur-xl flex items-center justify-between gap-3 text-xs hover:bg-slate-50 transition"
                     >
                       <div className="flex items-center gap-3">
                         <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-700 font-mono font-bold flex items-center justify-center text-xs shrink-0 border border-blue-200/60">
@@ -860,7 +867,9 @@ export default function RootDashboardPage() {
             </div>
           </div>
         </div>
-      )}\r\n\r\n      {/* ── Delete Room Confirm Modal ── */}
+      )}
+
+      {/* ── Delete Room Confirm Modal ── */}
       {deleteRoomConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4">

@@ -90,7 +90,7 @@ export default function RootReportsPage() {
       </div>
 
       {/* Selectors Bar */}
-      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-4 bg-white/60 backdrop-blur-xl border-white/60 p-4 rounded-2xl border border-slate-200 shadow-xs print:hidden">
+      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-4 bg-white/80 backdrop-blur-xl p-4 rounded-2xl border border-slate-200 shadow-xs print:hidden">
         <div className="w-full sm:w-auto">
           <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
             Select Examination
@@ -120,7 +120,7 @@ export default function RootReportsPage() {
             >
               {rooms.map((rm) => (
                 <option key={rm.id} value={rm.id}>
-                  Room {rm.room_number} (Block {rm.block})
+                  Room {rm.room_number} ({rm.block?.length <= 2 ? `Block ${rm.block}` : rm.block})
                 </option>
               ))}
             </select>
@@ -135,7 +135,7 @@ export default function RootReportsPage() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap touch-target ${
             activeReport === "ROOM"
               ? "bg-blue-700 text-white shadow-xs"
-              : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50"
+              : "bg-white/80 backdrop-blur-xl text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50"
           }`}
         >
           Room-Wise Seating Chart (Door Notice)
@@ -145,7 +145,7 @@ export default function RootReportsPage() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap touch-target ${
             activeReport === "INVIGILATOR"
               ? "bg-blue-700 text-white shadow-xs"
-              : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50"
+              : "bg-white/80 backdrop-blur-xl text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50"
           }`}
         >
           Invigilator Duty Roster
@@ -155,7 +155,7 @@ export default function RootReportsPage() {
           className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap touch-target ${
             activeReport === "DESK_SLIPS"
               ? "bg-blue-700 text-white shadow-xs"
-              : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50"
+              : "bg-white/80 backdrop-blur-xl text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50"
           }`}
         >
           Student Desk Slips (Batch)
@@ -163,7 +163,7 @@ export default function RootReportsPage() {
       </div>
 
       {/* Printable Sheet Canvas */}
-      <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-4 sm:p-8 shadow-xs print:border-none print:shadow-none print:p-0">
+      <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-4 sm:p-8 shadow-xs print:border-none print:shadow-none print:p-0">
         {activeReport === "ROOM" && (
           <div className="space-y-6">
             {/* Academic Header for Door Notice */}
@@ -191,7 +191,7 @@ export default function RootReportsPage() {
                 <span><strong>Subject:</strong> {doorNotice?.subject_code} - {doorNotice?.subject_name}</span>
                 <span><strong>Date:</strong> {doorNotice?.exam_date}</span>
                 <span><strong>Session:</strong> {doorNotice?.time_slot}</span>
-                <span><strong>Hall:</strong> Room {doorNotice?.room_number} (Block {doorNotice?.block})</span>
+                <span><strong>Hall:</strong> Room {doorNotice?.room_number} ({doorNotice?.block && doorNotice.block.length <= 2 ? `Block ${doorNotice.block}` : doorNotice?.block})</span>
               </div>
             </div>
 
@@ -317,7 +317,7 @@ export default function RootReportsPage() {
                 doorNotice.students.map((st, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 hover:border-blue-300 shadow-2xs space-y-1 text-center"
+                    className="p-3 rounded-xl border border-slate-200 bg-white/80 backdrop-blur-xl hover:border-blue-300 shadow-2xs space-y-1 text-center break-inside-avoid print:break-inside-avoid print:bg-white"
                   >
                     <div className="text-[10px] font-bold text-slate-400">
                       GKCE EXAM CELL

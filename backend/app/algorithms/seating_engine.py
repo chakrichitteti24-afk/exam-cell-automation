@@ -68,13 +68,33 @@ class SeatingEngine:
         )
         registered_records = self.db.execute(stmt).all()
         if not registered_records:
-            # If no junction table records, fallback
-            stmt = (
-                select(Student, Department.code, Exam.id, Exam.subject_code)
-                .join(Department, Department.id == Student.department_id)
-                .join(Exam, Exam.id == primary_exam.id)
-            )
-            registered_records = self.db.execute(stmt).all()
+            # If no junction table records, map students to exam by department or fallback
+            if len(target_exam_ids) > 1:
+                all_students = self.db.execute(
+                    select(Student, Department.code)
+                    .join(Department, Department.id == Student.department_id)
+                ).all()
+                registered_records = []
+                for student, dept_code in all_students:
+                    d_clean = dept_code.strip().upper()
+                    matched_exam = None
+                    for ex in exams:
+                        code = ex.subject_code.strip().upper()
+                        if (d_clean == "CIVIL" and code.startswith("CE")) or \
+                           (d_clean == "MECH" and code.startswith("ME")) or \
+                           (code.startswith(d_clean[:2]) or d_clean in code or code in d_clean):
+                            matched_exam = ex
+                            break
+                    if not matched_exam:
+                        matched_exam = primary_exam
+                    registered_records.append((student, dept_code, matched_exam.id, matched_exam.subject_code))
+            else:
+                stmt = (
+                    select(Student, Department.code, Exam.id, Exam.subject_code)
+                    .join(Department, Department.id == Student.department_id)
+                    .join(Exam, Exam.id == primary_exam.id)
+                )
+                registered_records = self.db.execute(stmt).all()
 
         # Deduplicate students so each candidate only appears once in this session
         seen_student_ids = set()
@@ -106,12 +126,14 @@ class SeatingEngine:
             raise ValueError("No eligible registered students found for the selected department(s).")
 
         # 3. Fetch Rooms with Benches and Seats
-        room_stmt = select(Room).order_by(Room.room_number)
-        if room_ids:
+        room_stmt = select(Room).order_by(Room.block, Room.room_number)
+        if room_ids is not None:
+            if len(room_ids) == 0:
+                raise ValueError("No examination rooms selected. Please select at least one examination hall for allocation.")
             room_stmt = room_stmt.where(Room.id.in_(room_ids))
         rooms = self.db.execute(room_stmt).scalars().all()
         if not rooms:
-            raise ValueError("No available examination rooms configured.")
+            raise ValueError("No available examination rooms found for the selected room criteria.")
 
         # 4. Remove existing allocations strictly for the exams being allocated
         # Prevents unintended wiping of other concurrent exams in different rooms/slots
@@ -402,6 +424,7 @@ class SeatingEngine:
                         total_mixed_benches += 1
 
             room_allocation_counts[f"Room {room.room_number}"] = room_alloc_count
+            room_allocation_counts[str(room.id)] = room_alloc_count
 
         # Check for unallocated candidates due to hall capacity shortage
         unallocated_count = sum(len(pool) for pool in branch_pools.values())
@@ -427,7 +450,8 @@ class SeatingEngine:
             assigned_invig_ids = set()
 
             for room in rooms:
-                if room_allocation_counts.get(f"Room {room.room_number}", 0) == 0:
+                room_cnt = room_allocation_counts.get(str(room.id), room_allocation_counts.get(f"Room {room.room_number}", 0))
+                if room_cnt == 0:
                     continue
 
                 # Departments of students seated in this room
@@ -501,7 +525,7 @@ class SeatingEngine:
             exam_subdivision=effective_exam_subdivision,
             seats_per_bench=1 if is_sem else 2,
             total_students_allocated=len(allocations_to_add),
-            rooms_utilized=len([cnt for cnt in room_allocation_counts.values() if cnt > 0]),
+            rooms_utilized=len([r for r in rooms if room_allocation_counts.get(str(r.id), 0) > 0]),
             branch_mixing_compliance_percent=compliance,
             violations_count=total_benches_verified - total_mixed_benches,
             details_by_room=room_allocation_counts,

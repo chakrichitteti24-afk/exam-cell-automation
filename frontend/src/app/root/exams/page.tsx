@@ -216,7 +216,7 @@ export default function RootExamsPage() {
       {loading ? (
         <div className="p-12 text-center text-xs text-slate-400">Loading examinations...</div>
       ) : filteredExams.length === 0 ? (
-        <div className="p-12 text-center text-xs text-slate-400 bg-white/60 backdrop-blur-xl border-white/60 rounded-2xl border border-slate-200">
+        <div className="p-12 text-center text-xs text-slate-400 bg-white/80 backdrop-blur-xl rounded-2xl border border-slate-200">
           No examinations found matching the selected filter.
         </div>
       ) : (
@@ -224,7 +224,7 @@ export default function RootExamsPage() {
           {filteredExams.map((exam) => (
             <div
               key={exam.id}
-              className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-5 shadow-xs flex flex-col justify-between space-y-4 hover:border-slate-300 transition"
+              className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-5 shadow-xs flex flex-col justify-between space-y-4 hover:border-slate-300 transition"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -285,9 +285,9 @@ export default function RootExamsPage() {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
                 {exam.status === "ACTIVE" ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 shrink-0">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Live — {exam.allocated_students_count} Allocated
                   </span>
@@ -295,7 +295,7 @@ export default function RootExamsPage() {
                   <button
                     onClick={() => handleLaunchAllocation(exam.id)}
                     disabled={launchingExamId === exam.id}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 px-3 py-1.5 rounded-xl shadow-sm transition disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 px-3 py-1.5 rounded-xl shadow-sm transition disabled:opacity-60 shrink-0"
                   >
                     {launchingExamId === exam.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -305,20 +305,22 @@ export default function RootExamsPage() {
                     {launchingExamId === exam.id ? "Allocating..." : "Run Allocation"}
                   </button>
                 )}
-                <Link
-                  href="/root/allocation"
-                  className="text-[10px] font-semibold text-slate-400 hover:text-blue-600 transition"
-                >
-                  View Details →
-                </Link>
-                <button
-                  onClick={() => setDeleteConfirmExam(exam)}
-                  disabled={deletingId === exam.id}
-                  title="Delete this exam"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition disabled:opacity-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    href="/root/allocation"
+                    className="text-[10px] font-semibold text-slate-500 hover:text-blue-600 transition"
+                  >
+                    View Details →
+                  </Link>
+                  <button
+                    onClick={() => setDeleteConfirmExam(exam)}
+                    disabled={deletingId === exam.id}
+                    title="Delete this exam"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -363,7 +365,7 @@ export default function RootExamsPage() {
       {/* Add Exam Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white/60 backdrop-blur-xl border-white/60 border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+          <div className="bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
                 Schedule New Examination
@@ -535,7 +537,7 @@ export default function RootExamsPage() {
                         className={`p-1.5 rounded-lg text-left border text-xs transition ${
                           formData.examSubdivision === "MID_1"
                             ? "bg-blue-600 text-white border-blue-600 font-semibold shadow-xs"
-                            : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                            : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                         }`}
                       >
                         <div className="font-bold text-[10.5px]">Mid-1 (MID_1)</div>
@@ -547,7 +549,7 @@ export default function RootExamsPage() {
                         className={`p-1.5 rounded-lg text-left border text-xs transition ${
                           formData.examSubdivision === "MID_2"
                             ? "bg-blue-600 text-white border-blue-600 font-semibold shadow-xs"
-                            : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                            : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                         }`}
                       >
                         <div className="font-bold text-[10.5px]">Mid-2 (MID_2)</div>
@@ -562,7 +564,7 @@ export default function RootExamsPage() {
                         className={`p-1.5 rounded-lg text-left border text-xs transition ${
                           formData.examSubdivision === "REGULAR"
                             ? "bg-purple-600 text-white border-purple-600 font-semibold shadow-xs"
-                            : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                            : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                         }`}
                       >
                         <div className="font-bold text-[10.5px]">Regular (REGULAR)</div>
@@ -574,7 +576,7 @@ export default function RootExamsPage() {
                         className={`p-1.5 rounded-lg text-left border text-xs transition ${
                           formData.examSubdivision === "SUPPLEMENTARY"
                             ? "bg-purple-600 text-white border-purple-600 font-semibold shadow-xs"
-                            : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                            : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                         }`}
                       >
                         <div className="font-bold text-[10.5px]">Supply (SUPPLEMENTARY)</div>

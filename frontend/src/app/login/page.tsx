@@ -63,7 +63,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex-1 min-h-[calc(100dvh-3.5rem)] relative flex flex-col justify-center items-center px-4 py-3 sm:px-6 z-10 w-full">
+    <div className="flex-1 relative flex flex-col justify-center items-center px-4 py-6 sm:px-6 z-10 w-full">
       <div className="w-full max-w-md my-auto relative space-y-3">
         {/* Glassmorphic Authorization Card */}
         <div className="rounded-2xl sm:rounded-3xl border border-white/60 bg-white/40 backdrop-blur-xl p-5 sm:p-7 shadow-[0_8px_32px_0_rgba(31,38,135,0.07)] space-y-4 sm:space-y-5">

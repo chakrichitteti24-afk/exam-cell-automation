@@ -21,6 +21,7 @@ import {
   Square,
   UserPlus,
   PauseCircle,
+  AlertTriangle,
 } from "lucide-react";
 import {
   api,
@@ -87,7 +88,8 @@ export default function RootAllocationPage() {
         ]);
         setExams(exList);
         setRooms(rmList);
-        setSelectedRoomIds(rmList.map((r) => r.id));
+        // By default, select the first examination hall for immediate preview (instead of silently checking all 22 halls)
+        setSelectedRoomIds(rmList.length > 0 ? [rmList[0].id] : []);
         setInvigilators(invList);
         setDepartments(deptList);
         if (deptList.length > 0) {
@@ -113,7 +115,8 @@ export default function RootAllocationPage() {
     initData();
   }, []);
 
-  const effectiveSelectedRooms = rooms.filter((r) => selectedRoomIds.length === 0 || selectedRoomIds.includes(r.id));
+  // Strictly filter only the rooms that have been explicitly selected
+  const effectiveSelectedRooms = rooms.filter((r) => selectedRoomIds.includes(r.id));
   const activeRoom = effectiveSelectedRooms.find((r) => r.id === activeRoomId) || (effectiveSelectedRooms.length > 0 ? effectiveSelectedRooms[0] : null);
   const activeRoomInvigilator = invigilators.find((inv) => {
     if (!activeRoom) return false;
@@ -139,6 +142,38 @@ export default function RootAllocationPage() {
         setActiveRoomId(roomId);
       }
     }
+  };
+
+  const selectAllRooms = () => {
+    const allIds = rooms.map((r) => r.id);
+    setSelectedRoomIds(allIds);
+    if (allIds.length > 0 && (!activeRoomId || !allIds.includes(activeRoomId))) {
+      setActiveRoomId(allIds[0]);
+    }
+  };
+
+  const select1stYearRooms = () => {
+    const firstYearRooms = rooms.filter((r) => ["001", "002", "003", "004", "005", "006", "007"].includes(r.room_number));
+    const ids = firstYearRooms.map((r) => r.id);
+    setSelectedRoomIds(ids);
+    if (ids.length > 0) {
+      setActiveRoomId(ids[0]);
+    }
+  };
+
+  const selectSeniorRooms = () => {
+    const seniorRooms = rooms.filter((r) => !["001", "002", "003", "004", "005", "006", "007"].includes(r.room_number));
+    const ids = seniorRooms.map((r) => r.id);
+    setSelectedRoomIds(ids);
+    if (ids.length > 0) {
+      setActiveRoomId(ids[0]);
+    }
+  };
+
+  const clearAllRooms = () => {
+    setSelectedRoomIds([]);
+    setActiveRoomId(null);
+    setCurrentMatrix(null);
   };
 
   const toggleBranchSelection = (branchCode: string) => {
@@ -272,6 +307,10 @@ export default function RootAllocationPage() {
 
   const handleGenerate = async () => {
     if (rooms.length === 0) return;
+    if (selectedRoomIds.length === 0) {
+      alert("Please select at least one examination hall for seating allocation.");
+      return;
+    }
 
     setIsGenerating(true);
     setIsSaved(false);
@@ -279,7 +318,7 @@ export default function RootAllocationPage() {
 
     try {
       setGenerationStep(2);
-      const roomIdsToAllocate = selectedRoomIds.length > 0 ? selectedRoomIds : rooms.map((r) => r.id);
+      const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
 
       let res;
@@ -369,10 +408,14 @@ export default function RootAllocationPage() {
 
   const handleLaunchSession = async () => {
     if (rooms.length === 0) return;
+    if (selectedRoomIds.length === 0) {
+      alert("Please select at least one examination hall before launching the examination session.");
+      return;
+    }
     setIsGenerating(true);
     setGenerationStep(1);
     try {
-      const roomIdsToAllocate = selectedRoomIds.length > 0 ? selectedRoomIds : rooms.map((r) => r.id);
+      const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
 
       let res;
@@ -494,14 +537,14 @@ export default function RootAllocationPage() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <button
             onClick={handleReset}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/60 backdrop-blur-xl border-white/60 hover:bg-rose-50 text-slate-700 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-rose-50 text-slate-700 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset to NULL</span>
           </button>
           <Link
             href="/root/reports"
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/60 backdrop-blur-xl border-white/60 hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-slate-500" />
             <span>Door Notices</span>
@@ -519,7 +562,7 @@ export default function RootAllocationPage() {
       {/* Control Panel Bento Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Left: Configuration Form (Bento Card 1) */}
-        <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-5 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
             <Sliders className="h-4 w-4 text-slate-700" />
             <h2 className="text-sm font-bold text-slate-900">
@@ -580,7 +623,7 @@ export default function RootAllocationPage() {
                       setExamSubdivision(found.exam_subdivision as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY");
                     }
                   }}
-                  className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 font-medium text-slate-800 focus:ring-1 focus:ring-slate-400 focus:outline-none"
+                  className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-white/80 backdrop-blur-xl font-medium text-slate-800 focus:ring-1 focus:ring-slate-400 focus:outline-none"
                 >
                   {exams.map((exam) => (
                     <option key={exam.id} value={exam.id}>
@@ -628,7 +671,7 @@ export default function RootAllocationPage() {
                   className={`p-2.5 rounded-xl text-left border transition ${
                     examType === "MID"
                       ? "bg-blue-700 text-white border-blue-700 shadow-xs"
-                      : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                   }`}
                 >
                   <div className="font-bold text-[11px] flex items-center justify-between">
@@ -649,7 +692,7 @@ export default function RootAllocationPage() {
                   className={`p-2.5 rounded-xl text-left border transition ${
                     examType === "SEM"
                       ? "bg-purple-700 text-white border-purple-700 shadow-xs"
-                      : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                   }`}
                 >
                   <div className="font-bold text-[11px] flex items-center justify-between">
@@ -676,7 +719,7 @@ export default function RootAllocationPage() {
                       className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
                         examSubdivision === "MID_1"
                           ? "bg-blue-600 text-white border-blue-600 font-semibold shadow-xs"
-                          : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       <div className="text-[11px] font-bold">Mid-1 (MID_1)</div>
@@ -688,7 +731,7 @@ export default function RootAllocationPage() {
                       className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
                         examSubdivision === "MID_2"
                           ? "bg-blue-600 text-white border-blue-600 font-semibold shadow-xs"
-                          : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       <div className="text-[11px] font-bold">Mid-2 (MID_2)</div>
@@ -703,7 +746,7 @@ export default function RootAllocationPage() {
                       className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
                         examSubdivision === "REGULAR"
                           ? "bg-purple-600 text-white border-purple-600 font-semibold shadow-xs"
-                          : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       <div className="text-[11px] font-bold">Regular (REGULAR)</div>
@@ -715,7 +758,7 @@ export default function RootAllocationPage() {
                       className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
                         examSubdivision === "SUPPLEMENTARY"
                           ? "bg-purple-600 text-white border-purple-600 font-semibold shadow-xs"
-                          : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       <div className="text-[11px] font-bold">Supply (SUPPLEMENTARY)</div>
@@ -732,86 +775,106 @@ export default function RootAllocationPage() {
               </p>
             </div>
 
-            {/* Target Examination Halls (Manual Room Selection) */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            {/* Target Examination Halls (Manual Room Selection & Presets) */}
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800">
                   <DoorOpen className="h-3.5 w-3.5 text-slate-700" />
                   <span>Target Examination Halls</span>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const allIds = rooms.map((r) => r.id);
-                      setSelectedRoomIds(allIds);
-                      if (allIds.length > 0 && (!activeRoomId || !allIds.includes(activeRoomId))) {
-                        setActiveRoomId(allIds[0]);
-                      }
-                    }}
-                    className="text-[10px] font-semibold text-blue-600 hover:text-blue-800 hover:underline px-1"
-                  >
-                    All Halls
-                  </button>
-                  <span className="text-slate-300 text-[10px]">|</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRoomIds([]);
-                      setActiveRoomId(null);
-                      setCurrentMatrix(null);
-                    }}
-                    className="text-[10px] font-semibold text-slate-500 hover:text-slate-700 hover:underline px-1"
-                  >
-                    Clear
-                  </button>
-                  <span className="text-slate-300 text-[10px]">|</span>
-                  <Link
-                    href="/root/rooms"
-                    className="text-[10px] font-bold text-blue-700 hover:text-blue-900 hover:underline px-1 flex items-center gap-0.5"
-                    title="Add new examination halls or delete existing halls"
-                  >
-                    + Add / Manage Halls
-                  </Link>
+                <Link
+                  href="/root/rooms"
+                  className="text-[10px] font-bold text-blue-700 hover:text-blue-900 hover:underline flex items-center gap-0.5"
+                  title="Add new examination halls or delete existing halls"
+                >
+                  + Manage Halls
+                </Link>
+              </div>
+
+              {/* Quick Preset Selector Buttons */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 text-[10px] font-semibold">
+                <button
+                  type="button"
+                  onClick={selectAllRooms}
+                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition text-center truncate"
+                  title="Select all 22 examination halls"
+                >
+                  All ({rooms.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={select1stYearRooms}
+                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition text-center truncate"
+                  title="Select 1st B.Tech halls (001 - 007)"
+                >
+                  1st B.Tech (7)
+                </button>
+                <button
+                  type="button"
+                  onClick={selectSeniorRooms}
+                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition text-center truncate"
+                  title="Select 2nd - 4th B.Tech halls (15 halls)"
+                >
+                  2nd-4th (15)
+                </button>
+                <button
+                  type="button"
+                  onClick={clearAllRooms}
+                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 hover:border-rose-200 transition text-center truncate"
+                  title="Clear room selection"
+                >
+                  Clear All
+                </button>
+              </div>
+
+              {/* Scrollable Room Chips Grid with Uniform Heights */}
+              <div className="max-h-56 overflow-y-auto pr-1 rounded-xl border border-slate-200 bg-white/80 p-1.5 shadow-2xs">
+                <div className="grid grid-cols-2 gap-1.5">
+                  {rooms.map((rm) => {
+                    const isChecked = selectedRoomIds.includes(rm.id);
+                    const isSem = examType === "SEM";
+                    const cap = isSem ? 24 : rm.capacity;
+                    return (
+                      <button
+                        key={rm.id}
+                        type="button"
+                        onClick={() => toggleRoomSelection(rm.id)}
+                        className={`h-9 min-h-[36px] flex items-center justify-between px-2 rounded-lg border text-left transition ${
+                          isChecked
+                            ? "bg-blue-50 border-blue-400 text-blue-900 shadow-2xs font-bold"
+                            : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {isChecked ? (
+                            <CheckSquare className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                          ) : (
+                            <Square className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          )}
+                          <span className="text-[11px] truncate">Room {rm.room_number}</span>
+                        </div>
+                        <span className="text-[9.5px] font-semibold text-slate-400 shrink-0 ml-1">
+                          {cap}s
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                {rooms.map((rm) => {
-                  const isChecked = selectedRoomIds.includes(rm.id);
-                  const isSem = examType === "SEM";
-                  const cap = isSem ? 24 : rm.capacity;
-                  return (
-                    <button
-                      key={rm.id}
-                      type="button"
-                      onClick={() => toggleRoomSelection(rm.id)}
-                      className={`flex items-center justify-between p-2 rounded-lg border text-left transition ${
-                        isChecked
-                          ? "bg-blue-50 border-blue-300 text-blue-900"
-                          : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        {isChecked ? (
-                          <CheckSquare className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                        ) : (
-                          <Square className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                        )}
-                        <span className="font-semibold text-[11px]">Room {rm.room_number}</span>
-                      </div>
-                      <span className="text-[10px] font-medium text-slate-500">{cap} seats</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between text-[10.5px] text-slate-500 pt-0.5">
-                <span>{selectedRoomIds.length} of {rooms.length} halls selected</span>
-                <span>Capacity: {selectedRoomIds.reduce((acc, id) => {
-                  const rm = rooms.find((r) => r.id === id);
-                  return acc + (examType === "SEM" ? 24 : (rm?.capacity || 48));
-                }, 0)} seats</span>
+              {/* Real-time selection summary */}
+              <div className="flex items-center justify-between text-[11px] px-1 pt-0.5 font-medium">
+                <span className={selectedRoomIds.length === 0 ? "text-amber-700 font-bold" : "text-slate-600"}>
+                  {selectedRoomIds.length === 0
+                    ? "⚠️ 0 halls selected"
+                    : `${selectedRoomIds.length} of ${rooms.length} halls selected`}
+                </span>
+                <span className="font-bold text-slate-800">
+                  Capacity: {selectedRoomIds.reduce((acc, id) => {
+                    const rm = rooms.find((r) => r.id === id);
+                    return acc + (examType === "SEM" ? 24 : (rm?.capacity || 48));
+                  }, 0)} seats
+                </span>
               </div>
             </div>
 
@@ -912,7 +975,7 @@ export default function RootAllocationPage() {
               <select
                 value={arrangementDirection}
                 onChange={(e) => setArrangementDirection(e.target.value as "COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW")}
-                className="w-full p-2 rounded-xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 font-medium text-xs text-slate-800 focus:ring-1 focus:ring-slate-400 focus:outline-none"
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white/80 backdrop-blur-xl font-medium text-xs text-slate-800 focus:ring-1 focus:ring-slate-400 focus:outline-none"
               >
                 <option value="COLUMN_WISE">Columns Fully (Column 1 → Column 2 → Column 3 → Column 4)</option>
                 <option value="ROW_WISE">Rows Fully (Row 1 → Row 2 → Row 3 → Row 4)</option>
@@ -931,20 +994,42 @@ export default function RootAllocationPage() {
             <div className="space-y-2">
               <button
                 onClick={handleGenerate}
-                disabled={isGenerating}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs shadow-sm disabled:opacity-50 transition"
+                disabled={isGenerating || selectedRoomIds.length === 0}
+                className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-semibold text-xs shadow-sm transition ${
+                  selectedRoomIds.length === 0
+                    ? "bg-slate-300 text-slate-500 cursor-not-allowed border border-slate-200"
+                    : "bg-blue-700 hover:bg-blue-800 text-white"
+                }`}
+                title={selectedRoomIds.length === 0 ? "Select at least 1 examination hall above to allocate" : "Execute SeatingEngine Algorithm"}
               >
                 <RefreshCw className={`h-4 w-4 ${isGenerating ? "animate-spin" : ""}`} />
-                {isGenerating ? "Running Seating Engine..." : "Execute SeatingEngine Algorithm"}
+                <span>
+                  {isGenerating
+                    ? "Running Seating Engine..."
+                    : selectedRoomIds.length === 0
+                    ? "Select Hall(s) Above to Allocate"
+                    : `Execute Seating Engine (${selectedRoomIds.length} Hall${selectedRoomIds.length > 1 ? "s" : ""})`}
+                </span>
               </button>
 
               <button
                 onClick={handleLaunchSession}
-                disabled={isGenerating}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm disabled:opacity-50 transition"
+                disabled={isGenerating || selectedRoomIds.length === 0}
+                className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-semibold text-xs shadow-sm transition ${
+                  selectedRoomIds.length === 0
+                    ? "bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200"
+                    : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                }`}
+                title={selectedRoomIds.length === 0 ? "Select at least 1 examination hall above to launch" : "Launch Examination Session"}
               >
                 <Rocket className={`h-4 w-4 ${isGenerating ? "animate-bounce" : ""}`} />
-                <span>Launch Examination Session (Active + Roster)</span>
+                <span>
+                  {isGenerating
+                    ? "Launching Session..."
+                    : selectedRoomIds.length === 0
+                    ? "Session Requires Selected Hall(s)"
+                    : `Launch Session (${selectedRoomIds.length} Hall${selectedRoomIds.length > 1 ? "s" : ""})`}
+                </span>
               </button>
             </div>
           </div>
@@ -980,40 +1065,43 @@ export default function RootAllocationPage() {
         <div className="lg:col-span-2 space-y-4">
           {/* KPI Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 shadow-2xs hover:border-slate-300 transition">
+            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Total Allocated</span>
               <p className="text-3xl font-black font-mono text-slate-900 mt-1">
                 {summary?.total_students_allocated ?? 0}
               </p>
-              <span className={`text-[10px] font-bold ${(summary?.total_students_allocated ?? 0) > 0 ? "text-emerald-700" : "text-amber-700"}`}>
+              <span className={`text-[10px] font-bold mt-1 ${(summary?.total_students_allocated ?? 0) > 0 ? "text-emerald-700" : "text-amber-700"}`}>
                 {(summary?.total_students_allocated ?? 0) > 0 ? "All Registered Seated" : "Status: NULL"}
               </span>
             </div>
 
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 shadow-2xs hover:border-slate-300 transition">
+            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Branch Mixing</span>
               <p className="text-3xl font-black font-mono text-slate-900 mt-1">
                 {summary?.branch_mixing_compliance_percent ?? 0}%
               </p>
-              <span className="text-[10px] text-blue-700 font-bold">
+              <span className="text-[10px] text-blue-700 font-bold mt-1">
                 {(summary?.total_students_allocated ?? 0) > 0 ? "100% Collision-Free" : "Pending Run"}
               </span>
             </div>
 
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 shadow-2xs hover:border-slate-300 transition">
+            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Halls Utilized</span>
-              <p className="text-3xl font-black font-mono text-slate-900 mt-1">
-                {summary?.total_rooms_utilized ?? 0} Halls
-              </p>
-              <span className="text-[10px] text-amber-700 font-bold">
+              <div className="flex items-baseline gap-1.5 mt-1">
+                <span className="text-3xl font-black font-mono text-slate-900">
+                  {summary?.total_rooms_utilized ?? 0}
+                </span>
+                <span className="text-xs font-semibold text-slate-500">Halls</span>
+              </div>
+              <span className="text-[10px] text-amber-700 font-bold mt-1">
                 {(summary?.total_rooms_utilized ?? 0) > 0 ? `${summary?.total_rooms_utilized} Active Halls` : "Unassigned"}
               </span>
             </div>
 
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 shadow-2xs hover:border-slate-300 transition">
+            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Collisions</span>
               <p className="text-3xl font-black font-mono text-slate-900 mt-1">0</p>
-              <span className="text-[10px] text-emerald-700 font-bold">Zero Clashes</span>
+              <span className="text-[10px] text-emerald-700 font-bold mt-1">Zero Clashes</span>
             </div>
           </div>
 
@@ -1032,7 +1120,7 @@ export default function RootAllocationPage() {
           )}
 
           {/* Question Paper Security & Branch Breakdown Card */}
-          <div className="p-4 rounded-2xl bg-white/60 backdrop-blur-xl border-white/60 border border-slate-200 shadow-2xs space-y-3">
+          <div className="p-4 rounded-2xl bg-white/80 backdrop-blur-xl border border-slate-200 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-slate-700" />
@@ -1057,10 +1145,12 @@ export default function RootAllocationPage() {
                 {Object.entries(qpBreakdown).map(([code, count]) => {
                   const ex = exams.find((e) => e.subject_code === code);
                   return (
-                    <div key={code} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition">
-                      <div className="font-mono font-bold text-xs text-blue-700">{code}</div>
-                      <div className="text-[10px] text-slate-500 truncate">{ex?.subject_name || "Department Paper"}</div>
-                      <div className="text-xs font-black font-mono text-slate-900 mt-1">{count} Question Papers</div>
+                    <div key={code} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition h-full flex flex-col justify-between">
+                      <div>
+                        <div className="font-mono font-bold text-xs text-blue-700">{code}</div>
+                        <div className="text-[10px] text-slate-500 truncate">{ex?.subject_name || "Department Paper"}</div>
+                      </div>
+                      <div className="text-xs font-black font-mono text-slate-900 mt-2">{count} Question Papers</div>
                     </div>
                   );
                 })}
@@ -1068,10 +1158,12 @@ export default function RootAllocationPage() {
             ) : departmentalExams.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs">
                 {departmentalExams.map((exam) => (
-                  <div key={exam.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition">
-                    <div className="font-mono font-bold text-xs text-blue-700">{exam.subject_code}</div>
-                    <div className="text-[10px] text-slate-500 truncate">{exam.subject_name}</div>
-                    <div className="text-xs font-black font-mono text-slate-900 mt-1">{exam.enrolled_students_count} Candidates</div>
+                  <div key={exam.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition h-full flex flex-col justify-between">
+                    <div>
+                      <div className="font-mono font-bold text-xs text-blue-700">{exam.subject_code}</div>
+                      <div className="text-[10px] text-slate-500 truncate">{exam.subject_name}</div>
+                    </div>
+                    <div className="text-xs font-black font-mono text-slate-900 mt-2">{exam.enrolled_students_count} Candidates</div>
                   </div>
                 ))}
               </div>
@@ -1084,110 +1176,131 @@ export default function RootAllocationPage() {
 
           {/* Room Switcher Tabs */}
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar">
-            {rooms.filter((r) => selectedRoomIds.length === 0 || selectedRoomIds.includes(r.id)).length === 0 ? (
-              <span className="text-xs text-slate-400 italic py-1">No halls selected. Choose halls above to view seating.</span>
+            {effectiveSelectedRooms.length === 0 ? (
+              <div className="p-2.5 text-xs text-amber-800 bg-amber-50 rounded-xl border border-amber-200 flex items-center gap-2 w-full">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>No examination halls selected. Choose halls from <strong>Target Examination Halls</strong> on the left to inspect seating.</span>
+              </div>
             ) : (
-              rooms
-                .filter((r) => selectedRoomIds.length === 0 || selectedRoomIds.includes(r.id))
-                .map((room) => {
-                  const isActive = activeRoomId === room.id;
-                  const isSem = currentMatrix?.examType === "SEM" || examType === "SEM";
-                  const effectiveCapacity = isSem ? 24 : room.capacity;
-                  return (
-                    <button
-                      key={room.id}
-                      onClick={() => setActiveRoomId(room.id)}
-                      className={`px-4 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap touch-target ${
-                        isActive
-                          ? "bg-blue-700 text-white shadow-xs font-bold"
-                          : "bg-white/60 backdrop-blur-xl border-white/60 text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50 shadow-2xs"
-                      }`}
-                    >
-                      Room {room.room_number} (Block {room.block} • {effectiveCapacity} Seats{isSem ? " • SEM 1/Bench" : ""})
-                    </button>
-                  );
-                })
+              effectiveSelectedRooms.map((room) => {
+                const isActive = activeRoomId === room.id;
+                const isSem = currentMatrix?.examType === "SEM" || examType === "SEM";
+                const effectiveCapacity = isSem ? 24 : room.capacity;
+                return (
+                  <button
+                    key={room.id}
+                    onClick={() => setActiveRoomId(room.id)}
+                    className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition whitespace-nowrap touch-target flex items-center gap-1.5 ${
+                      isActive
+                        ? "bg-blue-700 text-white shadow-xs font-bold"
+                        : "bg-white/80 backdrop-blur-xl text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50 shadow-2xs"
+                    }`}
+                  >
+                    <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+                    <span>Room {room.room_number}</span>
+                    <span className="text-[10px] opacity-80 font-normal">
+                      ({room.block?.startsWith("Block") ? room.block : `Block ${room.block}`} • {effectiveCapacity}s)
+                    </span>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
       </div>
 
       {/* Visual Seating Layout */}
-      <div className="rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 p-4 sm:p-5 shadow-xs space-y-4">
-        {/* Room Header & Invigilator Assignment Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
-          <div>
-            <div className="flex items-center gap-2">
-              <DoorOpen className="h-5 w-5 text-slate-700" />
-              <h2 className="text-base font-bold text-slate-900">
-                {activeRoom ? `Room ${activeRoom.room_number} (${activeRoom.block})` : "Examination Hall"}
-              </h2>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                examType === "SEM"
-                  ? "bg-purple-100 text-purple-700 border border-purple-200"
-                  : "bg-blue-100 text-blue-700 border border-blue-200"
-              }`}>
-                {examType === "SEM" ? "SEM Single-Seater (24)" : "MID Dual-Seater (48)"}
-              </span>
+      <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-4 sm:p-5 shadow-xs space-y-4">
+        {!activeRoom ? (
+          <div className="p-12 text-center text-xs text-slate-400 space-y-3">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-200 shadow-2xs">
+              <DoorOpen className="h-7 w-7" />
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Floor {activeRoom?.floor || 1} • {activeRoom?.total_benches || 24} Benches • {currentMatrix?.allocatedCount || 0} Candidates Seated
+            <div className="text-base font-bold text-slate-800">
+              No Examination Hall Selected
+            </div>
+            <p className="max-w-md mx-auto text-slate-500 leading-relaxed text-xs">
+              Please check one or more halls from <strong>&quot;Target Examination Halls&quot;</strong> in the left parameters panel to view seating layouts, bench allocations, and assign faculty supervisors.
             </p>
           </div>
-
-          {/* Assigned Invigilator Badge & Change Button */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
-              <Users className="h-3.5 w-3.5 text-slate-600" />
+        ) : (
+          <>
+            {/* Room Header & Invigilator Assignment Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block leading-none">Hall Supervisor</span>
-                <span className="font-semibold text-slate-800">
-                  {activeRoomInvigilator ? (
-                    `${activeRoomInvigilator.name} (${activeRoomInvigilator.department_code || "Faculty"})`
-                  ) : (
-                    <span className="text-amber-600 font-medium">Unassigned (Standby)</span>
-                  )}
-                </span>
+                <div className="flex items-center gap-2">
+                  <DoorOpen className="h-5 w-5 text-slate-700" />
+                  <h2 className="text-base font-bold text-slate-900">
+                    Room {activeRoom.room_number} ({activeRoom.block})
+                  </h2>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    examType === "SEM"
+                      ? "bg-purple-100 text-purple-700 border border-purple-200"
+                      : "bg-blue-100 text-blue-700 border border-blue-200"
+                  }`}>
+                    {examType === "SEM" ? "SEM Single-Seater (24)" : "MID Dual-Seater (48)"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Floor {activeRoom.floor || 1} • {activeRoom.total_benches || 24} Benches • {currentMatrix?.allocatedCount || 0} Candidates Seated
+                </p>
+              </div>
+
+              {/* Assigned Invigilator Badge & Change Button */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs h-9">
+                  <Users className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                  <div>
+                    <span className="text-[9.5px] uppercase font-bold text-slate-400 block leading-none">Hall Supervisor</span>
+                    <span className="font-semibold text-slate-800 truncate">
+                      {activeRoomInvigilator ? (
+                        `${activeRoomInvigilator.name} (${activeRoomInvigilator.department_code || "Faculty"})`
+                      ) : (
+                        <span className="text-amber-600 font-medium">Unassigned (Standby)</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={openInvigModal}
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold border border-blue-200 shadow-2xs transition touch-target"
+                >
+                  <Users className="h-3.5 w-3.5 shrink-0" />
+                  <span>Change Supervisor</span>
+                </button>
+
+                <Link
+                  href="/root/invigilators"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 shadow-2xs transition touch-target"
+                  title="Add new invigilators or delete existing faculty"
+                >
+                  <UserPlus className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                  <span>Manage / Add Faculty</span>
+                </Link>
               </div>
             </div>
 
-            <button
-              onClick={openInvigModal}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold border border-blue-200 shadow-2xs transition touch-target"
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>Change Supervisor</span>
-            </button>
-
-            <Link
-              href="/root/invigilators"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 shadow-2xs transition touch-target"
-              title="Add new invigilators or delete existing faculty"
-            >
-              <UserPlus className="h-3.5 w-3.5 text-slate-600" />
-              <span>Manage / Add Faculty</span>
-            </Link>
-          </div>
-        </div>
-
-        {currentMatrix && currentMatrix.allocatedCount > 0 ? (
-          <RoomSeatingGrid
-            matrix={currentMatrix}
-            interactive={true}
-            highlightRollNumber={undefined}
-          />
-        ) : (
-          <div className="p-12 text-center text-xs text-slate-400 space-y-3">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
-              <Grid3X3 className="h-6 w-6" />
-            </div>
-            <div className="text-sm font-bold text-slate-800">
-              Seating Allotment is Currently NULL (Unassigned)
-            </div>
-            <p className="max-w-md mx-auto text-slate-500 leading-relaxed">
-              No candidates are seated yet. Click <strong>&quot;Execute SeatingEngine Algorithm&quot;</strong> in the left control panel to automatically allot all registered candidates with 100% cross-department branch mixing.
-            </p>
-          </div>
+            {currentMatrix && currentMatrix.allocatedCount > 0 ? (
+              <RoomSeatingGrid
+                matrix={currentMatrix}
+                interactive={true}
+                highlightRollNumber={undefined}
+              />
+            ) : (
+              <div className="p-12 text-center text-xs text-slate-400 space-y-3">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
+                  <Grid3X3 className="h-6 w-6" />
+                </div>
+                <div className="text-sm font-bold text-slate-800">
+                  Seating Allotment for Room {activeRoom.room_number} is Currently NULL (Unassigned)
+                </div>
+                <p className="max-w-md mx-auto text-slate-500 leading-relaxed">
+                  No candidates are seated yet in Room {activeRoom.room_number}. Click <strong>&quot;Execute Seating Engine&quot;</strong> in the left control panel to automatically allot candidates with 100% cross-department branch mixing.
+                </p>
+              </div>
+            )}
+          </>
         )}
       </div>
 

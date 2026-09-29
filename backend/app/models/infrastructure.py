@@ -7,13 +7,17 @@ class Room(Base):
     __tablename__ = "rooms"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    room_number: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False) # e.g. "101"
+    room_number: Mapped[str] = mapped_column(String(50), index=True, nullable=False) # e.g. "101"
     block: Mapped[str] = mapped_column(String(50), default="Block A")
     floor: Mapped[str] = mapped_column(String(50), default="1st Floor")
     total_benches: Mapped[int] = mapped_column(Integer, default=24)
     seats_per_bench: Mapped[int] = mapped_column(Integer, default=2)
     capacity: Mapped[int] = mapped_column(Integer, default=48)
     status: Mapped[str] = mapped_column(String(50), default="AVAILABLE")
+
+    __table_args__ = (
+        UniqueConstraint("block", "room_number", name="uq_block_room"),
+    )
 
     # Relationships
     benches: Mapped[List["Bench"]] = relationship("Bench", back_populates="room", cascade="all, delete-orphan")

@@ -231,7 +231,7 @@ export default function RootStudentsPage() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <button
             onClick={() => setIsImportModalOpen(true)}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white/60 backdrop-blur-xl border-white/60 text-xs font-semibold text-slate-800 hover:bg-slate-50 shadow-2xs transition touch-target w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white/80 backdrop-blur-xl text-xs font-semibold text-slate-800 hover:bg-slate-50 shadow-2xs transition touch-target w-full sm:w-auto"
           >
             <UploadCloud className="h-3.5 w-3.5 text-blue-700" />
             Import CSV
@@ -250,7 +250,7 @@ export default function RootStudentsPage() {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white/60 backdrop-blur-xl border-white/60 p-3 rounded-2xl border border-slate-200 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white/80 backdrop-blur-xl p-3 rounded-2xl border border-slate-200 shadow-xs">
         <div className="relative w-full sm:w-80">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
@@ -287,7 +287,7 @@ export default function RootStudentsPage() {
       </div>
 
       {/* Students Data Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/60 backdrop-blur-xl border-white/60 shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[650px] text-left border-collapse text-xs">
             <thead>
@@ -346,7 +346,7 @@ export default function RootStudentsPage() {
                           onClick={() => handleDeleteStudent(student)}
                           disabled={deletingId === student.id}
                           title="Delete student"
-                          className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:border-rose-300 transition disabled:opacity-40 touch-target"
+                          className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:border-rose-300 transition disabled:opacity-40"
                         >
                           {deletingId === student.id ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -380,7 +380,7 @@ export default function RootStudentsPage() {
             <button
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50 transition touch-target"
+              className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50 transition"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -390,7 +390,7 @@ export default function RootStudentsPage() {
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50 transition touch-target"
+              className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50 transition"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -401,7 +401,7 @@ export default function RootStudentsPage() {
       {/* Add Student Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white/95 backdrop-blur-xl border-white/60 border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
                 Register New Student

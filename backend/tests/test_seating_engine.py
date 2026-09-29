@@ -23,7 +23,7 @@ def test_room_101_seating_constraints():
     db = SessionLocal()
     try:
         # Fetch Room 101
-        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalar_one_or_none()
+        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
         assert room_101 is not None
         assert room_101.total_benches == 24
         assert room_101.capacity == 48
@@ -32,7 +32,7 @@ def test_room_101_seating_constraints():
         exam = db.execute(select(Exam).where(Exam.subject_code == "MAT301")).scalar_one_or_none()
         assert exam is not None
 
-        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalar_one_or_none()
+        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalars().first()
         assert room_102 is not None
 
         # Execute allocation engine for rooms 101 and 102
@@ -95,7 +95,7 @@ def test_room_102_overflow_branch_mixing():
     """
     db = SessionLocal()
     try:
-        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalar_one_or_none()
+        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalars().first()
         assert room_102 is not None
         exam = db.execute(select(Exam).where(Exam.subject_code == "MAT301")).scalar_one_or_none()
         assert exam is not None
@@ -150,8 +150,8 @@ def test_seating_arrangement_column_wise_and_row_wise():
     db = SessionLocal()
     try:
         exam = db.execute(select(Exam).where(Exam.subject_code == "MAT301")).scalar_one()
-        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalar_one()
-        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalar_one()
+        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
+        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalars().first()
 
         engine = SeatingEngine(db)
 
@@ -209,23 +209,24 @@ def test_multi_exam_session_concurrent_allocation():
         assert "CS301" in summary.question_paper_breakdown
         assert "EC301" in summary.question_paper_breakdown
 
-        # Verify on actual benches in Room 101:
+        # Verify on actual benches in the allocated room:
         # Every occupied bench has candidates writing different question papers
-        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalar_one()
-        benches = db.execute(select(Bench).where(Bench.room_id == room_101.id)).scalars().all()
+        allocated_room_id = next(r.id for r in rooms if summary.details_by_room.get(str(r.id), summary.details_by_room.get(f"Room {r.room_number}", 0)) > 0)
+        room_alloc = db.execute(select(Room).where(Room.id == allocated_room_id)).scalar_one()
+        benches = db.execute(select(Bench).where(Bench.room_id == room_alloc.id)).scalars().all()
 
         mixed_count = 0
         for b in benches:
             seats = db.execute(select(Seat).where(Seat.bench_id == b.id).order_by(Seat.seat_number)).scalars().all()
-            a1 = db.execute(select(StudentAllocation).where(StudentAllocation.seat_id == seats[0].id, StudentAllocation.room_id == room_101.id, StudentAllocation.exam_id.in_(exam_ids))).scalar_one_or_none()
-            a2 = db.execute(select(StudentAllocation).where(StudentAllocation.seat_id == seats[1].id, StudentAllocation.room_id == room_101.id, StudentAllocation.exam_id.in_(exam_ids))).scalar_one_or_none()
+            a1 = db.execute(select(StudentAllocation).where(StudentAllocation.seat_id == seats[0].id, StudentAllocation.room_id == room_alloc.id, StudentAllocation.exam_id.in_(exam_ids))).scalar_one_or_none()
+            a2 = db.execute(select(StudentAllocation).where(StudentAllocation.seat_id == seats[1].id, StudentAllocation.room_id == room_alloc.id, StudentAllocation.exam_id.in_(exam_ids))).scalar_one_or_none()
 
             if a1 and a2:
                 # Different exams / different question papers!
                 assert a1.exam_id != a2.exam_id, f"Bench {b.bench_number} must pair different exams"
                 mixed_count += 1
 
-        assert mixed_count > 0, "Room 101 should have fully paired mixed benches"
+        assert mixed_count > 0, f"Room {room_alloc.room_number} should have fully paired mixed benches"
         print(f"PASSED: Multi-Exam Session pairing verified across {mixed_count} benches with 100% distinct question papers.")
     finally:
         db.close()
@@ -239,7 +240,7 @@ def test_column_wise_anti_cheating_alignment():
     """
     db = SessionLocal()
     try:
-        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalar_one()
+        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
         exam = db.execute(select(Exam).where(Exam.subject_code == "MAT301")).scalar_one()
 
         engine = SeatingEngine(db)
@@ -314,7 +315,7 @@ def test_arrangement_direction_persistence_and_matrix_api():
 
     db = SessionLocal()
     try:
-        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalar_one()
+        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
         exam = db.execute(select(Exam).where(Exam.subject_code == "MAT301")).scalar_one()
 
         engine = SeatingEngine(db)
