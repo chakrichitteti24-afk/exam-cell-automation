@@ -1,92 +1,221 @@
-# Gokula Krishna College of Engineering (GKCE) — Exam Cell Automation System
+# Gokula Krishna College of Engineering (Autonomous)
+## Autonomous Examination Cell Automation System
 
-An academic-grade, production-ready Examination Cell Automation System built for **Gokula Krishna College of Engineering (Autonomous)**.
+An enterprise-grade examination cell management and automated seating allocation system engineered for **Gokula Krishna College of Engineering (GKCE)**. 
 
----
-
-## Tech Stack Overview
-
-- **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Bento Grid layout system, Lucide React icons
-- **Backend** *(Phase 2+)*: Python, FastAPI, SQLAlchemy 2.0 ORM, Alembic, PostgreSQL (Neon), JWT Authentication & RBAC
+Features deterministic multi-branch cross-pairing algorithms, physical 2D hall seating floorplans, institutional printable rosters and door notices, automated hall supervisor duty assignment, and sandboxed role-based access for Administrators, Faculty Invigilators, and Candidates.
 
 ---
 
-## Role-Based Access Control (RBAC) & Authorization
+## 🏛️ System Architecture
 
-The system enforces strict **Role-Based Access Control (RBAC)** across 3 distinct roles:
-
-1. **ROOT (Admin / Controller of Examinations)**
-   - Access restricted to `/root/*`
-   - Overview Dashboard with real-time exam hall capacity and candidate metrics
-   - Student Directory with pagination, editing, and CSV/Excel batch importing
-   - Invigilator management and hall duty assignments
-   - Examination Halls & Bench configuration (Standard: 24 benches × 2 seats = 48 students, configurable)
-   - Exam timetable scheduling
-   - **Automated Seating Allocation Engine**: Multi-branch mixing (CSE + ECE, CSE + EEE), random student shuffling, zero-collision guarantees, meaningful constraint warnings, and interactive 2D room matrix for Room 101 & Room 102
-   - Reports & Official Printouts (Door notices, duty rosters, batch desk slips)
-   - System settings (branch-mixing thresholds, default room capacities)
-
-2. **INVIGILATOR (Faculty Hall Supervisor)**
-   - Access restricted to `/invigilator/*`
-   - **Resource-level authorization**: Sandboxed strictly to their assigned examination room (e.g., Room 101). Attempts to access other halls (Room 102 or 201) trigger a **403 Forbidden Access Denied** barrier.
-   - Today's duty overview with live countdown timer
-   - Interactive seating arrangement grid for the assigned room
-   - Live candidate verification and attendance marking (Present / Absent toggle)
-
-3. **STUDENT (Candidate)**
-   - Access restricted to `/student/*`
-   - Mobile-first, high-contrast digital desk slip
-   - Prominently highlights:
-     - **Subject**: MATHEMATICS - III (MAT301)
-     - **Date & Time**: 15 September 2026 • 10:00 AM - 1:00 PM
-     - **ROOM**: 101
-     - **BLOCK**: A
-     - **BENCH**: 12
-     - **SEAT**: 01
-   - Security QR code verification for biometric entrance check-in
-   - Candidate guidelines and multi-exam timetable schedule
+```
+gkce22/
+├── backend/                       # FastAPI (Python 3.10+) Backend
+│   ├── app/
+│   │   ├── algorithms/            # SeatingEngine with multi-branch mixing
+│   │   ├── api/v1/endpoints/      # REST API endpoints (exams, rooms, seating, etc.)
+│   │   ├── core/                  # Security, JWT tokens, config & CORS
+│   │   ├── db/                    # SQLAlchemy models & Neon/SQLite session
+│   │   └── models/                # Academic, Infrastructure, Exam, & Seating ORM models
+│   ├── tests/                     # 25 Automated Pytest Test Cases
+│   ├── reset_and_import_rooms.py  # 22 Physical Examination Halls Seed Script
+│   ├── requirements.txt           # Python dependencies
+│   └── run.py                     # Local ASGI server launcher
+│
+├── frontend/                      # Next.js 16 (App Router + Turbopack) Frontend
+│   ├── src/
+│   │   ├── app/                   # App Router pages (Root, Invigilator, Student, Auth)
+│   │   │   ├── root/              # Admin Control Center (Dashboard, Allocation, Rooms)
+│   │   │   ├── invigilator/       # Faculty duty sandbox & attendance scanner
+│   │   │   └── student/           # Candidate hall ticket & desk finder
+│   │   ├── components/            # UI Bento Grid, RoomSeatingGrid, Navbar, Sidebar
+│   │   ├── context/               # AuthContext & Session management
+│   │   └── lib/                   # API client & data mappers
+│   ├── package.json               # Node.js dependencies
+│   └── vercel.json                # Vercel deployment configuration
+│
+├── render.yaml                    # Render Blueprint Infrastructure Configuration
+└── README.md                      # Deployment & Project Documentation
+```
 
 ---
 
-## Credentials Registry & Role Redirect
+## 🚀 Cloud Deployment Guide
 
-When a user submits their credentials at `/login`, the system authenticates the user, resolves their role, and opens **only** their authorized dashboard:
-
-| Role | Username / Identifier | Password | Opens Dashboard |
-|---|---|---|---|
-| **Root Administrator** | `admin@gkce.edu.in` | `Admin@123` | [`/root/dashboard`](http://localhost:3000/root/dashboard) |
-| **Faculty Invigilator** | `prof.sharma@gkce.edu.in` | `Faculty@123` | [`/invigilator/dashboard`](http://localhost:3000/invigilator/dashboard) |
-| **Student** | `23CS042` or `23cs042@student.gkce.edu.in` | `Student@123` | [`/student/dashboard`](http://localhost:3000/student/dashboard) |
-
-> Any student roll number in the GKCE database (e.g. `23CS001` - `23CS024`, `23EC001`, `23EE001`) can also log in with password `Student@123`.
+The application is architected for zero-downtime decoupled deployment:
+- **Backend**: Hosted on **Render** (FastAPI Web Service + Neon Serverless PostgreSQL / Render PostgreSQL).
+- **Frontend**: Hosted on **Vercel** (Next.js 16 edge / serverless platform).
 
 ---
 
-## Protected Route Guard (`ProtectedRoute.tsx`)
+### 1. Render Deployment Settings (FastAPI Backend)
 
-Every role dashboard layout is wrapped in `<ProtectedRoute allowedRoles={[...]}>`:
-- **Unauthenticated visitors** are automatically redirected to `/login`.
-- **Cross-role violations** (e.g., a Student attempting to visit `/root/dashboard` or an Invigilator attempting to visit `/root/dashboard`) render a **403 Forbidden Access Denied** screen with a button to return to their authorized dashboard.
-- Logging out clears the session token and redirects to `/login`.
+You can deploy the backend using either **Render Blueprints (Automated via `render.yaml`)** or **Manual Web Service Creation**.
+
+#### Option A: One-Click Blueprint Deployment (Recommended)
+1. Fork or push this repository to GitHub.
+2. Log in to your [Render Dashboard](https://dashboard.render.com).
+3. Click **New +** → **Blueprint**.
+4. Connect this repository (`exam-cell-automation`).
+5. Render will automatically detect [`render.yaml`](./render.yaml) and configure the web service:
+   - **Service Name**: `gkce-exam-cell-backend`
+   - **Runtime**: `Python`
+   - **Root Directory**: `backend`
+   - **Build Command**: `pip install -r requirements.txt`
+   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path**: `/health`
+6. Supply the required environment variables when prompted and click **Apply**.
 
 ---
 
-## Quick Start — Running the Application
+#### Option B: Manual Web Service Setup on Render
+1. On the Render Dashboard, click **New +** → **Web Service**.
+2. Connect your GitHub repository.
+3. Configure the following service settings:
 
-### 1. Start the FastAPI Backend (Port 8000)
+| Setting | Value |
+| :--- | :--- |
+| **Name** | `gkce-exam-cell-backend` |
+| **Region** | Singapore (`ap-southeast-1`) or Oregon (`us-west-1`) |
+| **Branch** | `main` |
+| **Root Directory** | `backend` *(CRITICAL)* |
+| **Runtime** | `Python 3` |
+| **Build Command** | `pip install -r requirements.txt` |
+| **Start Command** | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| **Plan Type** | `Free` (or `Starter` for no cold starts) |
+
+4. Under **Advanced Settings**:
+   - **Health Check Path**: `/health`
+   - **Auto-Deploy**: `Yes`
+
+5. Add the following **Environment Variables** in Render:
+
+| Variable Name | Required | Example / Recommended Value | Description |
+| :--- | :---: | :--- | :--- |
+| `PYTHON_VERSION` | Yes | `3.11.9` | Python runtime version |
+| `ENVIRONMENT` | Yes | `production` | Deployment mode |
+| `DATABASE_URL` | Yes | `postgresql://user:pass@ep-xyz.neon.tech/gkcedb?sslmode=require` | Connection string for Neon PostgreSQL |
+| `GKCE_JWT_SECRET` | Yes | *Click "Generate" on Render or paste a 32+ byte string* | Cryptographic key for signing JWTs |
+| `BACKEND_CORS_ORIGINS` | Yes | `https://gkce-exam-cell.vercel.app,http://localhost:3000` | Comma-separated list of allowed frontend URLs |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Optional | `1440` | Token expiration in minutes (default 24h) |
+
+> [!NOTE]
+> On the first startup, FastAPI's `lifespan` handler automatically initializes all tables and seeds the database. To seed the 22 physical examination halls into PostgreSQL, run:
+> ```bash
+> python reset_and_import_rooms.py
+> ```
+> in the Render Shell or locally targeting your `DATABASE_URL`.
+
+---
+
+### 2. Vercel Deployment Settings (Next.js Frontend)
+
+1. Log in to [Vercel](https://vercel.com).
+2. Click **Add New...** → **Project**.
+3. Import your GitHub repository (`exam-cell-automation`).
+4. In the **Configure Project** screen, configure the following:
+
+| Setting | Value |
+| :--- | :--- |
+| **Project Name** | `gkce-exam-cell` |
+| **Framework Preset** | `Next.js` |
+| **Root Directory** | Click **Edit** → select `frontend` *(CRITICAL)* |
+| **Build Command** | `npm run build` *(default)* |
+| **Output Directory** | `.next` *(default)* |
+| **Install Command** | `npm install` *(default)* |
+
+5. Under **Environment Variables**, add:
+
+| Variable Name | Environment | Value | Description |
+| :--- | :---: | :--- | :--- |
+| `NEXT_PUBLIC_API_URL` | Production, Preview, Dev | `https://gkce-exam-cell-backend.onrender.com/api/v1` | URL of your deployed Render backend |
+
+6. Click **Deploy**. Vercel will build and launch the frontend at `https://<your-project>.vercel.app`.
+
+> [!IMPORTANT]
+> Once your Vercel deployment URL is generated (e.g. `https://gkce-exam-cell.vercel.app`), go back to your **Render Backend Environment Variables** and add this exact URL into `BACKEND_CORS_ORIGINS`.
+
+---
+
+## 💻 Local Development Setup
+
+### Prerequisites
+- Python 3.10 or higher
+- Node.js 18.17 or higher
+- Git
+
+### 1. Clone Repository
 ```bash
-# Navigate to backend directory and start server
+git clone https://github.com/chakrichitteti24-afk/exam-cell-automation.git
+cd exam-cell-automation
+```
+
+### 2. Backend Setup
+```bash
 cd backend
+
+# Create and activate virtual environment
+python -m venv venv
+# Windows:
+.\venv\Scripts\activate
+# Linux/macOS:
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run backend development server (defaults to SQLite gkce_exam_cell.db)
 python run.py
 ```
-> The backend initializes and seeds `gkce_exam_cell.db` on startup and serves API endpoints at `http://127.0.0.1:8000/api/v1` (Swagger Docs: `http://127.0.0.1:8000/docs`).
+Backend will be live at `http://127.0.0.1:8000` with interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 
-### 2. Start the Next.js Frontend (Port 3000)
+### 3. Frontend Setup
 ```bash
-# Navigate to frontend directory and start dev server
-cd frontend
+cd ../frontend
+
+# Install dependencies
+npm install
+
+# Start development server
 npm run dev
 ```
+Frontend will be live at `http://localhost:3000`.
 
-Visit: [http://localhost:3000](http://localhost:3000) (automatically directs unauthenticated users to `/login`).
-All views fetch live data directly from the SQLite database via `/api/v1` with authentic JWT authentication.
+### 4. Running Backend Test Suite
+```bash
+cd backend
+python -m pytest
+```
+All 25 test cases validate RBAC sandboxing, branch-mixing compliance, and examination regulation integrity.
+
+---
+
+## 👥 Default Demo Credentials
+
+| Role | Username / Identifier | Default Password | Access Scope |
+| :--- | :--- | :--- | :--- |
+| **Root Administrator** | `admin@gkce.edu.in` | `Admin@123` | Full Exam Cell Control: Scheduling, Hall Architecture, Seating Allocation, Reports |
+| **Faculty Invigilator** | `prof.sharma@gkce.edu.in` | `Faculty@123` | Sandboxed to assigned hall: 2D Attendance radar & student verification |
+| **Student (Candidate)** | `22GK1A0501` | `Student@123` | Hall Ticket, Digital Desk Slip, & Room/Bench navigation |
+
+---
+
+## 🏢 GKCE Campus Hall Architecture
+
+The system models **22 unique physical examination halls** (528 physical benches, 1,056 total dual seats):
+- **1st B.Tech Halls**: `001`, `002`, `003`, `004`, `005`, `006`, `007` (Block A)
+- **2nd B.Tech - 4th B.Tech / PG Halls**: `101`–`110`, `211`–`213`, `AV-1`, `AV-2` (Block B & Block C)
+
+Each room supports:
+- **Mid Examinations (MID)**: 2 candidates per bench (Dual-Seater • 48 students/hall) with cross-branch pairing.
+- **Semester Examinations (SEM)**: 1 candidate per bench (Single-Seater • 24 students/hall) with adjacent buffer isolation.
+- **Physical 2D Floor Plan Canvas**: Interactive CAD blackboard, entrance door orientation, column aisle flow, and institutional print preview.
+
+---
+
+## 🔒 Security & Standards Compliance
+- **OWASP Top 10 A01**: Strict role-based sandboxing on all seating matrices and attendance endpoints.
+- **OWASP Top 10 A03**: CSV formula neutralization protecting exported student roster files.
+- **OWASP Top 10 A05**: Strict HTTP response headers (`X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`).
+- **OWASP Top 10 A09**: Audit logging on all state-altering POST/PUT/DELETE operations.
