@@ -34,6 +34,7 @@ class ExamLaunchRequest(BaseModel):
     strategy: Optional[str] = "MULTI_BRANCH_MIXING"
     arrangement_direction: Optional[str] = "COLUMN_WISE"
     auto_assign_invigilators: Optional[bool] = True
+    invigilator_id: Optional[int] = None
     shuffle_students: Optional[bool] = False
 
 class DutyRosterItem(BaseModel):

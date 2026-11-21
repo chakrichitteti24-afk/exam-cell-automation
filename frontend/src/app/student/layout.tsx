@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { cn } from "@/lib/utils";
 import NotificationProvider from "@/components/NotificationProvider";
+import { Footer } from "@/components/layout/Footer";
 
 export default function StudentLayout({
   children,
@@ -20,61 +21,67 @@ export default function StudentLayout({
   return (
     <ProtectedRoute allowedRoles={["STUDENT"]}>
       <NotificationProvider>
-        <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col pt-16">
+        <div className="min-h-screen bg-[#111318] text-[#F3F4F6] flex flex-col pt-16">
           <Navbar />
 
-          {/* Candidate Mobile Header */}
-          <div className="bg-white/80 backdrop-blur-xl border-b border-slate-200">
-            <div className="max-w-4xl mx-auto px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="h-10 w-10 shrink-0 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-xs">
+          {/* Candidate Sub-Header Navigation */}
+          <div className="bg-[#1A1D24] border-b border-[#2E333D] print:hidden transition-all duration-300">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="h-10 w-10 shrink-0 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] flex items-center justify-center font-bold text-xs font-mono">
                   {user?.name ? user.name.slice(0, 2).toUpperCase() : "ST"}
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-sm text-slate-900 truncate">
+                    <span className="font-bold text-sm text-[#F3F4F6] tracking-tight truncate">
                       {user?.name || "Student"}
                     </span>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756] shrink-0">
                       {user?.metadata?.rollNumber || "N/A"}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    B.Tech {user?.metadata?.department || "General"} • Active Candidate
+                  <p className="text-[11px] text-[#9CA3AF] truncate font-medium mt-0.5">
+                    {user?.metadata?.department === "MBA"
+                      ? "MBA"
+                      : `B.Tech ${user?.metadata?.department || "General"}`}{" "}
+                    • Verified Candidate
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 text-xs shrink-0">
+              {/* Segmented Switcher (Desk Slip / Schedule) */}
+              <div className="apple-segmented-group p-1 rounded-xl border border-[#2E333D] bg-[#15171C] text-xs shrink-0 w-full sm:w-auto flex">
                 <Link
                   href="/student/dashboard"
                   className={cn(
-                    "px-3.5 py-1.5 rounded-xl font-bold transition touch-target sm:touch-auto flex items-center justify-center",
+                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-all touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
                     pathname === "/student/dashboard"
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-slate-600 hover:bg-slate-100"
+                      ? "apple-segmented-item-active"
+                      : "apple-segmented-item-inactive"
                   )}
                 >
-                  Desk Slip
+                  2D Seating Radar
                 </Link>
                 <Link
                   href="/student/exam"
                   className={cn(
-                    "px-3.5 py-1.5 rounded-xl font-bold transition touch-target sm:touch-auto flex items-center justify-center",
+                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-all touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
                     pathname === "/student/exam"
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-slate-600 hover:bg-slate-100"
+                      ? "apple-segmented-item-active"
+                      : "apple-segmented-item-inactive"
                   )}
                 >
-                  Schedule
+                  Exam Timetable
                 </Link>
               </div>
             </div>
           </div>
 
-          <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6">
+          <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
             {children}
           </main>
+
+          <Footer />
         </div>
       </NotificationProvider>
     </ProtectedRoute>

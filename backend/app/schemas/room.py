@@ -5,9 +5,9 @@ class RoomBase(BaseModel):
     room_number: str
     block: str = "Block A"
     floor: Union[str, int] = "1st Floor"
-    total_benches: int = 24
+    total_benches: int = 32
     seats_per_bench: int = 2
-    capacity: int = 48
+    capacity: int = 64
     status: str = "AVAILABLE"
 
 class RoomCreate(RoomBase):
@@ -38,7 +38,7 @@ class BenchInfo(BaseModel):
 
 class RoomResponse(RoomBase):
     id: int
-    benches_count: int = 24
+    benches_count: int = 32
 
     model_config = ConfigDict(from_attributes=True)
 

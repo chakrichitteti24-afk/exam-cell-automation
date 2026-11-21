@@ -45,6 +45,7 @@ class Invigilator(Base):
     designation: Mapped[str] = mapped_column(String(100), default="Assistant Professor")
     phone: Mapped[str] = mapped_column(String(50), default="")
     email: Mapped[str] = mapped_column(String(255), nullable=False)
+    subjects_handled: Mapped[str] = mapped_column(String(255), default="")
 
     # Relationships
     user: Mapped[Optional["User"]] = relationship("User", back_populates="invigilator_profile")

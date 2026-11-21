@@ -76,13 +76,14 @@ def init_db(db: Session, force: bool = False) -> None:
             db.add(dept)
     db.commit()
 
-    # 3. Optional: Bootstrap administrator from environment variables if provided
-    if settings.INITIAL_ADMIN_EMAIL and settings.INITIAL_ADMIN_PASSWORD:
-        create_admin_user(
-            db=db,
-            email=settings.INITIAL_ADMIN_EMAIL,
-            password=settings.INITIAL_ADMIN_PASSWORD,
-            username="admin",
-            full_name="Controller of Examinations"
-        )
-        print(f"[SECURITY] Bootstrap administrator configured for {settings.INITIAL_ADMIN_EMAIL}.")
+    # 3. Ensure root administrator exists
+    admin_email = settings.INITIAL_ADMIN_EMAIL or "root@gkce.edu.in"
+    admin_pw = settings.INITIAL_ADMIN_PASSWORD or "gkce@1234"
+    create_admin_user(
+        db=db,
+        email=admin_email,
+        password=admin_pw,
+        username="root",
+        full_name="Root Administrator"
+    )
+    print(f"[SECURITY] Root administrator configured for {admin_email}.")

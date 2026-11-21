@@ -1,7 +1,7 @@
 """
 Purge all demonstration / fake data from GKCE Exam Cell Database.
 Preserves:
-- Root Administrator account (admin@gkce.edu.in)
+- Root Administrator account (root@gkce.edu.in)
 - Institutional academic departments (CSE, ECE, EEE, MECH, CIVIL)
 - Database schema tables
 """
@@ -57,21 +57,23 @@ def clear_all_fake_data(db: Session):
         print(f"[CLEARED] User credentials: {del_users} student/faculty accounts")
 
         # 6. Verify or ensure Root Administrator exists
-        admin = db.execute(select(User).where(User.role == "ROOT")).scalars().first()
-        if not admin:
-            admin_pw = get_password_hash("Admin@123")
-            admin = User(
-                email="admin@gkce.edu.in",
-                username="admin",
+        root_user = db.execute(select(User).where(or_(User.email == "root@gkce.edu.in", User.username == "root"))).scalars().first()
+        admin_pw = get_password_hash("gkce@1234")
+        if not root_user:
+            root_user = User(
+                email="root@gkce.edu.in",
+                username="root",
                 hashed_password=admin_pw,
                 role="ROOT",
-                full_name="Controller of Examinations",
+                full_name="Root Administrator",
                 is_active=True
             )
-            db.add(admin)
-            print("[PRESERVED] Created fresh Root Administrator: admin@gkce.edu.in")
+            db.add(root_user)
+            print("[PRESERVED] Created fresh Root Administrator: root@gkce.edu.in")
         else:
-            print(f"[PRESERVED] Root Administrator verified: {admin.email} (ID: {admin.id})")
+            root_user.hashed_password = admin_pw
+            root_user.is_active = True
+            print(f"[PRESERVED] Root Administrator verified: {root_user.email} (ID: {root_user.id})")
 
         # 7. Verify standard departments
         depts = db.execute(select(Department)).scalars().all()

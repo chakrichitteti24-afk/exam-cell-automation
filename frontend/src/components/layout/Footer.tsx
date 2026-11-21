@@ -1,46 +1,27 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import React from "react";
 import { cn } from "@/lib/utils";
 
-export function Footer() {
-  const pathname = usePathname();
-  const isRootPortal = pathname?.startsWith("/root");
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-
-  useEffect(() => {
-    // Read sidebar collapsed state persisted by RootSidebar
-    const stored = localStorage.getItem("sidebar_collapsed");
-    if (stored !== null) setIsSidebarCollapsed(stored === "true");
-
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "sidebar_collapsed") {
-        setIsSidebarCollapsed(e.newValue === "true");
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
+export function Footer({ className }: { className?: string }) {
   return (
     <footer
       className={cn(
-        "py-4 text-center z-30 bg-white/40 backdrop-blur-sm border-t border-slate-200/50 mt-auto print:hidden transition-all duration-300",
-        isRootPortal && (isSidebarCollapsed ? "md:pl-20" : "md:pl-64")
+        "py-4 text-center z-30 bg-[#111318] border-t border-[#2E333D] mt-auto print:hidden transition-all duration-300",
+        className
       )}
     >
-      <p className="text-[11px] font-medium text-slate-500 flex items-center justify-center gap-1">
-        Engineered &amp; Designed by
-        <a
-          href="https://cipherflux-labs.vercel.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-bold text-blue-600 hover:text-blue-700 transition flex items-center gap-1 ml-0.5"
-        >
-          Cipherflux Labs
-        </a>
-      </p>
+      <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#9CA3AF]">
+        <p>
+          Gokula Krishna College of Engineering • Autonomous Examination Cell
+        </p>
+        <p className="flex items-center gap-1">
+          <span>Engineered &amp; Designed by</span>
+          <span className="font-semibold text-[#D4B483]">
+            Exam Cell Automation
+          </span>
+        </p>
+      </div>
     </footer>
   );
 }

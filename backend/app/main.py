@@ -65,7 +65,7 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 @app.get("/")
 def root():
     return {
-        "institution": "Gokula Krishna College of Engineering (Autonomous)",
+        "institution": "Gokula Krishna College of Engineering",
         "service": "Exam Cell Automation System API",
         "version": "1.0.0",
         "docs_url": "/docs",

@@ -1,4 +1,5 @@
 from typing import Dict, List, Optional
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import select, delete, func
@@ -135,6 +136,15 @@ def get_room_seating_matrix(
             StudentAllocation.exam_id.in_(concurrent_exam_ids)
         )
     ).scalars().all()
+
+    # Smart fallback: if room has allocations for other concurrent exams in this room, load them
+    if not allocs:
+        room_allocs = db.execute(
+            select(StudentAllocation).where(StudentAllocation.room_id == room.id)
+        ).scalars().all()
+        if room_allocs:
+            allocs = room_allocs
+            concurrent_exam_ids = list({a.exam_id for a in allocs})
     alloc_map = {a.seat_id: a for a in allocs}
 
     # Bulk fetch related data
@@ -480,7 +490,7 @@ def get_door_notice_report(
 
     return DoorNoticeResponse(
         institution_name="Gokula Krishna College of Engineering",
-        exam_title="End Semester Autonomous Examinations",
+        exam_title="End Semester Examinations",
         subject_code=exam.subject_code,
         subject_name=exam.subject_name,
         exam_date=exam.exam_date,
@@ -559,3 +569,82 @@ def reset_all_allocations(
     return {"message": "All seating allocations and invigilator duty assignments cleared successfully. Seats and duties are now unassigned (NULL)."}
 
 
+
+
+class SeatSwapRequest(BaseModel):
+    source_seat_id: int
+    target_seat_id: int
+    exam_id: int
+
+@router.post("/override/swap")
+def manual_swap_seats(
+    payload: SeatSwapRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"]))
+):
+    """
+    Manual Override: Swap or move candidates between two seats in the 2D grid.
+    Restricted to ROOT administrators.
+    """
+    seat1 = db.execute(select(Seat).where(Seat.id == payload.source_seat_id)).scalar_one_or_none()
+    seat2 = db.execute(select(Seat).where(Seat.id == payload.target_seat_id)).scalar_one_or_none()
+    if not seat1 or not seat2:
+        raise HTTPException(status_code=404, detail="One or both seats not found.")
+
+    bench1 = db.execute(select(Bench).where(Bench.id == seat1.bench_id)).scalar_one_or_none()
+    bench2 = db.execute(select(Bench).where(Bench.id == seat2.bench_id)).scalar_one_or_none()
+
+    alloc1_query = select(StudentAllocation).where(StudentAllocation.seat_id == seat1.id)
+    alloc2_query = select(StudentAllocation).where(StudentAllocation.seat_id == seat2.id)
+    if payload.exam_id:
+        alloc1_query = alloc1_query.where(StudentAllocation.exam_id == payload.exam_id)
+        alloc2_query = alloc2_query.where(StudentAllocation.exam_id == payload.exam_id)
+
+    alloc1 = db.execute(alloc1_query).scalars().first()
+    alloc2 = db.execute(alloc2_query).scalars().first()
+
+    if not alloc1 and not alloc2:
+        raise HTTPException(status_code=400, detail="Cannot swap: both selected seats are currently vacant.")
+
+    if alloc1 and alloc2:
+        st1_id = alloc1.student_id
+        st2_id = alloc2.student_id
+        exam1_id = alloc1.exam_id
+        exam2_id = alloc2.exam_id
+
+        db.delete(alloc1)
+        db.delete(alloc2)
+        db.flush()
+
+        new_alloc1 = StudentAllocation(
+            exam_id=exam2_id,
+            student_id=st2_id,
+            room_id=bench1.room_id,
+            bench_id=bench1.id,
+            seat_id=seat1.id
+        )
+        new_alloc2 = StudentAllocation(
+            exam_id=exam1_id,
+            student_id=st1_id,
+            room_id=bench2.room_id,
+            bench_id=bench2.id,
+            seat_id=seat2.id
+        )
+        db.add(new_alloc1)
+        db.add(new_alloc2)
+    elif alloc1 and not alloc2:
+        alloc1.seat_id = seat2.id
+        alloc1.bench_id = bench2.id
+        alloc1.room_id = bench2.room_id
+    elif alloc2 and not alloc1:
+        alloc2.seat_id = seat1.id
+        alloc2.bench_id = bench1.id
+        alloc2.room_id = bench1.room_id
+
+    db.commit()
+    return {
+        "success": True,
+        "message": f"Successfully updated seats #{seat1.seat_number} and #{seat2.seat_number}.",
+        "source_seat_id": payload.source_seat_id,
+        "target_seat_id": payload.target_seat_id
+    }

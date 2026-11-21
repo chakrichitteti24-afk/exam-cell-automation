@@ -28,6 +28,8 @@ htmlcov/
 *.sqlite3
 *.db-shm
 *.db-wal
+*.backup
+*.bak
 backend/*.db
 gkce_exam_cell.db
 

@@ -144,7 +144,7 @@ def create_room(
     if existing:
         raise HTTPException(status_code=400, detail=f"Room '{room_num}' already exists in {block_val}.")
 
-    total_benches = payload.total_benches or 24
+    total_benches = payload.total_benches or 32
     seats_per_bench = payload.seats_per_bench or 2
     capacity = total_benches * seats_per_bench
 

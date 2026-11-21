@@ -166,6 +166,7 @@ def launch_exam_session(
         strategy=payload.strategy or "MULTI_BRANCH_MIXING",
         arrangement_direction=payload.arrangement_direction or "COLUMN_WISE",
         auto_assign_invigilators=payload.auto_assign_invigilators if payload.auto_assign_invigilators is not None else True,
+        invigilator_id=payload.invigilator_id,
         shuffle_students=payload.shuffle_students or False
     )
 
@@ -251,22 +252,82 @@ def launch_exam_session(
     from app.api.v1.endpoints.notifications import broadcast_notification
     from app.db.session import SessionLocal
 
-    def _send_launch_notifications(s_uids: List[int], i_uids: List[int]):
+    def _send_launch_notifications(exam_ids: List[int], i_uids: List[int]):
         bg_db = SessionLocal()
         try:
-            if s_uids:
-                broadcast_notification(bg_db, s_uids, {
-                    "title": "📋 Exam Allocation Live",
-                    "body": "Your seating for the scheduled examination is now available.",
-                    "url": "/student/exam",
-                    "vibrate": [300, 100, 300, 100, 300]
-                })
-            if i_uids:
-                broadcast_notification(bg_db, i_uids, {
-                    "title": "🔔 Duty Assigned",
-                    "body": "You are assigned invigilation duty for the scheduled examination.",
-                    "url": "/invigilator/exams",
-                    "vibrate": [300, 100, 300, 100, 300]
+            # 1. Fetch allocated students with their exact room, bench, seat, and exam details
+            alloc_records = bg_db.execute(
+                select(
+                    Student.user_id,
+                    Student.name,
+                    Student.roll_number,
+                    Room.room_number,
+                    Room.block,
+                    StudentAllocation.bench_number,
+                    StudentAllocation.seat_number,
+                    Exam.subject_code,
+                    Exam.subject_name
+                )
+                .join(StudentAllocation, StudentAllocation.student_id == Student.id)
+                .join(Room, Room.id == StudentAllocation.room_id)
+                .join(Exam, Exam.id == StudentAllocation.exam_id)
+                .where(StudentAllocation.exam_id.in_(exam_ids))
+            ).all()
+
+            for uid, name, roll, room_num, block, bench_num, seat_num, sub_code, sub_name in alloc_records:
+                if not uid:
+                    continue
+                block_str = f" ({block})" if block else ""
+                seat_str = f"Seat 0{seat_num}"
+                notif_payload = {
+                    "title": f"📋 Exam Seating Live • {sub_code}",
+                    "body": f"Hi {name}! Your exam is in Room {room_num}{block_str}, Bench {bench_num} ({seat_str}). Tap to view your Digital Desk Slip.",
+                    "url": "/student/dashboard",
+                    "vibrate": [300, 100, 300, 100, 300],
+                    "data": {
+                        "room": room_num,
+                        "bench": bench_num,
+                        "seat": seat_num,
+                        "subject": sub_code,
+                        "roll": roll
+                    }
+                }
+                broadcast_notification(bg_db, [uid], notif_payload)
+
+            # 2. Notify assigned faculty invigilators with exact Room, Block, Subject, and Time Slot
+            invig_records = bg_db.execute(
+                select(
+                    Invigilator.user_id,
+                    Invigilator.name,
+                    Room.room_number,
+                    Room.block,
+                    Exam.subject_code,
+                    Exam.start_time,
+                    Exam.end_time,
+                    Exam.session
+                )
+                .join(InvigilatorAllocation, InvigilatorAllocation.invigilator_id == Invigilator.id)
+                .join(Room, Room.id == InvigilatorAllocation.room_id)
+                .join(Exam, Exam.id == InvigilatorAllocation.exam_id)
+                .where(InvigilatorAllocation.exam_id.in_(exam_ids))
+            ).all()
+
+            for i_uid, i_name, r_num, r_block, sub_code, s_time, e_time, sess in invig_records:
+                if not i_uid:
+                    continue
+                block_info = f" ({r_block})" if r_block else ""
+                broadcast_notification(bg_db, [i_uid], {
+                    "title": f"🔔 Hall Duty: Room {r_num}{block_info}",
+                    "body": f"Hi {i_name}! You are appointed as Hall Superintendent in Room {r_num}{block_info} for {sub_code} ({s_time} - {e_time}). Tap to open your room roster.",
+                    "url": "/invigilator/dashboard",
+                    "vibrate": [400, 150, 400, 150, 400],
+                    "data": {
+                        "room": r_num,
+                        "block": r_block,
+                        "subject": sub_code,
+                        "session": sess,
+                        "type": "INVIGILATOR_DUTY"
+                    }
                 })
         except Exception as bg_err:
             print(f"[BACKGROUND NOTIFICATIONS ERROR] {bg_err}")
@@ -274,19 +335,13 @@ def launch_exam_session(
             bg_db.close()
 
     try:
-        student_uids = list(db.execute(
-            select(Student.user_id)
-            .join(StudentAllocation, StudentAllocation.student_id == Student.id)
-            .where(StudentAllocation.exam_id.in_(target_exam_ids))
-        ).scalars().all())
-
         invig_uids = list(db.execute(
             select(Invigilator.user_id)
             .join(InvigilatorAllocation, InvigilatorAllocation.invigilator_id == Invigilator.id)
             .where(InvigilatorAllocation.exam_id.in_(target_exam_ids))
         ).scalars().all())
 
-        background_tasks.add_task(_send_launch_notifications, student_uids, invig_uids)
+        background_tasks.add_task(_send_launch_notifications, target_exam_ids, invig_uids)
     except Exception as e:
         print(f"Failed to schedule notifications: {e}")
 

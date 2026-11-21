@@ -38,7 +38,7 @@ def test_auth_login_all_roles():
     assert inv_token is not None
 
     # 3. Student
-    student_token = get_token("23CS042", "Student@123")
+    student_token = get_token("24F81A0501", "gkce@1234")
     assert student_token is not None
 
 def test_initial_state_allocation_is_null_and_auto_allots_on_generate():
@@ -50,7 +50,7 @@ def test_initial_state_allocation_is_null_and_auto_allots_on_generate():
     4. Student immediately can retrieve their digital desk slip.
     """
     root_token = get_token("admin@gkce.edu.in", "Admin@123")
-    student_token = get_token("23CS042", "Student@123")
+    student_token = get_token("24F81A0501", "gkce@1234")
     root_headers = {"Authorization": f"Bearer {root_token}"}
     student_headers = {"Authorization": f"Bearer {student_token}"}
 
@@ -93,13 +93,13 @@ def test_initial_state_allocation_is_null_and_auto_allots_on_generate():
     )
     assert gen_res.status_code == 200
     gen_data = gen_res.json()
-    assert gen_data["total_students_allocated"] == 96
+    assert gen_data["total_students_allocated"] == 112
     assert gen_data["branch_mixing_compliance_percent"] == 100.0
 
-    # 5. Check summary now shows 96 allocations
+    # 5. Check summary now shows 112 allocations
     sum_after = client.get("/api/v1/allocation/summary", headers=root_headers)
     assert sum_after.status_code == 200
-    assert sum_after.json()["total_students_allocated"] == 96
+    assert sum_after.json()["total_students_allocated"] == 112
 
     # 6. Student now gets their desk slip
     st_after = client.get("/api/v1/allocation/student/me", headers=student_headers)
@@ -115,7 +115,7 @@ def test_student_desk_slip_and_isolation():
       Room 101, Block A, Bench 12, Seat 01, Aarav Patel, CSE, partner ECE.
     - Gets 403 Forbidden when attempting to access Root endpoints (/api/v1/students).
     """
-    student_token = get_token("23CS042", "Student@123")
+    student_token = get_token("24F81A0501", "gkce@1234")
     headers = {"Authorization": f"Bearer {student_token}"}
 
     # 1. Fetch Desk Slip
@@ -124,14 +124,14 @@ def test_student_desk_slip_and_isolation():
     slips = res.json()
     assert len(slips) > 0, "Candidate must have at least one desk slip"
     data = slips[0]
-    assert data["roll_number"] == "23CS042"
-    assert data["student_name"] == "Aarav Patel"
+    assert data["roll_number"] == "24F81A0501"
+    assert data["student_name"] == "Abhinash Tada"
     assert data["department_code"] == "CSE"
     assert data["room_number"] is not None
     assert data["bench_number"] is not None
     assert data["seat_number"] is not None
     assert data["partner_department"] is not None
-    assert "GKCE-HALLTICKET:23CS042:MAT301:" in data["qr_payload"]
+    assert "GKCE-HALLTICKET:24F81A0501:MAT301:" in data["qr_payload"]
 
     # 2. Attempt unauthorized access to Root endpoint
     forbidden_res = client.get("/api/v1/students", headers=headers)
@@ -178,7 +178,7 @@ def test_invigilator_sandboxing():
     assert res_101.status_code == 200, res_101.text
     data_101 = res_101.json()
     assert data_101["room_number"] == "101"
-    assert data_101["allocated_count"] == 48
+    assert data_101["allocated_count"] == 64
     assert data_101["mixing_compliance_percent"] == 100.0
 
     # 2. Fetch Room 102 seating matrix (Unassigned room -> 403 Forbidden)
@@ -269,7 +269,7 @@ def test_root_room_add_and_delete_rbac():
     inv_token = get_token("prof.sharma@gkce.edu.in", "Faculty@123")
     inv_headers = {"Authorization": f"Bearer {inv_token}"}
 
-    stu_token = get_token("23CS042", "Student@123")
+    stu_token = get_token("24F81A0501", "gkce@1234")
     stu_headers = {"Authorization": f"Bearer {stu_token}"}
 
     new_room_payload = {

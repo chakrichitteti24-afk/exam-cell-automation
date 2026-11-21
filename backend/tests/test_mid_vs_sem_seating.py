@@ -29,12 +29,12 @@ def test_mid_examination_two_students_per_bench():
 
         assert summary.exam_type == 'MID'
         assert summary.seats_per_bench == 2
-        assert summary.details_by_room.get('Room 101') == 48
+        assert summary.details_by_room.get('Room 101') == 64
 
         benches = db.execute(
             select(Bench).where(Bench.room_id == room_101.id).order_by(Bench.bench_number)
         ).scalars().all()
-        assert len(benches) == 24
+        assert len(benches) == 32
 
         for b in benches:
             seats = db.execute(
@@ -85,18 +85,18 @@ def test_sem_examination_one_student_per_bench():
 
         assert summary.exam_type == 'SEM'
         assert summary.seats_per_bench == 1
-        assert summary.total_students_allocated == 96
+        assert summary.total_students_allocated == 128
         assert summary.rooms_utilized == 4
 
         for r in rooms:
             count = summary.details_by_room.get(str(r.id), summary.details_by_room.get(f'Room {r.room_number}', 0))
-            assert count == 24, f'SEM Exam: Room {r.room_number} must have exactly 24 candidates (1 per bench)'
+            assert count == 32, f'SEM Exam: Room {r.room_number} must have exactly 32 candidates (1 per bench)'
 
         room_first = rooms[0]
         benches = db.execute(
             select(Bench).where(Bench.room_id == room_first.id).order_by(Bench.col_index, Bench.row_index)
         ).scalars().all()
-        assert len(benches) == 24
+        assert len(benches) == 32
 
         last_dept_id = None
         for b in benches:

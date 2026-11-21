@@ -1,5 +1,5 @@
-# Gokula Krishna College of Engineering (Autonomous)
-## Autonomous Examination Cell Automation System
+# Gokula Krishna College of Engineering
+## Examination Cell Automation System
 
 An enterprise-grade examination cell management and automated seating allocation system engineered for **Gokula Krishna College of Engineering (GKCE)**. 
 
@@ -195,7 +195,7 @@ All 25 test cases validate RBAC sandboxing, branch-mixing compliance, and examin
 
 | Role | Username / Identifier | Default Password | Access Scope |
 | :--- | :--- | :--- | :--- |
-| **Root Administrator** | `admin@gkce.edu.in` | `Admin@123` | Full Exam Cell Control: Scheduling, Hall Architecture, Seating Allocation, Reports |
+| **Root Administrator** | `root@gkce.edu.in` (or `root@gkce.eduin`, `root`) | `gkce@1234` | Full Exam Cell Control: Scheduling, Hall Architecture, Seating Allocation, Reports |
 | **Faculty Invigilator** | `prof.sharma@gkce.edu.in` | `Faculty@123` | Sandboxed to assigned hall: 2D Attendance radar & student verification |
 | **Student (Candidate)** | `22GK1A0501` | `Student@123` | Hall Ticket, Digital Desk Slip, & Room/Bench navigation |
 

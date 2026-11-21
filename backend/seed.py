@@ -22,7 +22,7 @@ from app.models.exam import Exam, ExamStudent
 def seed_demo_data(db: Session):
     """
     Populate standard GKCE demonstration and institutional data:
-    - Root Administrator: admin@gkce.edu.in (Password: Admin@123)
+    - Root Administrator: root@gkce.edu.in (Password: gkce@1234)
     - Faculty Invigilators: prof.sharma@gkce.edu.in (Password: Faculty@123)
     - Students: 23cs001@student.gkce.edu.in (Password: Student@123)
     - Examination Halls: Room 101, 102, 201, 202 with 24 benches each
@@ -50,19 +50,20 @@ def seed_demo_data(db: Session):
             dept_objs[code] = existing
 
     # Root Admin
-    admin_pw = get_password_hash("Admin@123")
-    existing_admin = db.execute(select(User).where(User.email == "admin@gkce.edu.in")).scalar_one_or_none()
-    if not existing_admin:
+    admin_pw = get_password_hash("gkce@1234")
+    existing_root = db.execute(select(User).where(or_(User.email == "root@gkce.edu.in", User.username == "root"))).scalar_one_or_none()
+    if not existing_root:
         root_user = User(
-            email="admin@gkce.edu.in",
-            username="admin",
+            email="root@gkce.edu.in",
+            username="root",
             hashed_password=admin_pw,
             role="ROOT",
-            full_name="Controller of Examinations"
+            full_name="Root Administrator"
         )
         db.add(root_user)
     else:
-        existing_admin.hashed_password = admin_pw
+        existing_root.hashed_password = admin_pw
+        existing_root.is_active = True
 
     # Rooms & Benches
     rooms_config = [

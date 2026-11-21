@@ -20,47 +20,62 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 
-const NAV_ITEMS = [
+const NAV_SECTIONS = [
   {
-    label: "Dashboard",
-    href: "/root/dashboard",
-    icon: LayoutDashboard,
+    category: "OPERATIONS",
+    items: [
+      {
+        label: "Dashboard",
+        href: "/root/dashboard",
+        icon: LayoutDashboard,
+      },
+      {
+        label: "Seating Allocation",
+        href: "/root/allocation",
+        icon: Grid3X3,
+        highlight: true,
+      },
+      {
+        label: "Reports & Print",
+        href: "/root/reports",
+        icon: FileSpreadsheet,
+      },
+    ],
   },
   {
-    label: "Students",
-    href: "/root/students",
-    icon: Users,
+    category: "MANAGEMENT",
+    items: [
+      {
+        label: "Students",
+        href: "/root/students",
+        icon: Users,
+      },
+      {
+        label: "Invigilators",
+        href: "/root/invigilators",
+        icon: UserCheck,
+      },
+      {
+        label: "Rooms & Benches",
+        href: "/root/rooms",
+        icon: DoorOpen,
+      },
+      {
+        label: "Exams & Timetable",
+        href: "/root/exams",
+        icon: Calendar,
+      },
+    ],
   },
   {
-    label: "Invigilators",
-    href: "/root/invigilators",
-    icon: UserCheck,
-  },
-  {
-    label: "Rooms & Benches",
-    href: "/root/rooms",
-    icon: DoorOpen,
-  },
-  {
-    label: "Exams",
-    href: "/root/exams",
-    icon: Calendar,
-  },
-  {
-    label: "Seating Allocation",
-    href: "/root/allocation",
-    icon: Grid3X3,
-    highlight: true,
-  },
-  {
-    label: "Reports & Print",
-    href: "/root/reports",
-    icon: FileSpreadsheet,
-  },
-  {
-    label: "Settings",
-    href: "/root/settings",
-    icon: Settings,
+    category: "SYSTEM",
+    items: [
+      {
+        label: "Settings",
+        href: "/root/settings",
+        icon: Settings,
+      },
+    ],
   },
 ];
 
@@ -90,29 +105,29 @@ export function RootSidebar({
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"
         />
       )}
 
       {/* Sidebar Container */}
       <aside
         className={cn(
-          "fixed top-0 md:top-16 bottom-0 left-0 z-50 md:z-40 flex flex-col border-r border-slate-200 bg-white/80 backdrop-blur-xl transition-all duration-300 shadow-xl md:shadow-2xs print:hidden",
+          "fixed top-0 md:top-16 bottom-0 left-0 z-50 md:z-40 flex flex-col border-r border-[#2E333D] bg-[#111318] transition-all duration-300 shadow-xl md:shadow-none print:hidden",
           collapsed ? "w-64 md:w-20" : "w-64",
           isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         )}
       >
         {/* Mobile Drawer Header */}
-        <div className="flex md:hidden items-center justify-between px-4 py-3.5 border-b border-slate-100">
-          <div className="flex items-center gap-2 font-bold text-xs text-slate-800 uppercase tracking-wide">
-            <div className="h-6 w-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-black">
+        <div className="flex md:hidden items-center justify-between px-4 py-3.5 border-b border-[#2E333D] bg-[#1A1D24]">
+          <div className="flex items-center gap-2.5 font-bold text-xs text-[#F3F4F6] uppercase tracking-wide">
+            <div className="h-7 w-7 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] flex items-center justify-center text-xs font-black shadow-xs">
               GK
             </div>
             <span>Exam Cell Admin</span>
           </div>
           <button
             onClick={() => setIsMobileOpen(false)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+            className="p-1.5 rounded-xl text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
@@ -122,13 +137,13 @@ export function RootSidebar({
         {/* Desktop Header / Collapse Toggle */}
         <div
           className={cn(
-            "hidden md:flex items-center py-3 border-b border-slate-100",
+            "hidden md:flex items-center py-3 border-b border-[#2E333D]",
             collapsed ? "justify-center px-2" : "justify-between px-4"
           )}
         >
           {!collapsed && (
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Exam Cell Admin
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+              Navigation
             </span>
           )}
           <button
@@ -137,7 +152,7 @@ export function RootSidebar({
               onCollapsedChange(next);
               localStorage.setItem("sidebar_collapsed", String(next));
             }}
-            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
+            className="p-1.5 rounded-xl hover:bg-[#232730] text-[#9CA3AF] hover:text-[#F3F4F6] transition"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
@@ -145,69 +160,81 @@ export function RootSidebar({
           </button>
         </div>
 
-        {/* Navigation Items */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+        {/* Navigation Items Grouped by Category */}
+        <div className="flex-1 overflow-y-auto p-2.5 space-y-4">
+          {NAV_SECTIONS.map((section, idx) => (
+            <div key={section.category} className="space-y-1">
+              {!collapsed && (
+                <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  {section.category}
+                </div>
+              )}
+              {collapsed && idx > 0 && (
+                <div className="my-1.5 border-t border-[#2E333D] mx-2" />
+              )}
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setIsMobileOpen(false)}
-                className={cn(
-                  "flex items-center rounded-xl text-xs font-semibold transition-all duration-150 group relative",
-                  collapsed ? "md:justify-center md:px-0 px-3 py-2.5 gap-3" : "gap-3 px-3 py-2.5",
-                  isActive
-                    ? "bg-blue-600 text-white shadow-sm shadow-blue-500/25"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                  item.highlight && !isActive && "border border-blue-100 bg-blue-50/60 text-blue-700 hover:bg-blue-50"
-                )}
-                title={item.label}
-              >
-                <Icon
-                  className={cn(
-                    "h-4 w-4 shrink-0 transition-transform group-hover:scale-105",
-                    isActive ? "text-white" : item.highlight ? "text-blue-600" : "text-slate-500"
-                  )}
-                />
-
-                {/* Always show text on mobile, hide on desktop only when collapsed */}
-                <span className={cn(
-                  "truncate flex-1 flex items-center justify-between",
-                  collapsed ? "md:hidden" : ""
-                )}>
-                  <span>{item.label}</span>
-                  {item.highlight && (
-                    <span
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setIsMobileOpen(false)}
+                    className={cn(
+                      "flex items-center rounded-xl text-xs font-semibold transition-all duration-200 group relative",
+                      collapsed ? "md:justify-center md:px-0 px-3 py-2.5 gap-3" : "gap-3 px-3 py-2.5",
+                      isActive
+                        ? "bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-xs"
+                        : "text-[#9CA3AF] hover:bg-[#1A1D24] hover:text-[#F3F4F6] active:scale-98",
+                      item.highlight && !isActive && "border border-[#3F4756]/60 bg-[#1A1D24] text-[#D4B483]"
+                    )}
+                    title={item.label}
+                  >
+                    <Icon
                       className={cn(
-                        "text-[10px] px-1.5 py-0.5 rounded font-mono font-bold",
-                        isActive ? "bg-white/20 text-white" : "bg-blue-100 text-blue-700"
+                        "h-4 w-4 shrink-0 transition-transform group-hover:scale-105",
+                        isActive ? "text-[#D4B483]" : item.highlight ? "text-[#D4B483]" : "text-[#9CA3AF]"
                       )}
-                    >
-                      ENGINE
+                    />
+
+                    {/* Always show text on mobile, hide on desktop only when collapsed */}
+                    <span className={cn(
+                      "truncate flex-1 flex items-center justify-between",
+                      collapsed ? "md:hidden" : ""
+                    )}>
+                      <span>{item.label}</span>
+                      {item.highlight && (
+                        <span
+                          className={cn(
+                            "text-[10px] px-2 py-0.5 rounded-md font-mono font-bold tracking-tight",
+                            isActive ? "bg-[#D4B483] text-[#111318]" : "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
+                          )}
+                        >
+                          ENGINE
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-              </Link>
-            );
-          })}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </div>
 
         {/* Footer info & Logout */}
-        <div className="p-3 border-t border-slate-100 space-y-2">
+        <div className="p-3 border-t border-[#2E333D] space-y-2">
           {(!collapsed || isMobileOpen) && (
             <div className={cn(
-              "rounded-xl bg-slate-50 p-3 border border-slate-200/80 text-[11px]",
+              "rounded-xl bg-[#1A1D24] p-3 border border-[#2E333D] text-[11px]",
               collapsed ? "md:hidden" : ""
             )}>
-              <div className="font-semibold text-slate-800 flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Portal Online
+              <div className="font-semibold text-[#F3F4F6] flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-[#86EFAC] animate-pulse" />
+                <span>Portal Live &amp; Online</span>
               </div>
-              <p className="text-slate-400 text-[10px] mt-0.5">
-                Autonomous Academic Session
+              <p className="text-[#9CA3AF] text-[10px] mt-0.5">
+                Active Academic Session
               </p>
             </div>
           )}
@@ -215,13 +242,13 @@ export function RootSidebar({
           <button
             onClick={logout}
             className={cn(
-              "w-full flex items-center gap-2.5 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition",
+              "w-full flex items-center gap-2.5 py-2 rounded-xl text-xs font-semibold text-[#FDA4AF] hover:bg-[#2D1A1E] hover:text-[#F87171] transition active:scale-98",
               collapsed ? "md:justify-center md:px-0 px-3" : "px-3"
             )}
             title="Log Out"
           >
             <LogOut className="h-4 w-4 shrink-0" />
-            <span className={cn(collapsed ? "md:hidden" : "")}>Log Out</span>
+            <span className={cn(collapsed ? "md:hidden" : "")}>Sign Out</span>
           </button>
         </div>
       </aside>

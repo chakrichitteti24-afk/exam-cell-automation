@@ -90,7 +90,7 @@ class StudentDeskSlipResponse(BaseModel):
     partner_subject_code: Optional[str] = None
     partner_subject_name: Optional[str] = None
     qr_payload: str
-    total_benches: Optional[int] = 24
+    total_benches: Optional[int] = 32
     row_index: Optional[int] = 1
     col_index: Optional[int] = 1
 

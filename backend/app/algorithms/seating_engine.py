@@ -36,6 +36,7 @@ class SeatingEngine:
         strategy: str = "STRICT_ALTERNATE_BRANCH",
         arrangement_direction: str = "COLUMN_WISE",
         auto_assign_invigilators: bool = True,
+        invigilator_id: Optional[int] = None,
         shuffle_students: bool = False
     ) -> AllocationRunSummary:
         # 1. Resolve Target Exams
@@ -70,9 +71,11 @@ class SeatingEngine:
         if not registered_records:
             # If no junction table records, map students to exam by department or fallback
             if len(target_exam_ids) > 1:
+                target_semesters = list({ex.semester for ex in exams})
                 all_students = self.db.execute(
                     select(Student, Department.code)
                     .join(Department, Department.id == Student.department_id)
+                    .where(Student.semester.in_(target_semesters))
                 ).all()
                 registered_records = []
                 for student, dept_code in all_students:
@@ -442,7 +445,7 @@ class SeatingEngine:
         self.db.flush()
 
         # 6. Allocate Invigilators to Utilized Rooms (Academic Conflict-of-Interest Prevention)
-        if auto_assign_invigilators:
+        if auto_assign_invigilators or invigilator_id:
             self.db.execute(
                 delete(InvigilatorAllocation).where(
                     InvigilatorAllocation.exam_id.in_(target_exam_ids)
@@ -453,36 +456,57 @@ class SeatingEngine:
             all_invigilators = list(self.db.execute(select(Invigilator)).scalars().all())
             assigned_invig_ids = set()
 
+            explicit_inv = None
+            if invigilator_id:
+                explicit_inv = next((i for i in all_invigilators if i.id == invigilator_id), None)
+
             for room in rooms:
                 room_cnt = room_allocation_counts.get(str(room.id), room_allocation_counts.get(f"Room {room.room_number}", 0))
                 if room_cnt == 0:
                     continue
 
-                # Departments of students seated in this room
-                room_seated_dept_ids = set()
-                for a in allocations_to_add:
-                    if a.room_id == room.id:
-                        st_dept = next((row[0].department_id for row in registered_records if row[0].id == a.student_id), None)
-                        if st_dept is not None:
-                            room_seated_dept_ids.add(st_dept)
-
-                # 1. Primary Pool: Non-Subject Dealing Faculty (their department is NOT writing in this room)
-                eligible_non_subject = [
-                    inv for inv in all_invigilators
-                    if inv.id not in assigned_invig_ids and inv.department_id not in room_seated_dept_ids
-                ]
-
-                # 2. Alternative Fallback Pool: Subject Dealing Faculty (used if non-subject faculty is insufficient)
-                fallback_pool = [
-                    inv for inv in all_invigilators
-                    if inv.id not in assigned_invig_ids
-                ]
-
                 chosen_inv = None
-                if eligible_non_subject:
-                    chosen_inv = eligible_non_subject[0]
-                elif fallback_pool:
-                    chosen_inv = fallback_pool[0]
+                if explicit_inv and explicit_inv.id not in assigned_invig_ids:
+                    chosen_inv = explicit_inv
+                elif auto_assign_invigilators:
+                    # Departments of students seated in this room
+                    room_seated_dept_ids = set()
+                    for a in allocations_to_add:
+                        if a.room_id == room.id:
+                            st_dept = next((row[0].department_id for row in registered_records if row[0].id == a.student_id), None)
+                            if st_dept is not None:
+                                room_seated_dept_ids.add(st_dept)
+
+                    room_exam_ids_for_check = {a.exam_id for a in allocations_to_add if a.room_id == room.id} or set(target_exam_ids)
+                    room_sub_codes = {ex.subject_code for ex in exams if ex.id in room_exam_ids_for_check and ex.subject_code}
+
+                    def faculty_teaches_subjects(f: Invigilator, codes: Set[str]) -> bool:
+                        sub_str = getattr(f, "subjects_handled", "") or ""
+                        if not sub_str:
+                            return False
+                        handled = {s.strip().upper() for s in sub_str.split(",") if s.strip()}
+                        return bool(handled.intersection({c.strip().upper() for c in codes if c}))
+
+                    # 1. Primary Pool: Non-Subject Dealing Faculty (their department is NOT writing in this room and does not teach subject)
+                    eligible_non_subject = [
+                        inv for inv in all_invigilators
+                        if inv.id not in assigned_invig_ids
+                        and inv.department_id not in room_seated_dept_ids
+                        and not faculty_teaches_subjects(inv, room_sub_codes)
+                    ]
+
+                    # 2. Alternative Fallback Pool:
+                    # In Sem mode: STRICTLY EXCLUDE faculty who teach the subject
+                    fallback_pool = [
+                        inv for inv in all_invigilators
+                        if inv.id not in assigned_invig_ids
+                        and (not is_sem or not faculty_teaches_subjects(inv, room_sub_codes))
+                    ]
+
+                    if eligible_non_subject:
+                        chosen_inv = eligible_non_subject[0]
+                    elif fallback_pool:
+                        chosen_inv = fallback_pool[0]
 
                 if chosen_inv:
                     assigned_invig_ids.add(chosen_inv.id)

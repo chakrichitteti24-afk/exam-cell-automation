@@ -1,6 +1,6 @@
 import pytest
 from sqlalchemy.orm import Session
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, or_
 from app.db.session import SessionLocal, engine
 from app.db.base import Base
 from app.core.security import get_password_hash
@@ -47,14 +47,17 @@ def isolated_test_suite_data():
             from sqlalchemy import update
             db.execute(update(Exam).values(status="SCHEDULED"))
             
-            # Ensure standard passwords for test accounts
+            root_pw = get_password_hash("gkce@1234")
             admin_pw = get_password_hash("Admin@123")
             fac_pw = get_password_hash("Faculty@123")
             st_pw = get_password_hash("Student@123")
             
+            root_u = db.execute(select(User).where(or_(User.email == "root@gkce.edu.in", User.username == "root"))).scalar_one_or_none()
+            if root_u:
+                root_u.hashed_password = root_pw
             admin_u = db.execute(select(User).where(User.email == "admin@gkce.edu.in")).scalar_one_or_none()
             if admin_u:
-                admin_u.hashed_password = admin_pw
+                admin_u.hashed_password = root_pw
             fac_u = db.execute(select(User).where(User.email == "prof.sharma@gkce.edu.in")).scalar_one_or_none()
             if fac_u:
                 fac_u.hashed_password = fac_pw

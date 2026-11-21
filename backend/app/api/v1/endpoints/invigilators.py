@@ -67,7 +67,8 @@ def list_invigilators(
                 designation=inv.designation,
                 email=inv.email,
                 phone=inv.phone,
-                assigned_room=room_str
+                assigned_room=room_str,
+                subjects_handled=getattr(inv, "subjects_handled", "") or ""
             )
         )
     return results
@@ -122,7 +123,8 @@ def create_invigilator(
         department_code=dept.code if dept else None,
         designation=inv.designation,
         email=inv.email,
-        phone=inv.phone
+        phone=inv.phone,
+        subjects_handled=getattr(inv, "subjects_handled", "") or ""
     )
 
 @router.post("/assign", response_model=DutyAssignResult)
@@ -225,15 +227,30 @@ def assign_invigilator_duty(
                 ).scalars().all()
                 seated_dept_ids = set(depts)
 
-            # Preference 1: Unassigned candidate from shuffled pool whose department is NOT in seated_dept_ids
+            room_eids = set(a.exam_id for a in st_allocs) if st_allocs else set(target_exam_ids)
+            room_exams = db.execute(select(Exam).where(Exam.id.in_(room_eids))).scalars().all()
+            is_sem_exam = any(getattr(e, "exam_type", "") == "SEM" for e in room_exams)
+            room_sub_codes = {e.subject_code for e in room_exams if e.subject_code}
+
+            def faculty_teaches_subjects(f: Invigilator, codes: set) -> bool:
+                sub_str = getattr(f, "subjects_handled", "") or ""
+                if not sub_str:
+                    return False
+                handled = {s.strip().upper() for s in sub_str.split(",") if s.strip()}
+                return bool(handled.intersection({c.strip().upper() for c in codes if c}))
+
+            # Preference 1: Unassigned candidate from shuffled pool whose department is NOT in seated_dept_ids and does not teach subject
             eligible_non_subject = [
                 inv for inv in shuffled_candidates
-                if inv.id not in assigned_invig_ids and inv.department_id not in seated_dept_ids
+                if inv.id not in assigned_invig_ids
+                and inv.department_id not in seated_dept_ids
+                and not faculty_teaches_subjects(inv, room_sub_codes)
             ]
-            # Preference 2: Fallback unassigned candidate from shuffled pool
+            # Preference 2: Fallback unassigned candidate (in Sem mode, strictly exclude if they teach subject)
             fallback_pool = [
                 inv for inv in shuffled_candidates
                 if inv.id not in assigned_invig_ids
+                and (not is_sem_exam or not faculty_teaches_subjects(inv, room_sub_codes))
             ]
 
             chosen = None
@@ -341,6 +358,24 @@ def assign_invigilator_duty(
     ).scalars().all()
     applicable_eids = set(st_allocs) if st_allocs else set(target_exam_ids)
 
+    # Enforce Strict Subject-Conflict Invigilation Rule (Strict Sem Policy)
+    relevant_exams = db.execute(select(Exam).where(Exam.id.in_(applicable_eids))).scalars().all()
+    is_sem_mode = any(getattr(e, "exam_type", "") == "SEM" for e in relevant_exams)
+    room_sub_codes = {e.subject_code for e in relevant_exams if e.subject_code}
+
+    def faculty_teaches_subjects_manual(f: Invigilator, codes: set) -> bool:
+        sub_str = getattr(f, "subjects_handled", "") or ""
+        if not sub_str:
+            return False
+        handled = {s.strip().upper() for s in sub_str.split(",") if s.strip()}
+        return bool(handled.intersection({c.strip().upper() for c in codes if c}))
+
+    if is_sem_mode and faculty_teaches_subjects_manual(inv, room_sub_codes):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Conflict Policy: This faculty member teaches the scheduled exam subject and cannot invigilate in Sem mode."
+        )
+
     for eid in (applicable_eids or target_exam_ids):
         alloc = InvigilatorAllocation(
             exam_id=eid,
@@ -443,7 +478,7 @@ def get_my_duties(
         absent_count = sum(att_count_map.get((room.id, eid, "ABSENT"), 0) for eid in concurrent_eids)
 
         subj_code_disp = exam.subject_code if len(session_exams) <= 1 else f"Multi-Exam ({', '.join(e.subject_code for e in session_exams)})"
-        subj_name_disp = exam.subject_name if len(session_exams) <= 1 else "Autonomous Multi-Branch Examination Session"
+        subj_name_disp = exam.subject_name if len(session_exams) <= 1 else "Multi-Branch Examination Session"
 
         duties.append(
             DutyAssignmentResponse(

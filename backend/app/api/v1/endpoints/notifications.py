@@ -25,8 +25,13 @@ def _resolve_vapid_key_path() -> str:
     path = settings.VAPID_PRIVATE_KEY_PATH
     if os.path.isabs(path):
         return path
-    backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-    return os.path.join(backend_dir, path)
+    backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+    resolved = os.path.join(backend_dir, path)
+    if os.path.exists(resolved):
+        return resolved
+    # Fallback to app directory if present
+    app_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    return os.path.join(app_dir, path)
 
 VAPID_CLAIMS = {"sub": settings.VAPID_CLAIMS_SUB}
 
@@ -100,11 +105,52 @@ def get_vapid_public_key():
     """
     return {"key": settings.VAPID_PUBLIC_KEY}
 
+from typing import Optional
+from fastapi import Query
+from app.api.deps import reusable_oauth2
+from app.core.security import decode_access_token
+
 @router.get("/stream")
-async def sse_stream(current_user: User = Depends(get_current_user)):
+async def sse_stream(
+    token: Optional[str] = Query(None),
+    bearer_token: Optional[str] = Depends(reusable_oauth2),
+    db: Session = Depends(get_db)
+):
     """
     Server-Sent Events (SSE) endpoint for real-time foreground notifications.
+    Supports both Authorization Bearer header and ?token= query parameter (for standard browser EventSource).
     """
+    actual_token = bearer_token or token
+    if not actual_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required. Missing Bearer token or token query parameter.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    payload = decode_access_token(actual_token)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        user_id_int = int(payload["sub"])
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid user ID format in token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    current_user = db.execute(select(User).where(User.id == user_id_int)).scalar_one_or_none()
+    if not current_user or not current_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found or inactive.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     if current_user.id not in user_sse_queues:
         user_sse_queues[current_user.id] = []
     

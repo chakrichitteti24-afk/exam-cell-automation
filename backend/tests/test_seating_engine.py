@@ -25,8 +25,8 @@ def test_room_101_seating_constraints():
         # Fetch Room 101
         room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
         assert room_101 is not None
-        assert room_101.total_benches == 24
-        assert room_101.capacity == 48
+        assert room_101.total_benches == 32
+        assert room_101.capacity == 64
 
         # Fetch Exam MAT301
         exam = db.execute(select(Exam).where(Exam.subject_code == "MAT301")).scalar_one_or_none()
@@ -43,7 +43,7 @@ def test_room_101_seating_constraints():
         benches = db.execute(
             select(Bench).where(Bench.room_id == room_101.id).order_by(Bench.bench_number)
         ).scalars().all()
-        assert len(benches) == 24
+        assert len(benches) == 32
 
         total_allocations = 0
 
@@ -83,9 +83,9 @@ def test_room_101_seating_constraints():
             total_allocations += 2
 
         # 24 benches x 2 = 48 students in Room 101
-        assert total_allocations == 48
+        assert total_allocations == 64
 
-        print("PASSED: Room 101 24-bench CSE+ECE seating verified with 100% branch mixing compliance.")
+        print("PASSED: Room 101 32-bench seating verified with 100% branch mixing compliance.")
     finally:
         db.close()
 
@@ -107,7 +107,18 @@ def test_room_102_overflow_branch_mixing():
             )
         ).scalars().all()
 
-        assert len(allocs) == 48 # 24 benches occupied by 48 students
+        if len(allocs) == 0:
+            room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
+            engine = SeatingEngine(db)
+            engine.run_allocation(exam_id=exam.id, room_ids=[room_101.id, room_102.id])
+            allocs = db.execute(
+                select(StudentAllocation).where(
+                    StudentAllocation.room_id == room_102.id,
+                    StudentAllocation.exam_id == exam.id
+                )
+            ).scalars().all()
+
+        assert len(allocs) == 64 # 32 benches occupied by 64 students
 
         benches = db.execute(
             select(Bench).where(Bench.room_id == room_102.id).order_by(Bench.bench_number)
@@ -199,6 +210,7 @@ def test_multi_exam_session_concurrent_allocation():
         summary = engine.run_allocation(
             exam_ids=exam_ids,
             room_ids=room_ids,
+            exam_type="MID",
             arrangement_direction="COLUMN_WISE"
         )
 
@@ -356,10 +368,10 @@ def test_desk_slip_cross_date_partner_isolation():
     from app.main import app
 
     client = TestClient(app)
-    # Login as student 23CS042
+    # Login as active student 24F81A0501 (Semester 5 candidate)
     login_res = client.post(
         "/api/v1/auth/login",
-        json={"identifier": "23CS042", "password": "Student@123"}
+        json={"identifier": "24F81A0501", "password": "gkce@1234"}
     )
     assert login_res.status_code == 200
     token = login_res.json()["access_token"]

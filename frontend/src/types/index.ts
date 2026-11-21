@@ -14,9 +14,20 @@ export interface User {
   };
 }
 
+export type DepartmentCode =
+  | "CSE"
+  | "ECE"
+  | "EEE"
+  | "MECH"
+  | "CIVIL"
+  | "MBA"
+  | "AI-DS"
+  | "AI-ML"
+  | string;
+
 export interface Department {
   id: string;
-  code: "CSE" | "ECE" | "EEE" | "MECH" | "CIVIL";
+  code: DepartmentCode;
   name: string;
   color: string;
   bgColor: string;
@@ -28,7 +39,7 @@ export interface Student {
   rollNumber: string;
   name: string;
   email: string;
-  departmentCode: "CSE" | "ECE" | "EEE" | "MECH" | "CIVIL";
+  departmentCode: DepartmentCode;
   semester: number;
   batchYear: string;
   status: "ACTIVE" | "DETAINED" | "EXEMPTED";
@@ -39,7 +50,7 @@ export interface Invigilator {
   employeeId: string;
   name: string;
   email: string;
-  departmentCode: "CSE" | "ECE" | "EEE" | "MECH" | "CIVIL";
+  departmentCode: DepartmentCode;
   designation: string;
   phone: string;
   assignedRoomsCount?: number;
@@ -74,7 +85,7 @@ export interface Exam {
   id: string;
   examCode: string;
   title: string;
-  departmentCodes: Array<"CSE" | "ECE" | "EEE" | "MECH" | "CIVIL">;
+  departmentCodes: Array<DepartmentCode>;
   date: string;       // e.g. "2026-09-15"
   startTime: string;  // e.g. "10:00 AM"
   endTime: string;    // e.g. "01:00 PM"
@@ -91,7 +102,7 @@ export interface StudentAllocation {
   studentId: string;
   studentRoll: string;
   studentName: string;
-  departmentCode: "CSE" | "ECE" | "EEE" | "MECH" | "CIVIL";
+  departmentCode: DepartmentCode;
   roomId: string;
   roomNumber: string;
   block: string;
@@ -131,6 +142,7 @@ export interface RoomSeatingMatrix {
   roomId: string;
   roomNumber: string;
   block: string;
+  examId?: string;
   totalBenches: number;
   allocatedCount: number;
   capacity: number;

@@ -20,7 +20,7 @@ def list_students(
     semester: Optional[int] = None,
     search: Optional[str] = None,
     skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=500),
+    limit: int = Query(100, ge=1, le=2000),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
 ):

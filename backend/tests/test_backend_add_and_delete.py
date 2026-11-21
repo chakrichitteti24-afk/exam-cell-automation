@@ -393,7 +393,7 @@ def test_add_and_delete_unauthorized_access():
     assert client.delete("/api/v1/allocation/reset").status_code == 401
 
     # 2. Student role attempting Admin Add/Delete -> 403 Forbidden
-    student_token = get_token("23CS042", "Student@123")
+    student_token = get_token("23F81A0301", "gkce@1234")
     st_headers = {"Authorization": f"Bearer {student_token}"}
     assert client.post("/api/v1/students/", json={}, headers=st_headers).status_code == 403
     assert client.delete("/api/v1/students/999999", headers=st_headers).status_code == 403

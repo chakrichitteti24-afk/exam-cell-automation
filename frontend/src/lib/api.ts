@@ -3,7 +3,7 @@
  * Authentic FastAPI + SQLite Backend Integration
  */
 
-import { RoomSeatingMatrix } from "@/types";
+import { RoomSeatingMatrix, DepartmentCode } from "@/types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
 const TOKEN_KEY = "gkce_exam_cell_auth_token";
@@ -70,6 +70,7 @@ export interface ApiInvigilator {
   email: string;
   phone?: string;
   assigned_room?: string;
+  subjects_handled?: string;
 }
 
 export interface ImportedCredential {
@@ -416,6 +417,7 @@ export const api = {
       email: string;
       phone?: string;
       password?: string;
+      subjects_handled?: string;
     }): Promise<ApiInvigilator> =>
       request<ApiInvigilator>("/invigilators/", {
         method: "POST",
@@ -480,6 +482,7 @@ export const api = {
       strategy?: string;
       arrangement_direction?: string;
       auto_assign_invigilators?: boolean;
+      invigilator_id?: number;
       shuffle_students?: boolean;
     }): Promise<ApiExamLaunchResponse> =>
       request<ApiExamLaunchResponse>("/exams/launch", {
@@ -523,6 +526,16 @@ export const api = {
       request<{ message: string }>(`/allocation/reset${examId ? `?exam_id=${examId}` : ""}`, {
         method: "DELETE",
       }),
+
+    swapSeats: (data: {
+      source_seat_id: number;
+      target_seat_id: number;
+      exam_id: number;
+    }): Promise<{ success: boolean; message: string; source_seat_id: number; target_seat_id: number }> =>
+      request("/allocation/override/swap", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
   },
 
   attendance: {
@@ -560,6 +573,7 @@ export function mapApiMatrixToRoomMatrix(apiM: ApiRoomSeatingMatrix, examId: num
     roomId: String(apiM.room_id),
     roomNumber: apiM.room_number,
     block: apiM.block,
+    examId: String(examId),
     totalBenches: apiM.benches_count || apiM.benches.length,
     allocatedCount: apiM.allocated_count,
     capacity: apiM.capacity,
@@ -575,7 +589,7 @@ export function mapApiMatrixToRoomMatrix(apiM: ApiRoomSeatingMatrix, examId: num
             studentId: String(b.seat1.student_id),
             studentRoll: b.seat1.roll_number,
             studentName: b.seat1.name,
-            departmentCode: (b.seat1.department_code || "CSE") as "CSE" | "ECE" | "EEE" | "MECH" | "CIVIL",
+            departmentCode: (b.seat1.department_code || "CSE") as DepartmentCode,
             roomId: String(apiM.room_id),
             roomNumber: apiM.room_number,
             block: apiM.block,
@@ -594,7 +608,7 @@ export function mapApiMatrixToRoomMatrix(apiM: ApiRoomSeatingMatrix, examId: num
             studentId: String(b.seat2.student_id),
             studentRoll: b.seat2.roll_number,
             studentName: b.seat2.name,
-            departmentCode: (b.seat2.department_code || "CSE") as "CSE" | "ECE" | "EEE" | "MECH" | "CIVIL",
+            departmentCode: (b.seat2.department_code || "CSE") as DepartmentCode,
             roomId: String(apiM.room_id),
             roomNumber: apiM.room_number,
             block: apiM.block,

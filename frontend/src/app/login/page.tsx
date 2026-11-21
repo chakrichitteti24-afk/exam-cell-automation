@@ -12,6 +12,8 @@ import {
   AlertCircle,
   KeyRound,
   ShieldCheck,
+  UserCheck,
+  User,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
@@ -62,39 +64,44 @@ export default function LoginPage() {
     else if (result.role === "STUDENT") router.push("/student/dashboard");
   };
 
+  const handleQuickLogin = (id: string, pass: string) => {
+    setIdentifier(id);
+    setPassword(pass);
+    handleLogin(id, pass);
+  };
+
   return (
-    <div className="flex-1 relative flex flex-col justify-center items-center px-4 py-6 sm:px-6 z-10 w-full">
-      <div className="w-full max-w-md my-auto relative space-y-3">
-        {/* Glassmorphic Authorization Card */}
-        <div className="rounded-2xl sm:rounded-3xl border border-white/60 bg-white/40 backdrop-blur-xl p-5 sm:p-7 shadow-[0_8px_32px_0_rgba(31,38,135,0.07)] space-y-4 sm:space-y-5">
+    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-8 bg-[#111318] text-[#F3F4F6]">
+      <div className="w-full max-w-md space-y-4">
+        <div className="p-7 sm:p-9 space-y-6 rounded-2xl bg-[#1A1D24] border border-[#2E333D] shadow-2xl">
           {/* Header */}
-          <div className="text-center space-y-2">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/30">
-              <GraduationCap className="h-6 w-6" />
+          <div className="text-center space-y-3">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-[#232730] border border-[#3F4756] text-[#D4B483]">
+              <GraduationCap className="h-7 w-7 text-[#D4B483]" />
             </div>
 
             <div>
-              <h1 className="text-base sm:text-lg font-black text-slate-900 uppercase tracking-tight">
+              <h1 className="text-base sm:text-lg font-bold uppercase tracking-tight text-[#F3F4F6]">
                 Gokula Krishna College of Engineering
               </h1>
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-600 mt-0.5">
-                Autonomous Examination Cell Gateway
+              <p className="text-xs font-medium text-[#9CA3AF] mt-0.5">
+                Autonomous Examination Cell Portal
               </p>
             </div>
 
             <div className="pt-0.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/50 text-blue-800 border border-white shadow-2xs backdrop-blur-sm">
-                <ShieldCheck className="h-3 w-3" />
-                Strict Authorization Portal
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#232730] border border-[#3F4756] text-[#D4B483]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                3-Tier Role-Based Access Control
               </span>
             </div>
           </div>
 
-          {/* Error Message Alert */}
+          {/* Error Message */}
           {errorMessage && (
-            <div className="p-2.5 rounded-xl bg-rose-50/80 backdrop-blur-sm border border-rose-200 text-rose-700 text-xs flex items-center gap-2 shadow-2xs">
+            <div className="p-3.5 rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] text-[#F87171] flex items-center gap-2.5 text-xs">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{errorMessage}</span>
+              <span className="font-medium">{errorMessage}</span>
             </div>
           )}
 
@@ -104,34 +111,34 @@ export default function LoginPage() {
               e.preventDefault();
               handleLogin();
             }}
-            className="space-y-3.5 text-xs"
+            className="space-y-4 text-xs"
           >
             <div>
-              <label className="font-bold text-slate-700 block mb-1">
+              <label className="font-semibold block mb-1.5 text-[#9CA3AF]">
                 Institutional Email or Student Roll Number
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
                 <input
                   type="text"
                   required
-                  placeholder="e.g. your_email@gkce.edu.in or Roll Number"
+                  placeholder="e.g. root@gkce.edu.in or 23CS042"
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
                     setErrorMessage("");
                   }}
-                  className="w-full pl-9 pr-4 py-2 rounded-xl border border-white/60 bg-white/50 backdrop-blur-sm focus:bg-white/80 text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50 font-semibold shadow-inner transition text-xs"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#15171C] border border-[#2E333D] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] transition text-xs"
                 />
               </div>
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">
-                Password
+              <label className="font-semibold block mb-1.5 text-[#9CA3AF]">
+                Account Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
                 <input
                   type={showPassword ? "text" : "password"}
                   required
@@ -141,12 +148,12 @@ export default function LoginPage() {
                     setPassword(e.target.value);
                     setErrorMessage("");
                   }}
-                  className="w-full pl-9 pr-10 py-2 rounded-xl border border-white/60 bg-white/50 backdrop-blur-sm focus:bg-white/80 text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50 font-semibold shadow-inner transition text-xs"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#15171C] border border-[#2E333D] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] transition text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 transition"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#F3F4F6] transition"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -157,24 +164,57 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-2.5 px-4 mt-1 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:from-blue-800 active:to-indigo-800 shadow-md shadow-blue-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50 hover:scale-[1.01]"
+              className="apple-btn-primary w-full py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50 tracking-tight"
             >
               {isSubmitting ? (
-                <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/80 border-t-transparent" />
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#111318] border-t-transparent" />
               ) : (
                 <>
                   <KeyRound className="h-4 w-4" />
-                  <span>Authenticate & Access Dashboard</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <span>Authenticate &amp; Access Dashboard</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </>
               )}
             </button>
           </form>
 
-          {/* Card Footer Security Verification */}
-          <div className="pt-3 border-t border-slate-200/50 flex items-center justify-center gap-1.5 text-[10px] text-slate-500 font-bold">
-            <Lock className="h-3 w-3" />
-            <span>Encrypted Session • Zero-Disclosure RBAC</span>
+          {/* Quick Demo Access Pills */}
+          <div className="pt-2 border-t border-[#2E333D] space-y-2">
+            <span className="text-[10px] uppercase font-bold text-[#9CA3AF] tracking-wider block text-center">
+              Quick One-Click Test Logins
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => handleQuickLogin("root@gkce.edu.in", "gkce@1234")}
+                className="p-2 rounded-xl bg-[#232730] border border-[#3F4756] hover:border-[#D4B483] text-center transition flex flex-col items-center justify-center gap-1"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#D4B483]" />
+                <span className="font-bold text-[10px] text-[#F3F4F6]">Root Admin</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickLogin("prof.sharma@gkce.edu.in", "Faculty@123")}
+                className="p-2 rounded-xl bg-[#232730] border border-[#3F4756] hover:border-[#D4B483] text-center transition flex flex-col items-center justify-center gap-1"
+              >
+                <UserCheck className="h-3.5 w-3.5 text-[#86EFAC]" />
+                <span className="font-bold text-[10px] text-[#F3F4F6]">Invigilator</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickLogin("23CS042", "Student@123")}
+                className="p-2 rounded-xl bg-[#232730] border border-[#3F4756] hover:border-[#D4B483] text-center transition flex flex-col items-center justify-center gap-1"
+              >
+                <User className="h-3.5 w-3.5 text-[#93C5FD]" />
+                <span className="font-bold text-[10px] text-[#F3F4F6]">Student</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Footer note */}
+          <div className="pt-1 flex items-center justify-center gap-2 text-[10px] text-[#6B7280]">
+            <Lock className="h-3 w-3 text-[#D4B483]" />
+            <span>Encrypted Session • Zero-Disclosure RBAC Guard</span>
           </div>
         </div>
       </div>

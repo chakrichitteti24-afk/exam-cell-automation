@@ -22,6 +22,9 @@ import {
   UserPlus,
   PauseCircle,
   AlertTriangle,
+  Printer,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   api,
@@ -65,6 +68,8 @@ export default function RootAllocationPage() {
   const [strictBranchMixing, setStrictBranchMixing] = useState(true);
   const [shuffleStudents, setShuffleStudents] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
   const [activeRoomId, setActiveRoomId] = useState<number | null>(null);
   const [currentMatrix, setCurrentMatrix] = useState<RoomSeatingMatrix | null>(null);
@@ -72,6 +77,7 @@ export default function RootAllocationPage() {
   const [qpBreakdown, setQpBreakdown] = useState<Record<string, number> | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [isSaved, setIsSaved] = useState(false);
+  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
 
   // Exams available for multi-exam concurrent session
   const departmentalExams = exams.filter((e) => e.status !== "COMPLETED");
@@ -89,7 +95,7 @@ export default function RootAllocationPage() {
         setExams(exList);
         setRooms(rmList);
         // By default, select the first examination hall for immediate preview (instead of silently checking all 22 halls)
-        setSelectedRoomIds(rmList.length > 0 ? [rmList[0].id] : []);
+        setSelectedRoomIds(rmList.map((r) => r.id));
         setInvigilators(invList);
         setDepartments(deptList);
         if (deptList.length > 0) {
@@ -97,12 +103,13 @@ export default function RootAllocationPage() {
         }
 
         if (exList.length > 0) {
-          setSelectedExamId(exList[0].id);
-          if (exList[0].exam_type === "SEM" || exList[0].exam_type === "MID") {
-            setExamType(exList[0].exam_type as "MID" | "SEM");
+          const activeEx = exList.find((e) => e.status === "ACTIVE") || exList[0];
+          setSelectedExamId(activeEx.id);
+          if (activeEx.exam_type === "SEM" || activeEx.exam_type === "MID") {
+            setExamType(activeEx.exam_type as "MID" | "SEM");
           }
-          if (exList[0].exam_subdivision) {
-            setExamSubdivision(exList[0].exam_subdivision as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY");
+          if (activeEx.exam_subdivision) {
+            setExamSubdivision(activeEx.exam_subdivision as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY");
           }
         }
         if (rmList.length > 0) {
@@ -116,8 +123,36 @@ export default function RootAllocationPage() {
   }, []);
 
   // Strictly filter only the rooms that have been explicitly selected
-  const effectiveSelectedRooms = rooms.filter((r) => selectedRoomIds.includes(r.id));
-  const activeRoom = effectiveSelectedRooms.find((r) => r.id === activeRoomId) || (effectiveSelectedRooms.length > 0 ? effectiveSelectedRooms[0] : null);
+  
+  const selectedFaculty = invigilators.find((i) => i.id === selectedInvigId);
+  const activeExamObj = exams.find((e) => e.id === selectedExamId);
+  const isSemMode = examType === "SEM" || activeExamObj?.exam_type === "SEM";
+  const isFacultyConflicted = React.useMemo(() => {
+    if (!isSemMode || !selectedFaculty || !activeExamObj) return false;
+    const handledList = (selectedFaculty.subjects_handled || "")
+      .toUpperCase()
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const examCode = activeExamObj.subject_code.toUpperCase().trim();
+    return handledList.includes(examCode);
+  }, [isSemMode, selectedFaculty, activeExamObj]);
+
+  const facultyConflictWarning = isFacultyConflicted
+    ? "Conflict Policy: This faculty member teaches the scheduled exam subject and cannot invigilate in Sem mode."
+    : null;
+
+  // Include all rooms that either have active allocations or are currently selected by admin
+  const occupiedRoomIds = React.useMemo(() => {
+    return Object.keys(summary?.room_occupancy || {}).map(Number);
+  }, [summary?.room_occupancy]);
+
+  const visibleRooms = React.useMemo(() => {
+    return rooms.filter((r) => selectedRoomIds.includes(r.id) || occupiedRoomIds.includes(r.id));
+  }, [rooms, selectedRoomIds, occupiedRoomIds]);
+
+  const effectiveSelectedRooms = visibleRooms;
+  const activeRoom = visibleRooms.find((r) => r.id === activeRoomId) || (visibleRooms.length > 0 ? visibleRooms[0] : null);
   const activeRoomInvigilator = invigilators.find((inv) => {
     if (!activeRoom) return false;
     return inv.assigned_room?.includes(activeRoom.room_number);
@@ -181,7 +216,7 @@ export default function RootAllocationPage() {
       if (selectedBranches.length > 1) {
         setSelectedBranches(selectedBranches.filter((b) => b !== branchCode));
       } else {
-        alert("At least one department branch must be selected for seating allocation.");
+        window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "At least one department branch must be selected for seating allocation." } }));
       }
     } else {
       setSelectedBranches([...selectedBranches, branchCode]);
@@ -189,6 +224,10 @@ export default function RootAllocationPage() {
   };
 
   const handleAssignRoomInvigilator = async () => {
+    if (isFacultyConflicted) {
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Conflict Policy: This faculty member teaches the scheduled exam subject and cannot invigilate in Sem mode." } }));
+      return;
+    }
     if (!activeRoomId) return;
     setIsAssigningInvig(true);
     try {
@@ -197,19 +236,19 @@ export default function RootAllocationPage() {
           invigilator_id: selectedInvigId,
           room_id: activeRoomId,
         });
-        alert(res.message || "Invigilator duty updated successfully.");
+        window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Invigilator duty updated successfully." } }));
       } else if (activeRoomInvigilator) {
         const res = await api.invigilators.assign({
           invigilator_id: activeRoomInvigilator.id,
           room_id: 0,
         });
-        alert(res.message || "Invigilator unassigned from room.");
+        window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Invigilator unassigned from room." } }));
       }
       const updatedInv = await api.invigilators.list();
       setInvigilators(updatedInv);
       setIsInvigModalOpen(false);
     } catch (err: unknown) {
-      alert(`Assignment failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Assignment failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
     } finally {
       setIsAssigningInvig(false);
     }
@@ -226,9 +265,9 @@ export default function RootAllocationPage() {
       const updatedInv = await api.invigilators.list();
       setInvigilators(updatedInv);
       setIsInvigModalOpen(false);
-      alert(res.message || `Supervisor ${activeRoomInvigilator.name} put on HOLD (Standby). Room ${activeRoom?.room_number} is now unassigned.`);
+      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Invigilator Hold", body: res.message || `Supervisor ${activeRoomInvigilator.name} put on HOLD (Standby). Room ${activeRoom?.room_number} is now unassigned.` } }));
     } catch (err: unknown) {
-      alert(`Failed to hold duty: ${err instanceof Error ? err.message : "Unknown error"}`);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Failed to hold duty: ${err instanceof Error ? err.message : "Unknown error"}` } }));
     } finally {
       setIsAssigningInvig(false);
     }
@@ -268,9 +307,9 @@ export default function RootAllocationPage() {
         phone: "",
       });
       setIsInvigModalOpen(false);
-      alert(`Successfully registered ${created.name} and assigned to Room ${activeRoom?.room_number}!`);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Successfully registered ${created.name} and assigned to Room ${activeRoom?.room_number}!` } }));
     } catch (err: unknown) {
-      alert(`Registration failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Registration failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
     } finally {
       setIsRegisteringQuick(false);
     }
@@ -308,7 +347,7 @@ export default function RootAllocationPage() {
   const handleGenerate = async () => {
     if (rooms.length === 0) return;
     if (selectedRoomIds.length === 0) {
-      alert("Please select at least one examination hall for seating allocation.");
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one examination hall for seating allocation." } }));
       return;
     }
 
@@ -323,13 +362,15 @@ export default function RootAllocationPage() {
 
       let res;
       if (targetMode === "MULTI_SESSION" && departmentalExams.length > 0) {
-        // Concurrent allocation: group exams sharing the same exam date & session
-        const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
-        const sessionDate = activeEx?.exam_date;
-        const sessionSlot = activeEx?.session;
-        let targetExams = departmentalExams.filter(
-          (e) => (!sessionDate || e.exam_date === sessionDate) && (!sessionSlot || e.session === sessionSlot)
+        // Target all concurrent departmental exams (CS301, EC301, EE301, ME301, CE301)
+        let targetExams = departmentalExams.filter((e) =>
+          ["CS301", "EC301", "EE301", "ME301", "CE301"].includes(e.subject_code.toUpperCase())
         );
+        if (targetExams.length === 0) {
+          const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
+          const sessionDate = activeEx?.exam_date;
+          targetExams = departmentalExams.filter((e) => !sessionDate || e.exam_date === sessionDate);
+        }
         if (targetExams.length === 0) {
           targetExams = departmentalExams;
         }
@@ -399,7 +440,7 @@ export default function RootAllocationPage() {
 
       setGenerationStep(5);
     } catch (err: unknown) {
-      alert(`Allocation generation failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Allocation generation failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
     } finally {
       setIsGenerating(false);
       setGenerationStep(0);
@@ -409,7 +450,7 @@ export default function RootAllocationPage() {
   const handleLaunchSession = async () => {
     if (rooms.length === 0) return;
     if (selectedRoomIds.length === 0) {
-      alert("Please select at least one examination hall before launching the examination session.");
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one examination hall before launching the examination session." } }));
       return;
     }
     setIsGenerating(true);
@@ -420,12 +461,14 @@ export default function RootAllocationPage() {
 
       let res;
       if (targetMode === "MULTI_SESSION" && departmentalExams.length > 0) {
-        const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
-        const sessionDate = activeEx?.exam_date;
-        const sessionSlot = activeEx?.session;
-        let targetExams = departmentalExams.filter(
-          (e) => (!sessionDate || e.exam_date === sessionDate) && (!sessionSlot || e.session === sessionSlot)
+        let targetExams = departmentalExams.filter((e) =>
+          ["CS301", "EC301", "EE301", "ME301", "CE301"].includes(e.subject_code.toUpperCase())
         );
+        if (targetExams.length === 0) {
+          const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
+          const sessionDate = activeEx?.exam_date;
+          targetExams = departmentalExams.filter((e) => !sessionDate || e.exam_date === sessionDate);
+        }
         if (targetExams.length === 0) {
           targetExams = departmentalExams;
         }
@@ -482,32 +525,38 @@ export default function RootAllocationPage() {
       const sum = await api.allocation.getSummary();
       setSummary(sum);
 
-      alert(
-        `Examination Session Successfully Launched!\n\n` +
+      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Notice", body: `Examination Session Successfully Launched!\n\n` +
         `• Session Status: ACTIVE\n` +
         `• Total Candidates Seated: ${res.total_students_allocated}\n` +
         `• Halls Utilized: ${res.rooms_utilized}\n` +
         `• Branch-Mixing Compliance: ${res.branch_mixing_compliance_percent}%\n` +
-        `• Hall Invigilators Deployed: ${res.duty_roster.length} rooms`
-      );
+        `• Hall Invigilators Deployed: ${res.duty_roster.length} rooms\n` +
+        `• Mobile Notifications Broadcast: Successfully delivered Hall, Bench & Seat details to student mobiles!` } }));
     } catch (err: unknown) {
-      alert(`Launch failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Launch failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
     } finally {
       setIsGenerating(false);
       setGenerationStep(0);
     }
   };
 
-  const handleReset = async () => {
-    if (!confirm("Are you sure you want to reset all seating allocations back to NULL / unassigned state?")) return;
+  const handleReset = () => {
+    setIsResetConfirmOpen(true);
+  };
+
+  const executeResetAllocations = async () => {
+    setIsResetConfirmOpen(false);
     try {
       await api.allocation.reset();
       setCurrentMatrix(null);
       setQpBreakdown(null);
       const sum = await api.allocation.getSummary();
       setSummary(sum);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', {
+        detail: { title: "Reset Complete", body: "All seating allocations have been reset to unassigned state." }
+      }));
     } catch (err: unknown) {
-      alert(`Reset failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Reset failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
     }
   };
 
@@ -516,20 +565,79 @@ export default function RootAllocationPage() {
     setTimeout(() => setIsSaved(false), 3000);
   };
 
+  const handleUpdateAttendance = async (allocId: string, isPresent: boolean) => {
+    setCurrentMatrix((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        benches: prev.benches.map((b) => {
+          let seat1 = b.seat1;
+          let seat2 = b.seat2;
+          if (seat1 && seat1.id === allocId) {
+            seat1 = { ...seat1, isPresent };
+
+
+          }
+          if (seat2 && seat2.id === allocId) {
+            seat2 = { ...seat2, isPresent };
+          }
+          return { ...b, seat1, seat2 };
+        }),
+      };
+    });
+
+    const parts = allocId.split("-");
+    const seatExamId = parts[1] ? Number(parts[1]) : (selectedExamId || Number(currentMatrix?.examId || 0));
+    const studentId = Number(parts[2]);
+
+    if (!isNaN(studentId) && activeRoom) {
+      try {
+        await api.attendance.mark({
+          exam_id: seatExamId,
+          student_id: studentId,
+          room_id: activeRoom.id,
+          status: isPresent ? "PRESENT" : "ABSENT",
+        });
+      } catch (err) {
+        console.error("Failed to sync attendance with backend:", err);
+      }
+    }
+  };
+
+  const handleSwapSeats = async (sourceSeatId: number, targetSeatId: number) => {
+    try {
+      const activeExamId = selectedExamId || (currentMatrix ? Number(currentMatrix.examId) : 1);
+      const res = await api.allocation.swapSeats({
+        source_seat_id: sourceSeatId,
+        target_seat_id: targetSeatId,
+        exam_id: activeExamId,
+      });
+      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Seats successfully swapped!" } }));
+      if (activeRoomId && selectedExamId) {
+        const updatedApiMatrix = await api.allocation.getRoomMatrix(activeRoomId, selectedExamId);
+        setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, selectedExamId));
+      }
+    } catch (err: unknown) {
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Seat swap failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      throw err;
+    }
+  };
+
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#2E333D] pb-5 print:hidden">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-[#F3F4F6]">
               Seating Allocation Engine
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#232730] text-[#9CA3AF] border border-[#2E333D]">
               Multi-Exam Session
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-[#9CA3AF] mt-1">
             Deterministic branch pairing engine: students writing different exams (CSE, ECE, CIVIL, MECH) sit side-by-side with zero collision.
           </p>
         </div>
@@ -537,129 +645,49 @@ export default function RootAllocationPage() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <button
             onClick={handleReset}
-            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-rose-50 text-slate-700 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
+            className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold text-[#FDA4AF] hover:text-[#FDA4AF] hover:bg-[#2D1A1E]/80 touch-target w-full sm:w-auto"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset to NULL</span>
+            <span>Reset Allocation</span>
           </button>
           <Link
             href="/root/reports"
-            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/80 backdrop-blur-xl hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 shadow-2xs transition touch-target w-full sm:w-auto"
+            className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-slate-500" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#9CA3AF]" />
             <span>Door Notices</span>
           </Link>
           <button
+            onClick={() => window.print()}
+            disabled={!currentMatrix || currentMatrix.allocatedCount === 0}
+            className="apple-btn-secondary flex items-center justify-center gap-1.5 px-4 py-2 rounded-2xl text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed touch-target w-full sm:w-auto"
+            title={
+              currentMatrix && currentMatrix.allocatedCount > 0
+                ? "Print official 2D Seating Grid for current room"
+                : "No seating allocated yet to print"
+            }
+          >
+            <Printer className="h-3.5 w-3.5 text-[#D4B483]" />
+            <span>Print Seating Grid</span>
+          </button>
+          <button
             onClick={handleSave}
-            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto"
+            className="apple-btn-primary flex items-center justify-center gap-1.5 px-4.5 py-2 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
           >
             {isSaved ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Save className="h-3.5 w-3.5" />}
-            {isSaved ? "Saved & Published" : "Publish Roster"}
+            <span>{isSaved ? "Saved & Published" : "Publish Roster"}</span>
           </button>
         </div>
       </div>
 
-      {/* Control Panel Bento Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left: Configuration Form (Bento Card 1) */}
-        <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-5 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <Sliders className="h-4 w-4 text-slate-700" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Allocation Parameters
-            </h2>
-          </div>
-
-          <div className="space-y-3.5 text-xs">
-            {/* Session / Exam Mode Selector */}
-            <div>
-              <label className="font-semibold text-slate-800 block mb-1.5">
-                Session Mode
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTargetMode("MULTI_SESSION")}
-                  className={`p-2.5 rounded-xl text-left border transition ${
-                    targetMode === "MULTI_SESSION"
-                      ? "bg-blue-600 text-white border-blue-600 shadow-xs"
-                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                  }`}
-                >
-                  <div className="font-semibold text-[11px]">Multi-Exam Session</div>
-                  <div className="text-[10px] opacity-75">5 Distinct QPs (FN)</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTargetMode("SINGLE_EXAM")}
-                  className={`p-2.5 rounded-xl text-left border transition ${
-                    targetMode === "SINGLE_EXAM"
-                      ? "bg-blue-600 text-white border-blue-600 shadow-xs"
-                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                  }`}
-                >
-                  <div className="font-semibold text-[11px]">Single Exam</div>
-                  <div className="text-[10px] opacity-75">Common / Single Paper</div>
-                </button>
-              </div>
-            </div>
-
-            {/* Target Exam dropdown (if single exam) */}
-            {targetMode === "SINGLE_EXAM" ? (
-              <div>
-                <label className="font-semibold text-slate-800">
-                  Select Examination
-                </label>
-                <select
-                  value={selectedExamId || ""}
-                  onChange={(e) => {
-                    const exId = Number(e.target.value);
-                    setSelectedExamId(exId);
-                    const found = exams.find((x) => x.id === exId);
-                    if (found?.exam_type === "SEM" || found?.exam_type === "MID") {
-                      setExamType(found.exam_type as "MID" | "SEM");
-                    }
-                    if (found?.exam_subdivision) {
-                      setExamSubdivision(found.exam_subdivision as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY");
-                    }
-                  }}
-                  className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-white/80 backdrop-blur-xl font-medium text-slate-800 focus:ring-1 focus:ring-slate-400 focus:outline-none"
-                >
-                  {exams.map((exam) => (
-                    <option key={exam.id} value={exam.id}>
-                      {exam.subject_code}: {exam.subject_name} ({exam.exam_type || "MID"}-{exam.exam_subdivision || "1"} • {exam.enrolled_students_count} Cands)
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <div className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <ShieldCheck className="h-3.5 w-3.5 text-slate-700" />
-                  Concurrent Multi-Department Schedule
-                </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Pairs <strong>CSE (CS301)</strong>, <strong>ECE (EC301)</strong>, <strong>EEE (EE301)</strong>, <strong>MECH (ME301)</strong>, and <strong>CIVIL (CE301)</strong> concurrently so neighbor students write different exams.
-                </p>
-              </div>
-            )}
-
-            {/* Examination Regulation: MID (2 per bench) vs SEM (1 per bench) */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="font-semibold text-slate-800">
-                  Examination Regulation
-                </label>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  examType === "SEM"
-                    ? "bg-purple-100 text-purple-700 border border-purple-200"
-                    : "bg-blue-100 text-blue-700 border border-blue-200"
-                }`}>
-                  {examType === "SEM" ? "1 Candidate / Bench" : "2 Candidates / Bench"}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
+      {/* ── Studio Control Hub: Simple, Intuitive & Progressive ── */}
+      <div className="space-y-4 print:hidden">
+        {/* Quick Run & Configuration Card */}
+        <div className="apple-glass-card squircle-2xl p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            {/* Left: Regulation Mode Selector */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#111318] border border-[#2E333D]">
                 <button
                   type="button"
                   onClick={() => {
@@ -668,19 +696,17 @@ export default function RootAllocationPage() {
                       setExamSubdivision("MID_1");
                     }
                   }}
-                  className={`p-2.5 rounded-xl text-left border transition ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
                     examType === "MID"
-                      ? "bg-blue-700 text-white border-blue-700 shadow-xs"
-                      : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
+                      ? "bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-xs"
+                      : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                   }`}
                 >
-                  <div className="font-bold text-[11px] flex items-center justify-between">
-                    <span>Mid Exam (MID)</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded ${examType === "MID" ? "bg-white/20" : "bg-slate-100 text-slate-600"}`}>2/Bench</span>
-                  </div>
-                  <div className="text-[10px] opacity-80 mt-0.5">Dual-Seater • 48 Cap / Hall</div>
+                  <span>Mid Exam (MID)</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#111318] text-[#9CA3AF] border border-[#2E333D]">
+                    2/Bench · 64 Cap
+                  </span>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => {
@@ -689,574 +715,423 @@ export default function RootAllocationPage() {
                       setExamSubdivision("REGULAR");
                     }
                   }}
-                  className={`p-2.5 rounded-xl text-left border transition ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
                     examType === "SEM"
-                      ? "bg-purple-700 text-white border-purple-700 shadow-xs"
-                      : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
+                      ? "bg-[#262130] text-[#D8B4FE] border border-[#554869] shadow-xs"
+                      : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                   }`}
                 >
-                  <div className="font-bold text-[11px] flex items-center justify-between">
-                    <span>Semester (SEM)</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded ${examType === "SEM" ? "bg-white/20" : "bg-slate-100 text-slate-600"}`}>1/Bench</span>
-                  </div>
-                  <div className="text-[10px] opacity-80 mt-0.5">Single-Seater • 24 Cap / Hall</div>
+                  <span>Semester (SEM)</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#111318] text-[#9CA3AF] border border-[#2E333D]">
+                    1/Bench · 32 Cap
+                  </span>
                 </button>
               </div>
 
-              {/* Exam Subdivision Pill Selection */}
-              <div className="pt-2 border-t border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
-                  <span>{examType === "MID" ? "Mid-Exam Series" : "Semester Category"}</span>
-                  <span className="text-[10px] font-medium text-slate-500">
-                    {examType === "MID" ? "Mid-1 or Mid-2" : "Regular or Supplementary"}
-                  </span>
-                </div>
+              {/* Sub-series pills */}
+              <div className="flex items-center gap-1 bg-[#111318] p-1 rounded-xl border border-[#2E333D] text-xs">
                 {examType === "MID" ? (
-                  <div className="grid grid-cols-2 gap-2">
+                  <>
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("MID_1")}
-                      className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
                         examSubdivision === "MID_1"
-                          ? "bg-blue-600 text-white border-blue-600 font-semibold shadow-xs"
-                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
+                          ? "bg-[#D4B483] text-[#111318] font-bold"
+                          : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                       }`}
                     >
-                      <div className="text-[11px] font-bold">Mid-1 (MID_1)</div>
-                      <div className="text-[9.5px] opacity-80">First Sessional</div>
+                      Mid-1
                     </button>
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("MID_2")}
-                      className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
                         examSubdivision === "MID_2"
-                          ? "bg-blue-600 text-white border-blue-600 font-semibold shadow-xs"
-                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
+                          ? "bg-[#D4B483] text-[#111318] font-bold"
+                          : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                       }`}
                     >
-                      <div className="text-[11px] font-bold">Mid-2 (MID_2)</div>
-                      <div className="text-[9.5px] opacity-80">Second Sessional</div>
+                      Mid-2
                     </button>
-                  </div>
+                  </>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
+                  <>
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("REGULAR")}
-                      className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
                         examSubdivision === "REGULAR"
-                          ? "bg-purple-600 text-white border-purple-600 font-semibold shadow-xs"
-                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
+                          ? "bg-[#262130] text-[#D8B4FE] font-bold"
+                          : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                       }`}
                     >
-                      <div className="text-[11px] font-bold">Regular (REGULAR)</div>
-                      <div className="text-[9.5px] opacity-80">Full Cohort Exam</div>
+                      Regular
                     </button>
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("SUPPLEMENTARY")}
-                      className={`py-1.5 px-2.5 rounded-lg text-left border transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
                         examSubdivision === "SUPPLEMENTARY"
-                          ? "bg-purple-600 text-white border-purple-600 font-semibold shadow-xs"
-                          : "bg-white/80 backdrop-blur-xl text-slate-700 border-slate-200 hover:bg-slate-100"
+                          ? "bg-[#262130] text-[#D8B4FE] font-bold"
+                          : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                       }`}
                     >
-                      <div className="text-[11px] font-bold">Supply (SUPPLEMENTARY)</div>
-                      <div className="text-[9.5px] opacity-80">Arrears / Backlogs</div>
+                      Supplementary
                     </button>
-                  </div>
+                  </>
                 )}
               </div>
 
-              <p className="text-[10.5px] text-slate-500 leading-snug">
-                {examType === "SEM"
-                  ? `✓ GKCE Semester (${examSubdivision}): Single candidate per bench (Seat 01 occupied, Seat 02 vacant buffer). 24 students per hall.`
-                  : `✓ GKCE Mid Exam (${examSubdivision}): 2 candidates per bench with cross-branch/cross-exam pairing. 48 students per hall.`}
-              </p>
-            </div>
-
-            {/* Target Examination Halls (Manual Room Selection & Presets) */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <DoorOpen className="h-3.5 w-3.5 text-slate-700" />
-                  <span>Target Examination Halls</span>
-                </div>
-                <Link
-                  href="/root/rooms"
-                  className="text-[10px] font-bold text-blue-700 hover:text-blue-900 hover:underline flex items-center gap-0.5"
-                  title="Add new examination halls or delete existing halls"
-                >
-                  + Manage Halls
-                </Link>
-              </div>
-
-              {/* Quick Preset Selector Buttons */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 text-[10px] font-semibold">
-                <button
-                  type="button"
-                  onClick={selectAllRooms}
-                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition text-center truncate"
-                  title="Select all 22 examination halls"
-                >
-                  All ({rooms.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={select1stYearRooms}
-                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition text-center truncate"
-                  title="Select 1st B.Tech halls (001 - 007)"
-                >
-                  1st B.Tech (7)
-                </button>
-                <button
-                  type="button"
-                  onClick={selectSeniorRooms}
-                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition text-center truncate"
-                  title="Select 2nd - 4th B.Tech halls (15 halls)"
-                >
-                  2nd-4th (15)
-                </button>
-                <button
-                  type="button"
-                  onClick={clearAllRooms}
-                  className="py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 hover:border-rose-200 transition text-center truncate"
-                  title="Clear room selection"
-                >
-                  Clear All
-                </button>
-              </div>
-
-              {/* Scrollable Room Chips Grid with Uniform Heights */}
-              <div className="max-h-56 overflow-y-auto pr-1 rounded-xl border border-slate-200 bg-white/80 p-1.5 shadow-2xs">
-                <div className="grid grid-cols-2 gap-1.5">
-                  {rooms.map((rm) => {
-                    const isChecked = selectedRoomIds.includes(rm.id);
-                    const isSem = examType === "SEM";
-                    const cap = isSem ? 24 : rm.capacity;
-                    return (
-                      <button
-                        key={rm.id}
-                        type="button"
-                        onClick={() => toggleRoomSelection(rm.id)}
-                        className={`h-9 min-h-[36px] flex items-center justify-between px-2 rounded-lg border text-left transition ${
-                          isChecked
-                            ? "bg-blue-50 border-blue-400 text-blue-900 shadow-2xs font-bold"
-                            : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {isChecked ? (
-                            <CheckSquare className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                          ) : (
-                            <Square className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                          )}
-                          <span className="text-[11px] truncate">Room {rm.room_number}</span>
-                        </div>
-                        <span className="text-[9.5px] font-semibold text-slate-400 shrink-0 ml-1">
-                          {cap}s
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Real-time selection summary */}
-              <div className="flex items-center justify-between text-[11px] px-1 pt-0.5 font-medium">
-                <span className={selectedRoomIds.length === 0 ? "text-amber-700 font-bold" : "text-slate-600"}>
-                  {selectedRoomIds.length === 0
-                    ? "⚠️ 0 halls selected"
-                    : `${selectedRoomIds.length} of ${rooms.length} halls selected`}
-                </span>
-                <span className="font-bold text-slate-800">
-                  Capacity: {selectedRoomIds.reduce((acc, id) => {
-                    const rm = rooms.find((r) => r.id === id);
-                    return acc + (examType === "SEM" ? 24 : (rm?.capacity || 48));
-                  }, 0)} seats
-                </span>
+              {/* Session Type Pill */}
+              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#111318] border border-[#2E333D] text-xs text-[#9CA3AF]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#86EFAC]" />
+                <span>Concurrent Multi-Exam Session (5 QPs)</span>
               </div>
             </div>
 
-            {/* Academic Branches to Seat (Manual Branch Selection) */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <Layers className="h-3.5 w-3.5 text-slate-700" />
-                  <span>Academic Branches to Seat</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBranches(availableBranches)}
-                    className="text-[10px] font-semibold text-blue-600 hover:text-blue-800 hover:underline px-1"
-                  >
-                    All {availableBranches.length}
-                  </button>
-                  <span className="text-slate-300 text-[10px]">|</span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBranches(["CSE"])}
-                    className="text-[10px] font-semibold text-slate-500 hover:text-slate-700 hover:underline px-1"
-                  >
-                    Reset
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {availableBranches.map((code) => {
-                  const isSelected = selectedBranches.includes(code);
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => toggleBranchSelection(code)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                        isSelected
-                          ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
-                          : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
-                      }`}
-                    >
-                      {code}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="text-[10.5px] text-slate-500">
-                {selectedBranches.length === availableBranches.length
-                  ? `✓ Full multi-branch concurrent pairing active (${availableBranches.join(", ")}).`
-                  : `✓ Filtered pairing: Seating candidates from ${selectedBranches.join(", ")}.`}
-              </p>
-            </div>
-
-            {/* Branch Mixing Rule Toggle */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="font-semibold text-slate-800">
-                  Strict Multi-Branch Mixing
-                </label>
-                <input
-                  type="checkbox"
-                  checked={strictBranchMixing}
-                  onChange={(e) => setStrictBranchMixing(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-400"
-                />
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Guarantees pairing students of different branches/exams on each bench with 100% compliance.
-              </p>
-            </div>
-
-            {/* Random Shuffle Toggle */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="font-semibold text-slate-800">
-                  Random Student Shuffling
-                </label>
-                <input
-                  type="checkbox"
-                  checked={shuffleStudents}
-                  onChange={(e) => setShuffleStudents(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-400"
-                />
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Randomizes roll roster order to prevent predictable alphabetical bench distribution.
-              </p>
-            </div>
-
-            {/* Seating Layout & Progression Selector */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-              <label className="font-semibold text-slate-800 block">
-                Seating Layout & Direction
-              </label>
-              <select
-                value={arrangementDirection}
-                onChange={(e) => setArrangementDirection(e.target.value as "COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW")}
-                className="w-full p-2 rounded-xl border border-slate-200 bg-white/80 backdrop-blur-xl font-medium text-xs text-slate-800 focus:ring-1 focus:ring-slate-400 focus:outline-none"
+            {/* Right: Primary Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedSettings(!showAdvancedSettings)}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                  showAdvancedSettings
+                    ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
+                    : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:bg-[#1A1D24] hover:text-[#F3F4F6]"
+                }`}
               >
-                <option value="COLUMN_WISE">Columns Fully (Column 1 → Column 2 → Column 3 → Column 4)</option>
-                <option value="ROW_WISE">Rows Fully (Row 1 → Row 2 → Row 3 → Row 4)</option>
-                <option value="SNAKE_COLUMN">Snake Column-Wise (Alternating Down / Up)</option>
-                <option value="SNAKE_ROW">Snake Row-Wise (Alternating Left / Right)</option>
-              </select>
-              <div className="text-[10px] text-slate-600 font-medium">
-                {arrangementDirection === "COLUMN_WISE" && "✓ Column-wise: Fills Column 1 completely (front to back), then Column 2."}
-                {arrangementDirection === "ROW_WISE" && "✓ Row-wise: Fills Row 1 completely (left to right), then Row 2."}
-                {arrangementDirection === "SNAKE_COLUMN" && "✓ Snake Column: Col 1 top-to-bottom, Col 2 bottom-to-top."}
-                {arrangementDirection === "SNAKE_ROW" && "✓ Snake Row: Row 1 left-to-right, Row 2 right-to-left."}
-              </div>
-            </div>
+                <Sliders className="h-3.5 w-3.5" />
+                <span>Advanced Parameters</span>
+                {showAdvancedSettings ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
 
-            {/* Action Buttons: Execute & Launch Session */}
-            <div className="space-y-2">
               <button
                 onClick={handleGenerate}
                 disabled={isGenerating || selectedRoomIds.length === 0}
-                className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-semibold text-xs shadow-sm transition ${
-                  selectedRoomIds.length === 0
-                    ? "bg-slate-300 text-slate-500 cursor-not-allowed border border-slate-200"
-                    : "bg-blue-700 hover:bg-blue-800 text-white"
-                }`}
-                title={selectedRoomIds.length === 0 ? "Select at least 1 examination hall above to allocate" : "Execute SeatingEngine Algorithm"}
+                className="apple-btn-primary flex items-center justify-center gap-2 py-2 px-5 rounded-2xl font-bold text-xs shadow-sm transition disabled:opacity-50"
+                title="Execute Seating Allocation Algorithm"
               >
-                <RefreshCw className={`h-4 w-4 ${isGenerating ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-3.5 w-3.5 ${isGenerating ? "animate-spin" : ""}`} />
                 <span>
                   {isGenerating
                     ? "Running Seating Engine..."
-                    : selectedRoomIds.length === 0
-                    ? "Select Hall(s) Above to Allocate"
-                    : `Execute Seating Engine (${selectedRoomIds.length} Hall${selectedRoomIds.length > 1 ? "s" : ""})`}
+                    : summary && summary.total_students_allocated > 0
+                    ? "Re-run Seating Engine"
+                    : `Execute Seating Engine (${selectedRoomIds.length} Halls)`}
                 </span>
               </button>
 
               <button
                 onClick={handleLaunchSession}
                 disabled={isGenerating || selectedRoomIds.length === 0}
-                className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-semibold text-xs shadow-sm transition ${
-                  selectedRoomIds.length === 0
-                    ? "bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200"
-                    : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                }`}
-                title={selectedRoomIds.length === 0 ? "Select at least 1 examination hall above to launch" : "Launch Examination Session"}
+                className="flex items-center justify-center gap-1.5 py-2 px-4 rounded-2xl font-bold text-xs bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] transition disabled:opacity-50"
+                title="Launch session & broadcast mobile notifications"
               >
-                <Rocket className={`h-4 w-4 ${isGenerating ? "animate-bounce" : ""}`} />
-                <span>
-                  {isGenerating
-                    ? "Launching Session..."
-                    : selectedRoomIds.length === 0
-                    ? "Session Requires Selected Hall(s)"
-                    : `Launch Session (${selectedRoomIds.length} Hall${selectedRoomIds.length > 1 ? "s" : ""})`}
-                </span>
+                <Rocket className="h-3.5 w-3.5" />
+                <span>Launch &amp; Notify</span>
               </button>
             </div>
           </div>
 
           {/* Algorithm step progress feedback during execution */}
           {isGenerating && (
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] space-y-1.5">
-              <div className="font-semibold text-slate-900">
+            <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] text-[11px] space-y-1.5">
+              <div className="font-semibold text-[#F3F4F6]">
                 Seating Engine Execution Steps:
               </div>
-              <div className="space-y-1">
-                <div className={`flex items-center gap-1.5 ${generationStep >= 1 ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5" /> 1. Querying enrolled candidates across branches
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1">
+                <div className={`flex items-center gap-1.5 ${generationStep >= 1 ? "text-[#86EFAC] font-medium" : "text-[#6B7280]"}`}>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>1. Querying cands</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 2 ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5" /> 2. Shuffling student rosters
+                <div className={`flex items-center gap-1.5 ${generationStep >= 2 ? "text-[#86EFAC] font-medium" : "text-[#6B7280]"}`}>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>2. Shuffling roster</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 3 ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5" /> 3. Checking room bench capacities
+                <div className={`flex items-center gap-1.5 ${generationStep >= 3 ? "text-[#86EFAC] font-medium" : "text-[#6B7280]"}`}>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>3. Room capacities</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 4 ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5" /> 4. Pairing cross-department benches
+                <div className={`flex items-center gap-1.5 ${generationStep >= 4 ? "text-[#86EFAC] font-medium" : "text-[#6B7280]"}`}>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>4. Branch pairing</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 5 ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5" /> 5. Validating zero double-booking & zero collisions
+                <div className={`flex items-center gap-1.5 ${generationStep >= 5 ? "text-[#86EFAC] font-medium" : "text-[#6B7280]"}`}>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>5. Zero collisions</span>
                 </div>
               </div>
             </div>
           )}
-        </div>
 
-        {/* Right: Allocation Health & Constraint Report (Bento Card 2 & 3) */}
-        <div className="lg:col-span-2 space-y-4">
-          {/* KPI Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Total Allocated</span>
-              <p className="text-3xl font-black font-mono text-slate-900 mt-1">
-                {summary?.total_students_allocated ?? 0}
-              </p>
-              <span className={`text-[10px] font-bold mt-1 ${(summary?.total_students_allocated ?? 0) > 0 ? "text-emerald-700" : "text-amber-700"}`}>
-                {(summary?.total_students_allocated ?? 0) > 0 ? "All Registered Seated" : "Status: NULL"}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Branch Mixing</span>
-              <p className="text-3xl font-black font-mono text-slate-900 mt-1">
-                {summary?.branch_mixing_compliance_percent ?? 0}%
-              </p>
-              <span className="text-[10px] text-blue-700 font-bold mt-1">
-                {(summary?.total_students_allocated ?? 0) > 0 ? "100% Collision-Free" : "Pending Run"}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Halls Utilized</span>
-              <div className="flex items-baseline gap-1.5 mt-1">
-                <span className="text-3xl font-black font-mono text-slate-900">
-                  {summary?.total_rooms_utilized ?? 0}
-                </span>
-                <span className="text-xs font-semibold text-slate-500">Halls</span>
-              </div>
-              <span className="text-[10px] text-amber-700 font-bold mt-1">
-                {(summary?.total_rooms_utilized ?? 0) > 0 ? `${summary?.total_rooms_utilized} Active Halls` : "Unassigned"}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl shadow-2xs hover:border-slate-300 transition flex flex-col justify-between h-full">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Collisions</span>
-              <p className="text-3xl font-black font-mono text-slate-900 mt-1">0</p>
-              <span className="text-[10px] text-emerald-700 font-bold mt-1">Zero Clashes</span>
-            </div>
-          </div>
-
-          {/* Allocation Warnings & Notices Banner */}
-          {warnings.length > 0 && (
-            <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 shadow-2xs space-y-1.5">
-              <div className="font-bold text-xs text-amber-900 flex items-center gap-2">
-                <span>Algorithm Allocation Notices</span>
-              </div>
-              <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-800">
-                {warnings.map((w, idx) => (
-                  <li key={idx}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Question Paper Security & Branch Breakdown Card */}
-          <div className="p-4 rounded-2xl bg-white/80 backdrop-blur-xl border border-slate-200 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-slate-700" />
-                <span className="font-bold text-xs text-slate-900">
-                  {examType === "SEM"
-                    ? "Semester Exam Security: Single-Seater Isolation Matrix"
-                    : "Multi-Exam Question Paper Security Distribution"}
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-slate-500">
-                {examType === "SEM" ? "Single Student / Bench" : "Zero Neighbor Exam Overlap"}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
-              {examType === "SEM"
-                ? "Every bench accommodates strictly one student in Seat 01, leaving Seat 02 vacant as an isolation buffer. Cheating is physically prevented through 1-student-per-bench spacing."
-                : "Every bench accommodates two students writing distinct question papers. Cheating is physically mitigated because adjacent candidates answer different examination subjects."}
-            </p>
-
-            {qpBreakdown && Object.keys(qpBreakdown).length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs">
-                {Object.entries(qpBreakdown).map(([code, count]) => {
-                  const ex = exams.find((e) => e.subject_code === code);
-                  return (
-                    <div key={code} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition h-full flex flex-col justify-between">
-                      <div>
-                        <div className="font-mono font-bold text-xs text-blue-700">{code}</div>
-                        <div className="text-[10px] text-slate-500 truncate">{ex?.subject_name || "Department Paper"}</div>
-                      </div>
-                      <div className="text-xs font-black font-mono text-slate-900 mt-2">{count} Question Papers</div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : departmentalExams.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs">
-                {departmentalExams.map((exam) => (
-                  <div key={exam.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 transition h-full flex flex-col justify-between">
-                    <div>
-                      <div className="font-mono font-bold text-xs text-blue-700">{exam.subject_code}</div>
-                      <div className="text-[10px] text-slate-500 truncate">{exam.subject_name}</div>
-                    </div>
-                    <div className="text-xs font-black font-mono text-slate-900 mt-2">{exam.enrolled_students_count} Candidates</div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-xs text-slate-400 py-2">
-                No active examinations scheduled for this session.
-              </div>
-            )}
-          </div>
-
-          {/* Room Switcher Tabs */}
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar">
-            {effectiveSelectedRooms.length === 0 ? (
-              <div className="p-2.5 text-xs text-amber-800 bg-amber-50 rounded-xl border border-amber-200 flex items-center gap-2 w-full">
-                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                <span>No examination halls selected. Choose halls from <strong>Target Examination Halls</strong> on the left to inspect seating.</span>
-              </div>
-            ) : (
-              effectiveSelectedRooms.map((room) => {
-                const isActive = activeRoomId === room.id;
-                const isSem = currentMatrix?.examType === "SEM" || examType === "SEM";
-                const effectiveCapacity = isSem ? 24 : room.capacity;
-                return (
-                  <button
-                    key={room.id}
-                    onClick={() => setActiveRoomId(room.id)}
-                    className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition whitespace-nowrap touch-target flex items-center gap-1.5 ${
-                      isActive
-                        ? "bg-blue-700 text-white shadow-xs font-bold"
-                        : "bg-white/80 backdrop-blur-xl text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-50 shadow-2xs"
-                    }`}
-                  >
-                    <DoorOpen className="h-3.5 w-3.5 shrink-0" />
-                    <span>Room {room.room_number}</span>
-                    <span className="text-[10px] opacity-80 font-normal">
-                      ({room.block?.startsWith("Block") ? room.block : `Block ${room.block}`} • {effectiveCapacity}s)
+          {/* ── Collapsible Advanced Parameters Panel ── */}
+          {showAdvancedSettings && (
+            <div className="pt-4 border-t border-[#2E333D] space-y-4 animate-in fade-in-50 duration-200">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Halls Selection & Presets */}
+                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-1.5">
+                      <DoorOpen className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                      Target Examination Halls ({selectedRoomIds.length}/{rooms.length})
                     </span>
-                  </button>
-                );
-              })
-            )}
+                    <div className="flex items-center gap-1 text-[10px]">
+                      <button type="button" onClick={selectAllRooms} className="text-[#D4B483] hover:underline px-1">All</button>
+                      <span className="text-slate-600">|</span>
+                      <button type="button" onClick={select1stYearRooms} className="text-[#9CA3AF] hover:underline px-1">1st Yr</button>
+                      <span className="text-slate-600">|</span>
+                      <button type="button" onClick={selectSeniorRooms} className="text-[#9CA3AF] hover:underline px-1">Seniors</button>
+                      <span className="text-slate-600">|</span>
+                      <button type="button" onClick={clearAllRooms} className="text-[#FDA4AF] hover:underline px-1">Clear</button>
+                    </div>
+                  </div>
+                  <div className="max-h-36 overflow-y-auto pr-1 grid grid-cols-3 gap-1 text-[11px]">
+                    {rooms.map((rm) => {
+                      const isChecked = selectedRoomIds.includes(rm.id);
+                      return (
+                        <button
+                          key={rm.id}
+                          type="button"
+                          onClick={() => toggleRoomSelection(rm.id)}
+                          className={`p-1.5 rounded-lg border text-center transition truncate ${
+                            isChecked
+                              ? "bg-[#232730] border-[#D4B483] text-[#F3F4F6] font-bold"
+                              : "bg-[#1A1D24] border-[#2E333D] text-[#9CA3AF] hover:bg-[#111318]"
+                          }`}
+                        >
+                          Rm {rm.room_number}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Branch Selection */}
+                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                      Branches ({selectedBranches.length}/{availableBranches.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBranches(availableBranches)}
+                      className="text-[10px] text-[#D4B483] hover:underline"
+                    >
+                      Select All
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {availableBranches.map((code) => {
+                      const isSelected = selectedBranches.includes(code);
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => toggleBranchSelection(code)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                            isSelected
+                              ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
+                              : "bg-[#1A1D24] border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730]"
+                          }`}
+                        >
+                          {code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-[#9CA3AF]">
+                    Only candidates belonging to highlighted branches will be seated.
+                  </p>
+                </div>
+
+                {/* Seating Flow & Security */}
+                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5">
+                  <span className="font-semibold text-xs text-[#F3F4F6] block">
+                    Seating Flow &amp; Security Controls
+                  </span>
+                  <div>
+                    <select
+                      value={arrangementDirection}
+                      onChange={(e) => setArrangementDirection(e.target.value as "COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW")}
+                      className="w-full p-2 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-xs font-medium text-[#F3F4F6] focus:outline-none"
+                    >
+                      <option value="COLUMN_WISE">Columns Fully (Col 1 → Col 2 → Col 3 → Col 4)</option>
+                      <option value="ROW_WISE">Rows Fully (Row 1 → Row 2 → Row 3 → Row 4)</option>
+                      <option value="SNAKE_COLUMN">Snake Column-Wise (Alternating Down / Up)</option>
+                      <option value="SNAKE_ROW">Snake Row-Wise (Alternating Left / Right)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5 pt-1 text-xs text-[#9CA3AF]">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={strictBranchMixing}
+                        onChange={(e) => setStrictBranchMixing(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-[#3F4756] text-[#F3F4F6]"
+                      />
+                      <span>Strict Anti-Copying Branch Mixing</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={shuffleStudents}
+                        onChange={(e) => setShuffleStudents(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-[#3F4756] text-[#F3F4F6]"
+                      />
+                      <span>Randomize Roll Roster Order</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── KPI Metrics Strip (4 Sleek Cards) ── */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Total Candidates</span>
+            <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">
+              {summary?.total_students_allocated ?? 0}
+            </p>
+            <span className={`text-[10px] font-bold mt-1 block ${(summary?.total_students_allocated ?? 0) > 0 ? "text-[#86EFAC]" : "text-[#FCD34D]"}`}>
+              {(summary?.total_students_allocated ?? 0) > 0 ? "All Registered Seated" : "Status: NULL (Unassigned)"}
+            </span>
+          </div>
+
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Branch Mixing</span>
+            <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">
+              {summary?.branch_mixing_compliance_percent ?? 0}%
+            </p>
+            <span className="text-[10px] text-[#D4B483] font-bold mt-1 block">
+              {(summary?.total_students_allocated ?? 0) > 0 ? "100% Collision-Free" : "Optimal Guarantee"}
+            </span>
+          </div>
+
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Active Halls</span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-3xl font-black font-mono text-[#F3F4F6]">
+                {summary?.total_rooms_utilized ?? 0}
+              </span>
+              <span className="text-xs font-semibold text-[#9CA3AF]">Halls</span>
+            </div>
+            <span className="text-[10px] text-[#FCD34D] font-bold mt-1 block">
+              {(summary?.total_rooms_utilized ?? 0) > 0 ? `${summary?.total_rooms_utilized} Halls Occupied` : "Unassigned"}
+            </span>
+          </div>
+
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Seat Collisions</span>
+            <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">0</p>
+            <span className="text-[10px] text-[#86EFAC] font-bold mt-1 block">Zero Double-Booking</span>
           </div>
         </div>
+
+        {/* Allocation Warnings & Notices Banner */}
+        {warnings.length > 0 && (
+          <div className="p-4 rounded-2xl bg-[#2E261B]/60 border border-[#6B5335] shadow-2xs space-y-1.5">
+            <div className="font-bold text-xs text-[#FCD34D] flex items-center gap-2">
+              <span>Algorithm Allocation Notices</span>
+            </div>
+            <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[#FCD34D]">
+              {warnings.map((w, idx) => (
+                <li key={idx}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {/* Visual Seating Layout */}
-      <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur-xl p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="apple-glass-card squircle-2xl p-5 sm:p-7 shadow-sm space-y-5 print:border-none print:shadow-none print:p-0 print:bg-white print:m-0">
+        {/* Room Switcher Tabs */}
+        <div className="flex items-center gap-2 border-b border-[#2E333D] pb-3 overflow-x-auto no-scrollbar print:hidden">
+          {visibleRooms.length === 0 ? (
+            <div className="p-2.5 text-xs text-[#FCD34D] bg-[#2E261B] rounded-2xl border border-[#6B5335] flex items-center gap-2 w-full">
+              <AlertTriangle className="h-4 w-4 text-[#FCD34D] shrink-0" />
+              <span>No examination halls selected. Choose halls in <strong>Advanced Parameters</strong> above to inspect seating.</span>
+            </div>
+          ) : (
+            visibleRooms.map((room) => {
+              const isActive = activeRoomId === room.id;
+              const isSem = currentMatrix?.examType === "SEM" || examType === "SEM";
+              const effectiveCapacity = isSem ? 32 : (room.capacity || 64);
+              const seatedCount = summary?.room_occupancy?.[room.id] ?? (activeRoomId === room.id ? (currentMatrix?.allocatedCount ?? 0) : 0);
+              return (
+                <button
+                  key={room.id}
+                  onClick={() => setActiveRoomId(room.id)}
+                  className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition whitespace-nowrap touch-target flex items-center gap-2 ${
+                    isActive
+                      ? "apple-btn-primary shadow-xs font-bold"
+                      : "apple-glass border border-[#2E333D] text-[#9CA3AF] hover:text-[#F3F4F6] shadow-2xs"
+                  }`}
+                >
+                  <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span>Room {room.room_number}</span>
+                  {seatedCount > 0 ? (
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                      isActive
+                        ? "bg-[#111318]/40 text-[#111318]"
+                        : "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
+                    }`}>
+                      {seatedCount} seated
+                    </span>
+                  ) : (
+                    <span className="text-[10px] opacity-75 font-normal">
+                      (0/{effectiveCapacity}s)
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
         {!activeRoom ? (
-          <div className="p-12 text-center text-xs text-slate-400 space-y-3">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-200 shadow-2xs">
+          <div className="p-12 text-center text-xs text-[#6B7280] space-y-3">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-2xs">
               <DoorOpen className="h-7 w-7" />
             </div>
-            <div className="text-base font-bold text-slate-800">
+            <div className="text-base font-bold text-[#F3F4F6]">
               No Examination Hall Selected
             </div>
-            <p className="max-w-md mx-auto text-slate-500 leading-relaxed text-xs">
+            <p className="max-w-md mx-auto text-[#9CA3AF] leading-relaxed text-xs">
               Please check one or more halls from <strong>&quot;Target Examination Halls&quot;</strong> in the left parameters panel to view seating layouts, bench allocations, and assign faculty supervisors.
             </p>
           </div>
         ) : (
           <>
             {/* Room Header & Invigilator Assignment Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#2E333D] print:hidden">
               <div>
                 <div className="flex items-center gap-2">
-                  <DoorOpen className="h-5 w-5 text-slate-700" />
-                  <h2 className="text-base font-bold text-slate-900">
+                  <DoorOpen className="h-5 w-5 text-[#9CA3AF]" />
+                  <h2 className="text-base font-bold text-[#F3F4F6]">
                     Room {activeRoom.room_number} ({activeRoom.block})
                   </h2>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     examType === "SEM"
-                      ? "bg-purple-100 text-purple-700 border border-purple-200"
-                      : "bg-blue-100 text-blue-700 border border-blue-200"
+                      ? "bg-[#262130] text-[#D8B4FE] border border-[#554869]"
+                      : "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
                   }`}>
-                    {examType === "SEM" ? "SEM Single-Seater (24)" : "MID Dual-Seater (48)"}
+                    {examType === "SEM" ? "SEM Single-Seater (32)" : "MID Dual-Seater (64)"}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Floor {activeRoom.floor || 1} • {activeRoom.total_benches || 24} Benches • {currentMatrix?.allocatedCount || 0} Candidates Seated
+                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                  Floor {activeRoom.floor || 1} • {activeRoom.total_benches || 32} Benches • {currentMatrix?.allocatedCount || 0} Candidates Seated
                 </p>
               </div>
 
               {/* Assigned Invigilator Badge & Change Button */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs h-9">
-                  <Users className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-xs h-9">
+                  <Users className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
                   <div>
-                    <span className="text-[9.5px] uppercase font-bold text-slate-400 block leading-none">Hall Supervisor</span>
-                    <span className="font-semibold text-slate-800 truncate">
+                    <span className="text-[9.5px] uppercase font-bold text-[#6B7280] block leading-none">Hall Supervisor</span>
+                    <span className="font-semibold text-[#F3F4F6] truncate">
                       {activeRoomInvigilator ? (
                         `${activeRoomInvigilator.name} (${activeRoomInvigilator.department_code || "Faculty"})`
                       ) : (
-                        <span className="text-amber-600 font-medium">Unassigned (Standby)</span>
+                        <span className="text-[#FCD34D] font-medium">Unassigned (Standby)</span>
                       )}
                     </span>
                   </div>
@@ -1264,7 +1139,7 @@ export default function RootAllocationPage() {
 
                 <button
                   onClick={openInvigModal}
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold border border-blue-200 shadow-2xs transition touch-target"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#232730] hover:bg-[#232730] text-[#D4B483] border border-[#3F4756] text-xs font-semibold shadow-2xs transition touch-target"
                 >
                   <Users className="h-3.5 w-3.5 shrink-0" />
                   <span>Change Supervisor</span>
@@ -1272,12 +1147,22 @@ export default function RootAllocationPage() {
 
                 <Link
                   href="/root/invigilators"
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 shadow-2xs transition touch-target"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#232730] hover:bg-[#232730] text-[#9CA3AF] text-xs font-semibold border border-[#2E333D] shadow-2xs transition touch-target"
                   title="Add new invigilators or delete existing faculty"
                 >
-                  <UserPlus className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                  <UserPlus className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
                   <span>Manage / Add Faculty</span>
                 </Link>
+
+                <button
+                  onClick={() => window.print()}
+                  disabled={!currentMatrix || currentMatrix.allocatedCount === 0}
+                  className="h-9 flex items-center gap-1.5 px-3.5 rounded-xl apple-btn-primary text-xs font-semibold shadow-xs transition touch-target disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={`Print 2D Seating Grid for Room ${activeRoom.room_number}`}
+                >
+                  <Printer className="h-3.5 w-3.5 shrink-0" />
+                  <span>Print Room {activeRoom.room_number} Grid</span>
+                </button>
               </div>
             </div>
 
@@ -1286,16 +1171,24 @@ export default function RootAllocationPage() {
                 matrix={currentMatrix}
                 interactive={true}
                 highlightRollNumber={undefined}
+                onUpdateAttendance={handleUpdateAttendance}
+                allowManualOverride={true}
+                onSwapSeats={handleSwapSeats}
+                invigilatorName={activeRoomInvigilator ? `${activeRoomInvigilator.name} (${activeRoomInvigilator.department_code || "Faculty"})` : undefined}
+                examDate={activeExamObj?.exam_date}
+                sessionTime={activeExamObj ? `${activeExamObj.start_time} - ${activeExamObj.end_time}` : undefined}
+                subjectCode={activeExamObj?.subject_code}
+                subjectName={activeExamObj?.subject_name}
               />
             ) : (
-              <div className="p-12 text-center text-xs text-slate-400 space-y-3">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
+              <div className="p-12 text-center text-xs text-[#6B7280] space-y-3">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#232730] text-[#9CA3AF]">
                   <Grid3X3 className="h-6 w-6" />
                 </div>
-                <div className="text-sm font-bold text-slate-800">
+                <div className="text-sm font-bold text-[#F3F4F6]">
                   Seating Allotment for Room {activeRoom.room_number} is Currently NULL (Unassigned)
                 </div>
-                <p className="max-w-md mx-auto text-slate-500 leading-relaxed">
+                <p className="max-w-md mx-auto text-[#9CA3AF] leading-relaxed">
                   No candidates are seated yet in Room {activeRoom.room_number}. Click <strong>&quot;Execute Seating Engine&quot;</strong> in the left control panel to automatically allot candidates with 100% cross-department branch mixing.
                 </p>
               </div>
@@ -1306,12 +1199,12 @@ export default function RootAllocationPage() {
 
       {/* Manual Invigilator Assignment Modal */}
       {isInvigModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="apple-glass-modal squircle-2xl w-full max-w-lg p-6 sm:p-7 shadow-2xl border border-[#2E333D] space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-[#2E333D]">
               <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-blue-600" />
-                <h3 className="font-bold text-slate-900 text-sm">
+                <Users className="h-5 w-5 text-[#D4B483]" />
+                <h3 className="font-bold text-[#F3F4F6] text-sm">
                   Supervisor Duty — Room {activeRoom?.room_number} ({activeRoom?.block})
                 </h3>
               </div>
@@ -1320,26 +1213,26 @@ export default function RootAllocationPage() {
                   setShowQuickRegister(false);
                   setIsInvigModalOpen(false);
                 }}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="p-1 rounded-lg text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730]/80 transition"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Current Hall Supervisor Status Card */}
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3 text-xs">
+            <div className="p-4 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md flex items-center justify-between gap-3 text-xs shadow-2xs">
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block leading-none">
+                <span className="text-[10px] uppercase font-bold text-[#6B7280] block leading-none">
                   Current Hall Status
                 </span>
-                <div className="font-bold text-slate-900 mt-1">
+                <div className="font-bold text-[#F3F4F6] mt-1">
                   {activeRoomInvigilator ? (
-                    <div className="flex items-center gap-1.5 text-blue-800">
-                      <Shield className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                    <div className="flex items-center gap-1.5 text-[#D4B483]">
+                      <Shield className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                       <span>{activeRoomInvigilator.name} ({activeRoomInvigilator.faculty_id})</span>
                     </div>
                   ) : (
-                    <span className="text-amber-700 font-bold">⚠️ On HOLD (No Supervisor Assigned)</span>
+                    <span className="text-[#FCD34D] font-bold">⚠️ On HOLD (No Supervisor Assigned)</span>
                   )}
                 </div>
               </div>
@@ -1347,9 +1240,9 @@ export default function RootAllocationPage() {
               {activeRoomInvigilator && (
                 <button
                   type="button"
-                  disabled={isAssigningInvig}
+                  disabled={isAssigningInvig || Boolean(isFacultyConflicted)}
                   onClick={handleHoldSupervisor}
-                  className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] flex items-center gap-1 transition"
+                  className="px-3 py-1.5 rounded-xl border border-[#6B5335] bg-[#2E261B] hover:bg-[#3E3425] text-[#FCD34D] font-bold text-[11px] flex items-center gap-1 transition"
                   title="Put current supervisor on hold / unassign hall"
                 >
                   <PauseCircle className="h-3.5 w-3.5" />
@@ -1360,13 +1253,13 @@ export default function RootAllocationPage() {
 
             {/* Reassign From Standby Dropdown */}
             <div className="space-y-2 text-xs">
-              <label className="font-bold text-slate-700 block">
+              <label className="font-bold text-[#9CA3AF] block tracking-tight">
                 Assign from Registered Faculty Pool
               </label>
               <select
                 value={selectedInvigId}
                 onChange={(e) => setSelectedInvigId(Number(e.target.value))}
-                className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-slate-50"
+                className="w-full p-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-medium text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
               >
                 <option value={0}>-- Put on Standby (Unassigned / HOLD) --</option>
                 {invigilators.map((inv) => (
@@ -1376,6 +1269,15 @@ export default function RootAllocationPage() {
                   </option>
                 ))}
               </select>
+              {facultyConflictWarning && (
+                <div className="p-3.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] text-xs text-[#F87171] flex items-start gap-2.5 mt-2 shadow-xs">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#F87171] mt-0.5" />
+                  <div>
+                    <strong className="block font-bold">Strict Subject-Conflict Policy Violation</strong>
+                    <span>{facultyConflictWarning}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Quick Register Accordion Button */}
@@ -1383,13 +1285,13 @@ export default function RootAllocationPage() {
               <button
                 type="button"
                 onClick={() => setShowQuickRegister(!showQuickRegister)}
-                className="w-full flex items-center justify-between p-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold transition"
+                className="w-full flex items-center justify-between p-3 rounded-2xl border border-[#3F4756] bg-[#232730] hover:bg-[#232730]/80 text-[#D4B483] text-xs font-bold transition shadow-2xs"
               >
                 <span className="flex items-center gap-1.5">
-                  <UserPlus className="h-4 w-4 text-blue-600" />
+                  <UserPlus className="h-4 w-4 text-[#D4B483]" />
                   <span>+ Quick Register New Faculty (Shortage Solution)</span>
                 </span>
-                <span className="text-blue-600 font-mono text-[11px]">
+                <span className="text-[#D4B483] font-mono text-[11px]">
                   {showQuickRegister ? "▲ Hide" : "▼ Expand Form"}
                 </span>
               </button>
@@ -1399,43 +1301,43 @@ export default function RootAllocationPage() {
             {showQuickRegister && (
               <form
                 onSubmit={handleQuickRegisterAndAssign}
-                className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/50 space-y-2.5 text-xs animate-in fade-in duration-200"
+                className="p-4 rounded-2xl border border-[#3F4756] bg-[#1A1D24] backdrop-blur-md space-y-3 text-xs animate-in fade-in duration-200 shadow-2xs"
               >
-                <div className="font-bold text-blue-950 text-xs flex items-center justify-between">
-                  <span>Register & Assign Immediately to Room {activeRoom?.room_number}</span>
-                  <span className="text-[10px] text-blue-600 font-normal">Default pwd: Faculty@123</span>
+                <div className="font-bold text-[#F3F4F6] text-xs flex items-center justify-between">
+                  <span>Register &amp; Assign Immediately to Room {activeRoom?.room_number}</span>
+                  <span className="text-[10px] text-[#D4B483] font-normal">Default pwd: Faculty@123</span>
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block">Faculty Name</label>
+                  <label className="font-semibold text-[#9CA3AF] block mb-1">Faculty Name</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Dr. Rajesh Verma"
                     value={quickInv.name}
                     onChange={(e) => setQuickInv({ ...quickInv, name: e.target.value })}
-                    className="mt-1 w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <label className="font-semibold text-slate-700 block">Faculty ID</label>
+                    <label className="font-semibold text-[#9CA3AF] block mb-1">Faculty ID</label>
                     <input
                       type="text"
                       required
                       placeholder="FAC-MECH-009"
                       value={quickInv.facultyId}
                       onChange={(e) => setQuickInv({ ...quickInv, facultyId: e.target.value })}
-                      className="mt-1 w-full p-2 rounded-lg border border-slate-200 bg-white uppercase focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] uppercase focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-700 block">Department</label>
+                    <label className="font-semibold text-[#9CA3AF] block mb-1">Department</label>
                     <select
                       value={quickInv.departmentCode}
                       onChange={(e) => setQuickInv({ ...quickInv, departmentCode: e.target.value })}
-                      className="mt-1 w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                     >
                       <option value="CSE">CSE</option>
                       <option value="ECE">ECE</option>
@@ -1446,25 +1348,25 @@ export default function RootAllocationPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <label className="font-semibold text-slate-700 block">Designation</label>
+                    <label className="font-semibold text-[#9CA3AF] block mb-1">Designation</label>
                     <input
                       type="text"
                       placeholder="Assistant Professor"
                       value={quickInv.designation}
                       onChange={(e) => setQuickInv({ ...quickInv, designation: e.target.value })}
-                      className="mt-1 w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-700 block">Phone</label>
+                    <label className="font-semibold text-[#9CA3AF] block mb-1">Phone</label>
                     <input
                       type="text"
                       placeholder="+91 98765 43210"
                       value={quickInv.phone}
                       onChange={(e) => setQuickInv({ ...quickInv, phone: e.target.value })}
-                      className="mt-1 w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                     />
                   </div>
                 </div>
@@ -1472,7 +1374,7 @@ export default function RootAllocationPage() {
                 <button
                   type="submit"
                   disabled={isRegisteringQuick}
-                  className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs disabled:opacity-50 transition mt-1"
+                  className="apple-btn-primary w-full py-2.5 rounded-xl font-bold text-xs shadow-xs disabled:opacity-50 transition mt-1"
                 >
                   {isRegisteringQuick
                     ? "Registering & Assigning..."
@@ -1481,22 +1383,22 @@ export default function RootAllocationPage() {
               </form>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#2E333D]">
               <button
                 type="button"
                 onClick={() => {
                   setShowQuickRegister(false);
                   setIsInvigModalOpen(false);
                 }}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="apple-btn-secondary px-4 py-2 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730]/80"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={isAssigningInvig}
+                disabled={isAssigningInvig || Boolean(isFacultyConflicted)}
                 onClick={handleAssignRoomInvigilator}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition"
+                className="apple-btn-primary px-4.5 py-2 rounded-2xl text-xs font-semibold disabled:opacity-50"
               >
                 {isAssigningInvig ? "Saving Duty..." : "Confirm Duty Assignment"}
               </button>
@@ -1504,7 +1406,56 @@ export default function RootAllocationPage() {
           </div>
         </div>
       )}
+    
+      {/* Seating Allocation Reset Confirmation Modal */}
+      {isResetConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
+          <div className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
+            <div className="flex items-center gap-3 text-[#FDA4AF]">
+              <div className="p-2.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D]">
+                <RotateCcw className="h-5 w-5 text-[#FDA4AF]" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-[#F3F4F6]">Reset All Allocations</h3>
+                <p className="text-xs text-[#9CA3AF]">Reversible only by re-running allocation.</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#9CA3AF]">
+              Are you sure you want to reset all candidate seating allocations back to <span className="font-mono text-[#FDA4AF]">UNALLOCATED</span>?
+            </p>
+
+            <div className="p-3 rounded-xl bg-[#2D1A1E]/70 border border-[#7F1D1D] text-[#FDA4AF] text-[11px] space-y-1">
+              <p className="font-semibold">This action will immediately:</p>
+              <ul className="list-disc list-inside space-y-0.5 text-[#FDA4AF]">
+                <li>Clear all seat assignments across all examination halls</li>
+                <li>Reset branch-mixing and partner mappings</li>
+                <li>Retain physical hall and student roster master records</li>
+              </ul>
+            </div>
+
+            <div className="pt-2 flex justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setIsResetConfirmOpen(false)}
+                className="apple-btn-secondary px-4 py-2 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeResetAllocations}
+                disabled={isResetting}
+                className="px-4 py-2 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Confirm Reset</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
-

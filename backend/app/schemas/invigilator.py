@@ -8,6 +8,7 @@ class InvigilatorBase(BaseModel):
     designation: str = "Assistant Professor"
     email: str
     phone: str = "+91 98765 43211"
+    subjects_handled: Optional[str] = ""
 
 class InvigilatorCreate(InvigilatorBase):
     password: Optional[str] = None

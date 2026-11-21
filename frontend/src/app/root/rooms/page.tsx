@@ -20,8 +20,7 @@ import {
   Printer,
   DoorOpen,
   Compass,
-  FileSpreadsheet,
-} from "lucide-react";
+  } from "lucide-react";
 import { api, ApiRoom } from "@/lib/api";
 import { Room } from "@/types";
 
@@ -47,7 +46,7 @@ export default function RootRoomsPage() {
     roomNumber: "",
     block: "Block A",
     floor: 1,
-    benchCount: 24,
+    benchCount: 32,
     seatsPerBench: 2,
   });
 
@@ -149,7 +148,7 @@ export default function RootRoomsPage() {
         room_number: cleanNumber,
         block: formData.block.trim() || "Block A",
         floor: Number(formData.floor),
-        total_benches: Number(formData.benchCount) || 24,
+        total_benches: Number(formData.benchCount) || 32,
         seats_per_bench: Number(formData.seatsPerBench) || 2,
         status: "AVAILABLE",
       });
@@ -160,7 +159,7 @@ export default function RootRoomsPage() {
         roomNumber: "",
         block: "Block A",
         floor: 1,
-        benchCount: 24,
+        benchCount: 32,
         seatsPerBench: 2,
       });
       await loadRooms();
@@ -250,14 +249,14 @@ export default function RootRoomsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black tracking-tight text-slate-900">
+            <h1 className="text-2xl font-black tracking-tight text-[#F3F4F6]">
               Examination Halls & Benches
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756]">
               {rooms.length} Database Halls
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-[#9CA3AF] mt-1">
             Real physical examination halls and bench configurations from the GKCE database. Standard: 24 benches × 2 seats = 48 candidates.
           </p>
         </div>
@@ -269,50 +268,58 @@ export default function RootRoomsPage() {
               roomNumber: "",
               block: "Block A",
               floor: 1,
-              benchCount: 24,
+              benchCount: 32,
               seatsPerBench: 2,
             });
             setIsAddModalOpen(true);
           }}
-          className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold shadow-sm transition touch-target sm:touch-auto"
+          className="apple-btn-primary w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold touch-target sm:touch-auto shadow-sm"
         >
           <Plus className="h-4 w-4" />
-          Add Examination Hall
+          <span>Add Examination Hall</span>
         </button>
       </div>
 
-      {/* Summary KPI Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-slate-200 shadow-2xs h-full flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-slate-500 text-xs">
-            <Building2 className="h-4 w-4 text-blue-600" />
+      {/* Summary KPI Stats (Apple OS / HarmonyOS Service Widgets) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="p-4 rounded-3xl apple-glass-card h-full flex flex-col justify-between">
+          <div className="flex items-center gap-2.5 text-[#9CA3AF] text-xs font-semibold">
+            <div className="p-1.5 rounded-xl bg-[#232730] text-[#D4B483]">
+              <Building2 className="h-4 w-4" />
+            </div>
             <span>Active Halls</span>
           </div>
-          <p className="mt-1 text-xl font-black text-slate-900">{totalHalls}</p>
+          <p className="mt-2 text-2xl font-black text-[#F3F4F6] font-mono tracking-tight">{totalHalls}</p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-slate-200 shadow-2xs h-full flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-slate-500 text-xs">
-            <Layers className="h-4 w-4 text-indigo-600" />
+        <div className="p-4 rounded-3xl apple-glass-card h-full flex flex-col justify-between">
+          <div className="flex items-center gap-2.5 text-[#9CA3AF] text-xs font-semibold">
+            <div className="p-1.5 rounded-xl bg-[#1E293B] text-[#93C5FD] border border-[#475569]">
+              <Layers className="h-4 w-4" />
+            </div>
             <span>Total Benches</span>
           </div>
-          <p className="mt-1 text-xl font-black text-slate-900">{totalBenches}</p>
+          <p className="mt-2 text-2xl font-black text-[#F3F4F6] font-mono tracking-tight">{totalBenches}</p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-slate-200 shadow-2xs h-full flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-slate-500 text-xs">
-            <Armchair className="h-4 w-4 text-emerald-600" />
+        <div className="p-4 rounded-3xl apple-glass-card h-full flex flex-col justify-between">
+          <div className="flex items-center gap-2.5 text-[#9CA3AF] text-xs font-semibold">
+            <div className="p-1.5 rounded-xl bg-[#1C2D27] text-[#86EFAC]">
+              <Armchair className="h-4 w-4" />
+            </div>
             <span>Seating Capacity</span>
           </div>
-          <p className="mt-1 text-xl font-black text-emerald-700">{totalCapacity} Seats</p>
+          <p className="mt-2 text-2xl font-black text-[#86EFAC] font-mono tracking-tight">{totalCapacity} Seats</p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-slate-200 shadow-2xs h-full flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-slate-500 text-xs">
-            <Sparkles className="h-4 w-4 text-amber-600" />
+        <div className="p-4 rounded-3xl apple-glass-card h-full flex flex-col justify-between">
+          <div className="flex items-center gap-2.5 text-[#9CA3AF] text-xs font-semibold">
+            <div className="p-1.5 rounded-xl bg-[#2E261B] text-[#FCD34D]">
+              <Sparkles className="h-4 w-4" />
+            </div>
             <span>Campus Blocks</span>
           </div>
-          <p className="mt-1 text-xl font-black text-slate-900">
+          <p className="mt-2 text-2xl font-black text-[#F3F4F6] font-mono tracking-tight">
             {availableBlocks.length > 0 ? availableBlocks.length : 1}
           </p>
         </div>
@@ -320,14 +327,14 @@ export default function RootRoomsPage() {
 
       {/* Action Success Alert */}
       {actionSuccess && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between shadow-2xs">
+        <div className="p-3 rounded-xl bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] text-xs flex items-center justify-between shadow-2xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#86EFAC]" />
             <span className="font-medium">{actionSuccess}</span>
           </div>
           <button
             onClick={() => setActionSuccess("")}
-            className="text-emerald-700 hover:text-emerald-900"
+            className="text-[#86EFAC] hover:text-[#86EFAC]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -336,14 +343,14 @@ export default function RootRoomsPage() {
 
       {/* Global Form Error (outside modals) */}
       {formError && !isAddModalOpen && !deleteConfirmRoom && (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between shadow-2xs">
+        <div className="p-3 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] text-[#FDA4AF] text-xs flex items-center justify-between shadow-2xs">
           <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#FDA4AF]" />
             <span className="font-medium">{formError}</span>
           </div>
           <button
             onClick={() => setFormError("")}
-            className="text-rose-700 hover:text-rose-900"
+            className="text-[#FDA4AF] hover:text-[#FDA4AF]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -351,25 +358,25 @@ export default function RootRoomsPage() {
       )}
 
       {/* Search & Block Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white/60 backdrop-blur-md border border-slate-200 p-3 rounded-2xl">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#1A1D24] backdrop-blur-md border border-[#2E333D] p-3 rounded-2xl">
         <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#6B7280]" />
           <input
             type="text"
             placeholder="Search room number, block..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-9 pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none placeholder:text-slate-400"
+            className="w-full h-9 pl-9 pr-3 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-xs focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none placeholder:text-[#6B7280]"
           />
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto flex-wrap justify-between sm:justify-end">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500 font-medium">Filter Block:</span>
+            <span className="text-xs text-[#9CA3AF] font-medium">Filter Block:</span>
             <select
               value={selectedBlock}
               onChange={(e) => setSelectedBlock(e.target.value)}
-              className="text-xs h-9 py-1 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="text-xs h-9 py-1 px-3 rounded-xl border border-[#2E333D] bg-[#111318] text-[#9CA3AF] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
             >
               <option value="ALL">All Blocks</option>
               {availableBlocks.map((blk) => (
@@ -384,12 +391,12 @@ export default function RootRoomsPage() {
           {filteredRooms.length > 0 && (
             <button
               onClick={toggleSelectAll}
-              className="h-9 flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
+              className="h-9 flex items-center gap-1.5 px-3 rounded-xl border border-[#2E333D] bg-[#111318] text-xs font-medium text-[#9CA3AF] hover:bg-[#232730] transition"
             >
               {allFilteredSelected ? (
-                <CheckSquare className="h-3.5 w-3.5 text-blue-600" />
+                <CheckSquare className="h-3.5 w-3.5 text-[#D4B483]" />
               ) : (
-                <Square className="h-3.5 w-3.5 text-slate-400" />
+                <Square className="h-3.5 w-3.5 text-[#6B7280]" />
               )}
               {allFilteredSelected ? "Deselect All" : "Select All"}
             </button>
@@ -399,15 +406,15 @@ export default function RootRoomsPage() {
 
       {/* Room Grid */}
       {loading ? (
-        <div className="p-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
-          <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+        <div className="p-12 text-center text-xs text-[#6B7280] flex flex-col items-center gap-2">
+          <Loader2 className="h-6 w-6 animate-spin text-[#D4B483]" />
           <span>Loading examination halls...</span>
         </div>
       ) : filteredRooms.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl border border-dashed border-slate-300 bg-white/40 backdrop-blur-md">
-          <Building2 className="h-8 w-8 text-slate-400 mx-auto mb-2" />
-          <p className="text-sm font-bold text-slate-700">No Examination Halls Found</p>
-          <p className="text-xs text-slate-400 mt-1">
+        <div className="p-12 text-center rounded-2xl border border-dashed border-[#3F4756] bg-[#1A1D24]/40 backdrop-blur-md">
+          <Building2 className="h-8 w-8 text-[#6B7280] mx-auto mb-2" />
+          <p className="text-sm font-bold text-[#9CA3AF]">No Examination Halls Found</p>
+          <p className="text-xs text-[#6B7280] mt-1">
             {searchQuery || selectedBlock !== "ALL"
               ? "Try adjusting your search query or block filter."
               : "Get started by adding your first examination hall."}
@@ -418,10 +425,10 @@ export default function RootRoomsPage() {
           {filteredRooms.map((room) => (
             <div
               key={room.id}
-              className={`rounded-2xl border backdrop-blur-md p-5 shadow-2xs flex flex-col justify-between h-full hover:border-slate-300 hover:shadow-xs transition ${
+              className={`apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between h-full transition-all hover:-translate-y-1 ${
                 selectedIds.has(room.id)
-                  ? "bg-blue-50/50 border-blue-400 ring-1 ring-blue-400"
-                  : "bg-white/70 border-slate-200"
+                  ? "border-[#D4B483] ring-2 ring-[#D4B483]/40 bg-[#1A1D24]/95 shadow-black/20"
+                  : "hover:border-[#3F4756]/80"
               }`}
             >
               <div className="flex-1 flex flex-col justify-between">
@@ -430,26 +437,26 @@ export default function RootRoomsPage() {
                     <div className="flex items-start gap-2.5">
                       <button
                         onClick={() => toggleSelect(room.id)}
-                        className="mt-1 text-slate-400 hover:text-blue-600 transition shrink-0"
+                        className="mt-1 text-[#6B7280] hover:text-[#D4B483] transition shrink-0"
                       >
                         {selectedIds.has(room.id) ? (
-                          <CheckSquare className="h-4 w-4 text-blue-600" />
+                          <CheckSquare className="h-4 w-4 text-[#D4B483]" />
                         ) : (
                           <Square className="h-4 w-4" />
                         )}
                       </button>
                       <div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#232730] text-[#D4B483] border border-[#3F4756]">
                           {formatBlock(room.block)} •{" "}
                           {String(room.floor).includes("Floor") ? room.floor : `Floor ${room.floor}`}
                         </span>
-                        <h3 className="text-xl font-extrabold text-slate-900 mt-2">
+                        <h3 className="text-xl font-extrabold text-[#F3F4F6] mt-2">
                           Room {room.roomNumber}
                         </h3>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" title="Active Hall" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#1C2D27]0" title="Active Hall" />
                       <button
                         onClick={() => {
                           setFormError("");
@@ -458,7 +465,7 @@ export default function RootRoomsPage() {
                         disabled={deletingId === room.id}
                         title={`Delete Room ${room.roomNumber}`}
                         aria-label={`Delete Room ${room.roomNumber}`}
-                        className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:border-rose-300 transition disabled:opacity-40 shrink-0"
+                        className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40 shrink-0"
                       >
                         {deletingId === room.id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -471,27 +478,27 @@ export default function RootRoomsPage() {
 
                   {/* Bench metrics */}
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <span className="text-slate-400 text-[10px]">Benches</span>
-                      <p className="font-bold text-slate-900 text-sm">{room.benchCount}</p>
+                    <div className="p-2 rounded-xl bg-[#111318] border border-[#2E333D]">
+                      <span className="text-[#6B7280] text-[10px]">Benches</span>
+                      <p className="font-bold text-[#F3F4F6] text-sm">{room.benchCount}</p>
                     </div>
-                    <div className="p-2 rounded-xl bg-blue-50/60 border border-blue-200/80">
-                      <span className="text-blue-600 text-[10px] font-medium">Capacity</span>
-                      <p className="font-bold text-blue-700 text-sm">{room.capacity} Seats</p>
+                    <div className="p-2 rounded-xl bg-[#1A1D24] border border-[#3F4756]">
+                      <span className="text-[#D4B483] text-[10px] font-medium">Capacity</span>
+                      <p className="font-bold text-[#D4B483] text-sm">{room.capacity} Seats</p>
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-3 text-[11px] text-slate-500 flex items-center gap-1">
+                <div className="mt-3 text-[11px] text-[#9CA3AF] flex items-center gap-1">
                   <Sliders className="h-3 w-3" />
                   {room.seatsPerBench} {room.seatsPerBench === 1 ? "seat" : "seats"} per bench
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div className="mt-4 pt-3 border-t border-[#2E333D] flex items-center justify-between">
                 <button
                   onClick={() => setPreviewRoom(room)}
-                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
+                  className="text-xs font-semibold text-[#D4B483] hover:text-[#D4B483] hover:underline flex items-center gap-1"
                 >
                   <Eye className="h-3.5 w-3.5" />
                   Inspect Grid Layout
@@ -501,7 +508,7 @@ export default function RootRoomsPage() {
                     setFormError("");
                     setDeleteConfirmRoom(room);
                   }}
-                  className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline flex items-center gap-1"
+                  className="text-xs font-semibold text-[#FDA4AF] hover:text-[#FDA4AF] hover:underline flex items-center gap-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete Hall
@@ -515,9 +522,9 @@ export default function RootRoomsPage() {
       {/* Add Room Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-[#1A1D24]/95 backdrop-blur-xl border border-[#2E333D] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-[#F3F4F6]">
                 Configure Examination Room
               </h3>
               <button
@@ -525,23 +532,23 @@ export default function RootRoomsPage() {
                   setIsAddModalOpen(false);
                   setFormError("");
                 }}
-                className="p-1 text-slate-400 hover:text-slate-600"
+                className="p-1 text-[#6B7280] hover:text-[#9CA3AF]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs flex items-center gap-2">
+              <div className="p-2.5 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] text-xs flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
 
             <form onSubmit={handleAddRoom} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700">Room Number *</label>
+                  <label className="font-semibold text-[#9CA3AF]">Room Number *</label>
                   <input
                     type="text"
                     required
@@ -551,11 +558,11 @@ export default function RootRoomsPage() {
                       setFormData({ ...formData, roomNumber: e.target.value });
                       if (formError) setFormError("");
                     }}
-                    className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
+                    className="mt-1 w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none font-medium"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700">Block Identifier</label>
+                  <label className="font-semibold text-[#9CA3AF]">Block Identifier</label>
                   <input
                     type="text"
                     required
@@ -564,14 +571,14 @@ export default function RootRoomsPage() {
                     onChange={(e) =>
                       setFormData({ ...formData, block: e.target.value })
                     }
-                    className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
+                    className="mt-1 w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none font-medium"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="font-semibold text-slate-700">Floor</label>
+                  <label className="font-semibold text-[#9CA3AF]">Floor</label>
                   <input
                     type="number"
                     min={0}
@@ -580,11 +587,11 @@ export default function RootRoomsPage() {
                     onChange={(e) =>
                       setFormData({ ...formData, floor: Number(e.target.value) })
                     }
-                    className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
+                    className="mt-1 w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none font-medium"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700">Total Benches</label>
+                  <label className="font-semibold text-[#9CA3AF]">Total Benches</label>
                   <input
                     type="number"
                     min={1}
@@ -596,11 +603,11 @@ export default function RootRoomsPage() {
                         benchCount: Math.max(1, Number(e.target.value)),
                       })
                     }
-                    className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
+                    className="mt-1 w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none font-medium"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700">Seats / Bench</label>
+                  <label className="font-semibold text-[#9CA3AF]">Seats / Bench</label>
                   <input
                     type="number"
                     min={1}
@@ -612,20 +619,20 @@ export default function RootRoomsPage() {
                         seatsPerBench: Math.max(1, Number(e.target.value)),
                       })
                     }
-                    className="mt-1 w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
+                    className="mt-1 w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none font-medium"
                   />
                 </div>
               </div>
 
               {/* Dynamic Capacity Preview */}
-              <div className="p-3 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 flex items-center justify-between">
+              <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] text-[#F3F4F6] flex items-center justify-between">
                 <div>
                   <span className="font-bold block text-xs">Calculated Hall Capacity</span>
-                  <span className="text-[11px] text-blue-700">
+                  <span className="text-[11px] text-[#D4B483]">
                     {formData.benchCount} benches × {formData.seatsPerBench} seats/bench (4 columns × {Math.ceil(formData.benchCount / 4)} rows)
                   </span>
                 </div>
-                <div className="text-base font-black text-blue-800">
+                <div className="text-base font-black text-[#D4B483]">
                   {formData.benchCount * formData.seatsPerBench} Seats
                 </div>
               </div>
@@ -637,14 +644,14 @@ export default function RootRoomsPage() {
                     setIsAddModalOpen(false);
                     setFormError("");
                   }}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-medium"
+                  className="px-4 py-2 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl apple-btn-primary shadow-xs disabled:opacity-50"
                 >
                   {isSubmitting ? "Creating..." : "Save Hall"}
                 </button>
@@ -657,26 +664,26 @@ export default function RootRoomsPage() {
       {/* Inspect Bench Grid Modal */}
       {previewRoom && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 print:p-0 print:bg-white print:static print:z-auto print:block">
-          <div className="bg-white/95 backdrop-blur-xl border border-slate-200 rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto print:border-none print:shadow-none print:p-6 print:max-w-none print:max-h-none print:overflow-visible print:bg-white">
+          <div className="bg-[#1A1D24]/95 backdrop-blur-xl border border-[#2E333D] rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto print:border-none print:shadow-none print:p-6 print:max-w-none print:max-h-none print:overflow-visible print:bg-white">
             
             {/* Screen Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 print:hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-[#2E333D] print:hidden">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-black uppercase tracking-wider">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-[#232730] text-[#D4B483] border border-[#3F4756] text-xs font-black uppercase tracking-wider">
                     Room {previewRoom.roomNumber}
                   </span>
-                  <span className="text-xs font-bold text-slate-700 px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                  <span className="text-xs font-bold text-[#9CA3AF] px-2 py-0.5 rounded bg-[#232730] border border-[#2E333D]">
                     {formatBlock(previewRoom.block)}
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-500">
+                  <span className="text-[11px] font-semibold text-[#9CA3AF]">
                     Floor {previewRoom.floor}
                   </span>
                 </div>
-                <h3 className="text-lg font-black text-slate-900 mt-1">
+                <h3 className="text-lg font-black text-[#F3F4F6] mt-1">
                   Physical 2D Examination Hall Layout & Seating Architecture
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#9CA3AF]">
                   Standard layout: 24 Physical Benches (4 Columns × 6 Rows) • {previewRoom.capacity} Candidates Dual / {previewRoom.benchCount} Single
                 </p>
               </div>
@@ -684,15 +691,15 @@ export default function RootRoomsPage() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => window.print()}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold shadow-xs transition touch-target"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#3F4756] bg-[#1A1D24] hover:bg-[#111318] text-[#F3F4F6] text-xs font-bold shadow-xs transition touch-target"
                   title="Print Physical Examination Hall Layout"
                 >
-                  <Printer className="h-4 w-4 text-blue-600" />
+                  <Printer className="h-4 w-4 text-[#D4B483]" />
                   <span>Print Hall Plan</span>
                 </button>
                 <button
                   onClick={() => setPreviewRoom(null)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                  className="p-1.5 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition"
                   aria-label="Close dialog"
                 >
                   <X className="h-5 w-5" />
@@ -701,14 +708,14 @@ export default function RootRoomsPage() {
             </div>
 
             {/* Official Print-Only Header */}
-            <div className="hidden print:block pb-4 mb-3 border-b-2 border-slate-900 text-center">
-              <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">
+            <div className="hidden print:block pb-4 mb-3 border-b-2 border-black print:text-black text-center">
+              <h1 className="text-xl font-black text-[#F3F4F6] tracking-tight uppercase">
                 GOKULA KRISHNA COLLEGE OF ENGINEERING
               </h1>
-              <p className="text-[11px] font-bold text-slate-600 uppercase tracking-widest mt-0.5">
-                Autonomous Examination Cell • Physical Hall Layout & Seating Architecture
+              <p className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-widest mt-0.5">
+                Examination Cell • Physical Hall Layout & Seating Architecture
               </p>
-              <div className="mt-3 grid grid-cols-4 gap-2 text-xs font-mono border-t border-b border-slate-300 py-1.5 text-slate-800 bg-slate-50">
+              <div className="mt-3 grid grid-cols-4 gap-2 text-xs font-mono border-t border-b border-[#3F4756] py-1.5 text-[#F3F4F6] bg-[#111318]">
                 <div><strong>Hall:</strong> Room {previewRoom.roomNumber}</div>
                 <div><strong>Block:</strong> {formatBlock(previewRoom.block)}</div>
                 <div><strong>Floor:</strong> Floor {previewRoom.floor}</div>
@@ -720,12 +727,12 @@ export default function RootRoomsPage() {
             <div className="space-y-3">
               {/* Top: Entrance Door & Instructor Podium */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono font-bold text-[11px]">
-                  <DoorOpen className="h-4 w-4 text-emerald-600 shrink-0" />
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] font-mono font-bold text-[11px]">
+                  <DoorOpen className="h-4 w-4 text-[#86EFAC] shrink-0" />
                   <span>MAIN HALL ENTRANCE / EXIT</span>
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono">
-                  <Compass className="h-3.5 w-3.5 text-blue-600" />
+                <div className="flex items-center gap-2 text-[11px] text-[#9CA3AF] font-mono">
+                  <Compass className="h-3.5 w-3.5 text-[#D4B483]" />
                   <span>North-Facing Blackboard • Center Aisle Walkway</span>
                 </div>
               </div>
@@ -742,17 +749,17 @@ export default function RootRoomsPage() {
               </div>
 
               {/* Column Aisle Headers */}
-              <div className="grid grid-cols-4 gap-2 sm:gap-3 text-center font-mono text-[10px] font-bold uppercase text-slate-500 pt-1">
-                <div className="py-1 px-2 rounded-lg bg-slate-100 border border-slate-200">
+              <div className="grid grid-cols-4 gap-2 sm:gap-3 text-center font-mono text-[10px] font-bold uppercase text-[#9CA3AF] pt-1">
+                <div className="py-1 px-2 rounded-lg bg-[#232730] border border-[#2E333D]">
                   Column 1 (Aisle Left)
                 </div>
-                <div className="py-1 px-2 rounded-lg bg-slate-100 border border-slate-200">
+                <div className="py-1 px-2 rounded-lg bg-[#232730] border border-[#2E333D]">
                   Column 2 (Center Left)
                 </div>
-                <div className="py-1 px-2 rounded-lg bg-slate-100 border border-slate-200">
+                <div className="py-1 px-2 rounded-lg bg-[#232730] border border-[#2E333D]">
                   Column 3 (Center Right)
                 </div>
-                <div className="py-1 px-2 rounded-lg bg-slate-100 border border-slate-200">
+                <div className="py-1 px-2 rounded-lg bg-[#232730] border border-[#2E333D]">
                   Column 4 (Window Side)
                 </div>
               </div>
@@ -769,15 +776,15 @@ export default function RootRoomsPage() {
                     return (
                       <div
                         key={idx}
-                        className="rounded-2xl border border-slate-200 bg-white/90 backdrop-blur-sm p-3 shadow-2xs hover:border-blue-400 hover:shadow-xs transition space-y-2 break-inside-avoid print:break-inside-avoid print:bg-white print:border-slate-300"
+                        className="rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-sm p-3 shadow-2xs hover:border-[#D4B483] hover:shadow-xs transition space-y-2 break-inside-avoid print:break-inside-avoid print:bg-white print:border-[#3F4756]"
                       >
                         {/* Bench Header Trim */}
-                        <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 text-[10px] font-mono">
-                          <span className="font-bold text-slate-900 flex items-center gap-1">
-                            <span className="h-1.5 w-1.5 rounded-full bg-blue-600 print:bg-slate-800" />
+                        <div className="flex items-center justify-between pb-1.5 border-b border-[#2E333D] text-[10px] font-mono">
+                          <span className="font-bold text-[#F3F4F6] flex items-center gap-1">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#D4B483] print:bg-slate-800" />
                             DESK {String(benchNum).padStart(2, "0")}
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold border border-slate-200 text-[9px]">
+                          <span className="px-1.5 py-0.5 rounded bg-[#232730] text-[#9CA3AF] font-bold border border-[#2E333D] text-[9px]">
                             R{rowIdx}·C{colIdx}
                           </span>
                         </div>
@@ -787,13 +794,13 @@ export default function RootRoomsPage() {
                           {Array.from({ length: sPerBench }).map((_, sIdx) => (
                             <div
                               key={sIdx}
-                              className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-0.5"
+                              className="p-2 rounded-xl bg-[#111318] border border-[#2E333D] text-center space-y-0.5"
                             >
-                              <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700">
-                                <Armchair className="h-3 w-3 text-blue-600 shrink-0" />
+                              <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-[#9CA3AF]">
+                                <Armchair className="h-3 w-3 text-[#D4B483] shrink-0" />
                                 <span>Seat 0{sIdx + 1}</span>
                               </div>
-                              <span className="block text-[9px] font-mono text-slate-400">
+                              <span className="block text-[9px] font-mono text-[#6B7280]">
                                 {sIdx === 0 ? "Left Side" : "Right Side"}
                               </span>
                             </div>
@@ -802,7 +809,7 @@ export default function RootRoomsPage() {
 
                         {/* Capacity Tag */}
                         <div className="pt-0.5 text-center">
-                          <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
+                          <span className="text-[9px] font-semibold text-[#9CA3AF] uppercase tracking-wider">
                             Dual Seater • 2 Candidates
                           </span>
                         </div>
@@ -813,48 +820,48 @@ export default function RootRoomsPage() {
               </div>
 
               {/* Rear Wall Indicator */}
-              <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-center text-[10px] font-mono font-bold tracking-widest uppercase">
+              <div className="p-2 rounded-xl bg-[#232730] border border-[#2E333D] text-[#9CA3AF] text-center text-[10px] font-mono font-bold tracking-widest uppercase">
                 ▼ REAR OF EXAMINATION HALL • BACK AISLE & SECONDARY EXIT ▼
               </div>
             </div>
 
             {/* Official Print Signatures Block */}
-            <div className="hidden print:flex justify-between items-end pt-10 text-xs text-slate-800">
+            <div className="hidden print:flex justify-between items-end pt-10 text-xs print:text-black">
               <div className="text-center w-52">
                 <div className="h-12 border-b border-slate-400"></div>
                 <p className="mt-1.5 font-bold">Invigilator-in-Charge</p>
-                <p className="text-[10px] text-slate-500">Physical Verification</p>
+                <p className="text-[10px] text-[#9CA3AF]">Physical Verification</p>
               </div>
               <div className="text-center w-52">
                 <div className="h-12 border-b border-slate-400"></div>
                 <p className="mt-1.5 font-bold">Chief Superintendent</p>
-                <p className="text-[10px] text-slate-500">GKCE Examination Center</p>
+                <p className="text-[10px] text-[#9CA3AF]">GKCE Examination Center</p>
               </div>
               <div className="text-center w-52">
                 <div className="h-12 border-b border-slate-400"></div>
                 <p className="mt-1.5 font-bold">Controller of Examinations</p>
-                <p className="text-[10px] text-slate-500">Autonomous Cell Stamp</p>
+                <p className="text-[10px] text-[#9CA3AF]">Exam Cell Stamp</p>
               </div>
             </div>
 
             {/* Screen Action Footer */}
-            <div className="pt-3 border-t border-slate-200 flex items-center justify-between print:hidden">
-              <span className="text-xs text-slate-500">
+            <div className="pt-3 border-t border-[#2E333D] flex items-center justify-between print:hidden">
+              <span className="text-xs text-[#9CA3AF]">
                 Click <strong>Print Hall Plan</strong> to generate an official physical examination hall layout sheet.
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-xs transition flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl border border-[#3F4756] bg-[#1A1D24] hover:bg-[#111318] text-[#9CA3AF] font-bold text-xs shadow-xs transition flex items-center gap-1.5"
                 >
-                  <Printer className="h-4 w-4 text-blue-600" />
+                  <Printer className="h-4 w-4 text-[#D4B483]" />
                   <span>Print Hall Plan</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewRoom(null)}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition"
+                  className="px-5 py-2 rounded-xl apple-btn-primary text-xs shadow-xs transition"
                 >
                   Done
                 </button>
@@ -866,14 +873,14 @@ export default function RootRoomsPage() {
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmRoom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-[#2E333D] space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-rose-600">
-                <div className="h-8 w-8 rounded-xl bg-rose-100 flex items-center justify-center">
-                  <Trash2 className="h-4 w-4 text-rose-600" />
+              <div className="flex items-center gap-2 text-[#FDA4AF]">
+                <div className="h-8 w-8 rounded-xl bg-[#2D1A1E] flex items-center justify-center text-[#FDA4AF] border border-[#7F1D1D]">
+                  <Trash2 className="h-4 w-4 text-[#FDA4AF]" />
                 </div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-[#F3F4F6]">
                   Delete Examination Hall
                 </h3>
               </div>
@@ -882,27 +889,27 @@ export default function RootRoomsPage() {
                   setDeleteConfirmRoom(null);
                   setFormError("");
                 }}
-                className="p-1 text-slate-400 hover:text-slate-600"
+                className="p-1 text-[#6B7280] hover:text-[#9CA3AF]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+              <div className="p-2.5 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] text-xs flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#FDA4AF]" />
                 <span>{formError}</span>
               </div>
             )}
 
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[#9CA3AF]">
               Are you sure you want to permanently delete{" "}
-              <strong className="text-slate-900">Room {deleteConfirmRoom.roomNumber}</strong>?
+              <strong className="text-[#F3F4F6]">Room {deleteConfirmRoom.roomNumber}</strong>?
             </p>
 
-            <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-rose-800 text-[11px] space-y-1">
+            <div className="p-3 rounded-xl bg-[#2D1A1E]/70 border border-[#7F1D1D] text-[#FDA4AF] text-[11px] space-y-1">
               <p className="font-semibold">This action will immediately remove:</p>
-              <ul className="list-disc list-inside space-y-0.5 text-rose-700">
+              <ul className="list-disc list-inside space-y-0.5 text-[#FDA4AF]">
                 <li>
                   Physical room record ({formatBlock(deleteConfirmRoom.block)},{" "}
                   {String(deleteConfirmRoom.floor).includes("Floor") ? deleteConfirmRoom.floor : `Floor ${deleteConfirmRoom.floor}`})
@@ -920,7 +927,7 @@ export default function RootRoomsPage() {
                   setFormError("");
                 }}
                 disabled={deletingId === deleteConfirmRoom.id}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-medium"
+                className="px-4 py-2 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium"
               >
                 Cancel
               </button>
@@ -928,7 +935,7 @@ export default function RootRoomsPage() {
                 type="button"
                 onClick={() => handleDeleteRoom(deleteConfirmRoom)}
                 disabled={deletingId === deleteConfirmRoom.id}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50"
               >
                 {deletingId === deleteConfirmRoom.id ? (
                   <>
@@ -952,19 +959,19 @@ export default function RootRoomsPage() {
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 md:left-[calc(50%+8rem)] z-40">
           <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700 shadow-2xl rounded-2xl px-5 py-3 flex items-center gap-4">
             <span className="text-white text-xs font-medium">
-              <strong className="text-blue-400">{selectedIds.size}</strong> examination hall{selectedIds.size !== 1 && "s"} selected
+              <strong className="text-[#D4B483]">{selectedIds.size}</strong> examination hall{selectedIds.size !== 1 && "s"} selected
             </span>
             <div className="h-4 w-px bg-slate-700 mx-2" />
             <button
               onClick={() => setIsBulkDeleteOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white transition text-xs font-semibold"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2D1A1E]0/20 text-rose-300 hover:bg-[#2D1A1E]0 hover:text-white transition text-xs font-semibold"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Delete Selected
             </button>
             <button
               onClick={() => setSelectedIds(new Set())}
-              className="p-1.5 text-slate-400 hover:text-white transition ml-2"
+              className="p-1.5 text-[#6B7280] hover:text-white transition ml-2"
             >
               <X className="h-4 w-4" />
             </button>
@@ -974,14 +981,14 @@ export default function RootRoomsPage() {
 
       {/* Bulk Delete Confirmation Modal */}
       {isBulkDeleteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-[#2E333D] space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-rose-600">
-                <div className="h-8 w-8 rounded-xl bg-rose-100 flex items-center justify-center">
-                  <Trash2 className="h-4 w-4 text-rose-600" />
+              <div className="flex items-center gap-2 text-[#FDA4AF]">
+                <div className="h-8 w-8 rounded-xl bg-[#2D1A1E] flex items-center justify-center text-[#FDA4AF] border border-[#7F1D1D]">
+                  <Trash2 className="h-4 w-4 text-[#FDA4AF]" />
                 </div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-[#F3F4F6]">
                   Delete Multiple Halls
                 </h3>
               </div>
@@ -990,27 +997,27 @@ export default function RootRoomsPage() {
                   setIsBulkDeleteOpen(false);
                   setFormError("");
                 }}
-                className="p-1 text-slate-400 hover:text-slate-600"
+                className="p-1 text-[#6B7280] hover:text-[#9CA3AF]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+              <div className="p-2.5 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] text-xs flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#FDA4AF]" />
                 <span>{formError}</span>
               </div>
             )}
 
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[#9CA3AF]">
               Are you sure you want to permanently delete{" "}
-              <strong className="text-slate-900">{selectedIds.size} selected examination halls</strong>?
+              <strong className="text-[#F3F4F6]">{selectedIds.size} selected examination halls</strong>?
             </p>
 
-            <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-rose-800 text-[11px] space-y-1">
+            <div className="p-3 rounded-xl bg-[#2D1A1E]/70 border border-[#7F1D1D] text-[#FDA4AF] text-[11px] space-y-1">
               <p className="font-semibold">This action will immediately remove:</p>
-              <ul className="list-disc list-inside space-y-0.5 text-rose-700">
+              <ul className="list-disc list-inside space-y-0.5 text-[#FDA4AF]">
                 <li>All selected physical room records</li>
                 <li>All associated physical benches and candidate seats</li>
                 <li>Any student allocations or attendance records linked to these halls</li>
@@ -1025,7 +1032,7 @@ export default function RootRoomsPage() {
                   setFormError("");
                 }}
                 disabled={bulkDeleting}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-medium"
+                className="px-4 py-2 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium"
               >
                 Cancel
               </button>
@@ -1033,7 +1040,7 @@ export default function RootRoomsPage() {
                 type="button"
                 onClick={handleBulkDelete}
                 disabled={bulkDeleting}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50"
               >
                 {bulkDeleting ? (
                   <>

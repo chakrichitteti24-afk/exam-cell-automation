@@ -1,7 +1,7 @@
 @echo off
 echo ========================================================
 echo Gokula Krishna College of Engineering (GKCE)
-echo Autonomous Examination Cell Automation System Launcher
+echo Examination Cell Automation System Launcher
 echo ========================================================
 echo.
 echo Starting FastAPI Backend on http://127.0.0.1:8000 ...
