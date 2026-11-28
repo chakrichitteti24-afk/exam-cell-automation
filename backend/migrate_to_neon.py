@@ -44,8 +44,9 @@ def migrate_to_neon(neon_url: str):
 
     print(f"\n[1/5] Connecting to Neon Database...")
     try:
+        engine_url = neon_url.replace("postgresql://", "postgresql+psycopg2://", 1) if neon_url.startswith("postgresql://") else neon_url
         neon_engine = create_engine(
-            neon_url,
+            engine_url,
             pool_pre_ping=True,
             pool_recycle=300,
             connect_args={"connect_timeout": 15}

@@ -133,11 +133,12 @@ def test_neon_connection(
     current_user: User = Depends(require_role(['ROOT']))
 ):
     url = validate_database_url_ssrf(payload.neon_url)
+    engine_url = url.replace("postgresql://", "postgresql+psycopg2://", 1) if url.startswith("postgresql://") else url
 
     t0 = time.time()
     try:
         test_engine = create_engine(
-            url,
+            engine_url,
             pool_pre_ping=True,
             connect_args={'connect_timeout': 10}
         )
