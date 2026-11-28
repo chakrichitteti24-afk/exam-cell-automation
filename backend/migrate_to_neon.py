@@ -20,6 +20,7 @@ from app.models.infrastructure import Room, Bench, Seat
 from app.models.exam import Exam, ExamStudent
 from app.models.seating import StudentAllocation, InvigilatorAllocation, AttendanceRecord
 from app.models.push_subscription import PushSubscription
+from app.models.assistant import AuditLog, AssistantProposal
 
 SQLITE_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "gkce_exam_cell.db")).replace("\\", "/")
 SQLITE_URL = f"sqlite:///{SQLITE_PATH}"
@@ -63,7 +64,7 @@ def migrate_to_neon(neon_url: str):
         # Drop existing tables to ensure a clean migration (useful if previous runs failed halfway)
         Base.metadata.drop_all(bind=neon_engine)
         Base.metadata.create_all(bind=neon_engine)
-        print("  * All 12 tables created / verified in Neon PostgreSQL.")
+        print("  * All 15 tables created / verified in Neon PostgreSQL.")
     except Exception as e:
         print(f"\n[ERROR] Failed to create tables: {e}")
         sys.exit(1)
@@ -90,6 +91,9 @@ def migrate_to_neon(neon_url: str):
         ("StudentAllocations", StudentAllocation),
         ("InvigilatorAllocations", InvigilatorAllocation),
         ("AttendanceRecords", AttendanceRecord),
+        ("PushSubscriptions", PushSubscription),
+        ("AuditLogs", AuditLog),
+        ("AssistantProposals", AssistantProposal),
     ]
 
     print("\n[4/5] Migrating records from SQLite into Neon PostgreSQL...")
@@ -113,7 +117,8 @@ def migrate_to_neon(neon_url: str):
         tables_with_id = [
             "departments", "users", "rooms", "benches", "seats",
             "students", "invigilators", "exams", "exam_students",
-            "student_allocations", "invigilator_allocations", "attendance_records"
+            "student_allocations", "invigilator_allocations", "attendance_records",
+            "push_subscriptions", "audit_logs", "assistant_proposals"
         ]
         with neon_engine.connect() as conn:
             for tbl in tables_with_id:

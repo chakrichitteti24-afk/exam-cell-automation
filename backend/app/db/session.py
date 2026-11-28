@@ -16,8 +16,11 @@ if settings.DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False, "timeout": 15}
     engine_kwargs["connect_args"] = connect_args
 elif "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL:
-    # Neon Serverless PgBouncer: Use NullPool to avoid stale client connections when Neon scales or cycles sockets
-    engine_kwargs["poolclass"] = NullPool
+    # Neon Serverless PgBouncer: Bounded warm pool + pre-ping avoids 1-10s TLS+SCRAM handshake per request
+    engine_kwargs["pool_size"] = 5
+    engine_kwargs["max_overflow"] = 10
+    engine_kwargs["pool_timeout"] = 30
+    engine_kwargs["pool_recycle"] = 240
     engine_kwargs["connect_args"] = {
         "connect_timeout": 15,
         "keepalives": 1,
