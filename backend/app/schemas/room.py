@@ -1,11 +1,11 @@
 from typing import List, Optional, Union
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 class RoomBase(BaseModel):
     room_number: str
     block: str = "Block A"
     floor: Union[str, int] = "1st Floor"
-    total_benches: int = 32
+    total_benches: int = Field(32, gt=0, le=100)
     seats_per_bench: int = 2
     capacity: int = 64
     status: str = "AVAILABLE"
@@ -16,7 +16,7 @@ class RoomCreate(RoomBase):
 class RoomUpdate(BaseModel):
     block: Optional[str] = None
     floor: Optional[Union[str, int]] = None
-    total_benches: Optional[int] = None
+    total_benches: Optional[int] = Field(None, gt=0, le=100)
     seats_per_bench: Optional[int] = None
     status: Optional[str] = None
 

@@ -5,6 +5,7 @@ from app.models.infrastructure import Room, Bench, Seat
 from app.models.exam import Exam, ExamStudent
 from app.models.seating import StudentAllocation, InvigilatorAllocation, AttendanceRecord
 from app.models.push_subscription import PushSubscription
+from app.models.assistant import AuditLog, AssistantProposal
 
 __all__ = [
     "Base",
@@ -21,4 +22,6 @@ __all__ = [
     "InvigilatorAllocation",
     "AttendanceRecord",
     "PushSubscription",
+    "AuditLog",
+    "AssistantProposal",
 ]

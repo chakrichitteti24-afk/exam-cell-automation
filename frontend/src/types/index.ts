@@ -108,6 +108,7 @@ export interface StudentAllocation {
   block: string;
   benchNumber: number;
   seatNumber: number; // 1 or 2
+  seatId?: number;
   isPresent?: boolean;
   subjectCode?: string;
   subjectName?: string;

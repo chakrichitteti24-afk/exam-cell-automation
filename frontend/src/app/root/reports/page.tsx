@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Printer } from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
+import { Printer, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import {
   api,
   ApiDoorNoticeReport,
@@ -12,8 +12,10 @@ import {
 } from "@/lib/api";
 import { RoomSeatingMatrix } from "@/types";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
+import { useToast } from "@/components/ui/ToastProvider";
 
 export default function RootReportsPage() {
+  const { toast } = useToast();
   const [activeReport, setActiveReport] = useState<"ROOM" | "GRID" | "INVIGILATOR" | "DESK_SLIPS">("ROOM");
   const [rooms, setRooms] = useState<ApiRoom[]>([]);
   const [exams, setExams] = useState<ApiExam[]>([]);
@@ -23,6 +25,9 @@ export default function RootReportsPage() {
   const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
   const [gridMatrix, setGridMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
+  const [batchNotices, setBatchNotices] = useState<ApiDoorNoticeReport[]>([]);
+  const [isBatchLoading, setIsBatchLoading] = useState<boolean>(false);
+  const [isBatchPrinting, setIsBatchPrinting] = useState<boolean>(false);
 
   // Load initial rooms and exams
   useEffect(() => {
@@ -40,11 +45,15 @@ export default function RootReportsPage() {
         if (rmList.length > 0) setSelectedRoomId(rmList[0].id);
         if (exList.length > 0) setSelectedExamId(exList[0].id);
       } catch (err) {
-        console.error("Failed to load report parameters:", err);
+        toast({
+          title: "Failed to Load Report Parameters",
+          description: err instanceof Error ? err.message : "Could not load rooms or exams.",
+          variant: "error",
+        });
       }
     }
     loadMeta();
-  }, []);
+  }, [toast]);
 
   // Fetch door notice when room or exam changes
   useEffect(() => {
@@ -54,12 +63,16 @@ export default function RootReportsPage() {
         const notice = await api.allocation.getDoorNotice(selectedRoomId, selectedExamId);
         setDoorNotice(notice);
       } catch (err) {
-        console.warn("Failed to load door notice:", err);
         setDoorNotice(null);
+        toast({
+          title: "Door Notice Unavailable",
+          description: err instanceof Error ? err.message : "Could not load door notice for this room.",
+          variant: "warning",
+        });
       }
     }
     loadNotice();
-  }, [selectedRoomId, selectedExamId]);
+  }, [selectedRoomId, selectedExamId, toast]);
 
   // Fetch 2D Seating Grid Matrix when in GRID mode
   useEffect(() => {
@@ -71,17 +84,115 @@ export default function RootReportsPage() {
         const apiMatrix = await api.allocation.getRoomMatrix(selectedRoomId, selectedExamId);
         setGridMatrix(mapApiMatrixToRoomMatrix(apiMatrix, selectedExamId));
       } catch (err) {
-        console.warn("Failed to load grid matrix:", err);
         setGridMatrix(null);
+        toast({
+          title: "Seating Grid Unavailable",
+          description: err instanceof Error ? err.message : "Could not load room seating matrix.",
+          variant: "warning",
+        });
       } finally {
         setIsLoadingGrid(false);
       }
     }
     loadGrid();
-  }, [selectedRoomId, selectedExamId, activeReport]);
+  }, [selectedRoomId, selectedExamId, activeReport, toast]);
+
+  const currentRoomIdx = rooms.findIndex((r) => r.id === selectedRoomId);
+  const handlePrevRoom = useCallback(() => {
+    if (currentRoomIdx > 0) {
+      setSelectedRoomId(rooms[currentRoomIdx - 1].id);
+    }
+  }, [currentRoomIdx, rooms]);
+
+  const handleNextRoom = useCallback(() => {
+    if (currentRoomIdx >= 0 && currentRoomIdx < rooms.length - 1) {
+      setSelectedRoomId(rooms[currentRoomIdx + 1].id);
+    }
+  }, [currentRoomIdx, rooms]);
+
+  // Left/Right arrow keyboard room navigation
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (activeReport === "INVIGILATOR") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handlePrevRoom();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleNextRoom();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeReport, handlePrevRoom, handleNextRoom]);
+
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      setIsBatchPrinting(false);
+    };
+    window.addEventListener("afterprint", handleAfterPrint);
+    return () => window.removeEventListener("afterprint", handleAfterPrint);
+  }, []);
 
   const handlePrint = () => {
+    setIsBatchPrinting(false);
     window.print();
+  };
+
+  const handlePrintAllAllocatedRooms = async () => {
+    if (!selectedExamId || rooms.length === 0) return;
+    setIsBatchLoading(true);
+    try {
+      const summary = await api.allocation.getSummary().catch(() => null);
+      const occupancyMap = summary?.room_occupancy;
+      const occupiedIds = occupancyMap
+        ? rooms.filter((r) => (occupancyMap[r.id] || 0) > 0)
+        : [];
+      const targetRooms = occupiedIds.length > 0 ? occupiedIds : rooms;
+
+      const results = await Promise.all(
+        targetRooms.map((rm) =>
+          api.allocation.getDoorNotice(rm.id, selectedExamId).catch(() => null)
+        )
+      );
+      const populated = results.filter(
+        (n): n is ApiDoorNoticeReport => Boolean(n && n.students && n.students.length > 0)
+      );
+
+      if (populated.length === 0) {
+        toast({
+          title: "No Allocated Rooms Found",
+          description: "Run the seating engine for this exam before batch printing.",
+          variant: "warning",
+        });
+        return;
+      }
+
+      setBatchNotices(populated);
+      setIsBatchPrinting(true);
+      setTimeout(() => {
+        window.print();
+      }, 150);
+    } catch (err) {
+      toast({
+        title: "Batch Print Failed",
+        description: err instanceof Error ? err.message : "Could not gather room notices.",
+        variant: "error",
+      });
+      setIsBatchPrinting(false);
+    } finally {
+      setIsBatchLoading(false);
+    }
   };
 
   return (
@@ -102,7 +213,22 @@ export default function RootReportsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          {(activeReport === "ROOM" || activeReport === "DESK_SLIPS") && (
+            <button
+              type="button"
+              onClick={handlePrintAllAllocatedRooms}
+              disabled={isBatchLoading || !selectedExamId || rooms.length === 0}
+              className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto disabled:opacity-50"
+            >
+              {isBatchLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#D4B483]" />
+              ) : (
+                <Printer className="h-4 w-4 text-[#D4B483]" />
+              )}
+              <span>{isBatchLoading ? "Preparing Batch..." : "Print All Allocated Rooms"}</span>
+            </button>
+          )}
           <button
             onClick={handlePrint}
             className="apple-btn-primary flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto"
@@ -135,19 +261,41 @@ export default function RootReportsPage() {
         {activeReport !== "INVIGILATOR" && (
           <div className="w-full sm:w-auto">
             <label className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-tight block mb-1.5">
-              Select Room / Hall
+              Select Room / Hall (← / → keys)
             </label>
-            <select
-              value={selectedRoomId || ""}
-              onChange={(e) => setSelectedRoomId(Number(e.target.value))}
-              className="w-full sm:w-auto px-3.5 py-2 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
-            >
-              {rooms.map((rm) => (
-                <option key={rm.id} value={rm.id}>
-                  Room {rm.room_number} ({rm.block?.length <= 2 ? `Block ${rm.block}` : rm.block})
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handlePrevRoom}
+                disabled={currentRoomIdx <= 0}
+                aria-label="Previous Room"
+                title="Previous Room (Left Arrow)"
+                className="p-2 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <select
+                value={selectedRoomId || ""}
+                onChange={(e) => setSelectedRoomId(Number(e.target.value))}
+                className="w-full sm:w-auto px-3.5 py-2 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
+              >
+                {rooms.map((rm) => (
+                  <option key={rm.id} value={rm.id}>
+                    Room {rm.room_number} ({rm.block?.length <= 2 ? `Block ${rm.block}` : rm.block})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleNextRoom}
+                disabled={currentRoomIdx < 0 || currentRoomIdx >= rooms.length - 1}
+                aria-label="Next Room"
+                title="Next Room (Right Arrow)"
+                className="p-2 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -199,7 +347,7 @@ export default function RootReportsPage() {
       </div>
 
       {/* Printable Sheet Canvas */}
-      <div className="rounded-3xl border border-[#2E333D] apple-glass-card p-5 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white">
+      <div className={`rounded-3xl border border-[#2E333D] apple-glass-card p-5 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white ${isBatchPrinting ? "print:hidden" : ""}`}>
         {activeReport === "ROOM" && (
           <div className="space-y-6">
             {/* Academic Header for Door Notice */}
@@ -212,15 +360,28 @@ export default function RootReportsPage() {
               </p>
               <h3 className="text-sm font-extrabold text-[#D4B483] mt-2 uppercase">
                 {(() => {
-                  const sub = doorNotice?.exam_subdivision || exams.find((e) => e.id === selectedExamId)?.exam_subdivision;
-                  const type = doorNotice?.exam_type || exams.find((e) => e.id === selectedExamId)?.exam_type;
-                  if (sub === "MID_1") return "Mid-1 Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
-                  if (sub === "MID_2") return "Mid-2 Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
+                  const selectedExam = exams.find((e) => e.id === selectedExamId);
+                  const type = doorNotice?.exam_type || selectedExam?.exam_type;
+                  const sub = doorNotice?.exam_subdivision || selectedExam?.exam_subdivision;
+                  if (type === "SEM") {
+                    const subLabel =
+                      sub === "SUPPLEMENTARY"
+                        ? "Supplementary "
+                        : sub === "REGULAR"
+                        ? "Regular "
+                        : "";
+                    return `Semester ${subLabel}Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)`;
+                  }
+                  if (type === "MID") {
+                    const subLabel =
+                      sub === "MID_1" ? "Mid-1 " : sub === "MID_2" ? "Mid-2 " : "";
+                    return `${subLabel || "Mid "}Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)`;
+                  }
                   if (sub === "REGULAR") return "Semester Regular Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)";
                   if (sub === "SUPPLEMENTARY") return "Semester Supplementary Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)";
-                  return type === "SEM"
-                    ? "Semester Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)"
-                    : "Mid Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
+                  if (sub === "MID_1") return "Mid-1 Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
+                  if (sub === "MID_2") return "Mid-2 Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
+                  return "Mid Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
                 })()}
               </h3>
               <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-[#9CA3AF] pt-2 font-mono">
@@ -418,6 +579,100 @@ export default function RootReportsPage() {
           </div>
         )}
       </div>
+
+      {/* Batch Printable All-Rooms Container */}
+      {isBatchPrinting && batchNotices.length > 0 && (
+        <div className="hidden print:block bg-white text-black">
+          {batchNotices.map((notice, nIdx) => (
+            <div
+              key={`${notice.room_number}-${nIdx}`}
+              className={nIdx < batchNotices.length - 1 ? "print:break-after-page pb-6" : "pb-6"}
+            >
+              {activeReport === "DESK_SLIPS" ? (
+                <div className="space-y-4">
+                  <div className="text-center pb-2 border-b border-slate-400">
+                    <h2 className="text-base font-black uppercase">
+                      {notice.institution_name || "Gokula Krishna College of Engineering"}
+                    </h2>
+                    <h3 className="text-sm font-bold">
+                      Student Desk Slip Labels — Room {notice.room_number} ({notice.subject_code})
+                    </h3>
+                  </div>
+                  <div className="grid grid-cols-4 gap-3 text-xs">
+                    {notice.students.map((st, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-xl border border-slate-400 space-y-1 text-center break-inside-avoid print:break-inside-avoid"
+                      >
+                        <div className="text-[10px] font-bold">GKCE EXAM CELL</div>
+                        <div className="text-sm font-extrabold">
+                          Room {notice.room_number} • Bench {st.bench_number}
+                        </div>
+                        <div className="font-bold">Authorized Pass</div>
+                        <div className="font-mono font-bold text-xs">
+                          {st.roll_number} ({st.department})
+                        </div>
+                        <div className="text-[11px] truncate">{st.name}</div>
+                        <div className="text-[10px] font-mono">Seat 0{st.seat_number}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <div className="text-center border-b-2 border-slate-800 pb-3 space-y-1">
+                    <h2 className="text-lg font-black tracking-wide uppercase">
+                      {notice.institution_name || "Gokula Krishna College of Engineering"}
+                    </h2>
+                    <p className="text-xs font-bold">OFFICE OF THE CONTROLLER OF EXAMINATIONS</p>
+                    <h3 className="text-sm font-extrabold uppercase">
+                      {notice.exam_type === "SEM"
+                        ? "Semester Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)"
+                        : "Mid Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)"}
+                    </h3>
+                    <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs pt-1 font-mono">
+                      <span><strong>Subject:</strong> {notice.subject_code} - {notice.subject_name}</span>
+                      <span><strong>Date:</strong> {notice.exam_date}</span>
+                      <span><strong>Session:</strong> {notice.time_slot}</span>
+                      <span><strong>Hall:</strong> Room {notice.room_number}</span>
+                    </div>
+                  </div>
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b-2 border-slate-800 bg-slate-100 font-bold">
+                        <th className="py-2 px-3 border border-slate-400">Bench No</th>
+                        <th className="py-2 px-3 border border-slate-400">Seat</th>
+                        <th className="py-2 px-3 border border-slate-400">Roll Number</th>
+                        <th className="py-2 px-3 border border-slate-400">Student Name</th>
+                        <th className="py-2 px-3 border border-slate-400">Branch</th>
+                        <th className="py-2 px-3 border border-slate-400 text-center">Invigilator Sign</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {notice.students.map((st, i) => (
+                        <tr key={i}>
+                          <td className="py-1.5 px-3 border border-slate-300 font-bold">
+                            Bench {String(st.bench_number).padStart(2, "0")}
+                          </td>
+                          <td className="py-1.5 px-3 border border-slate-300 font-mono">
+                            Seat {String(st.seat_number).padStart(2, "0")}
+                          </td>
+                          <td className="py-1.5 px-3 border border-slate-300 font-mono font-bold">
+                            {st.roll_number}
+                          </td>
+                          <td className="py-1.5 px-3 border border-slate-300">{st.name}</td>
+                          <td className="py-1.5 px-3 border border-slate-300 font-semibold">{st.department}</td>
+                          <td className="py-1.5 px-3 border border-slate-300 text-center">___________</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

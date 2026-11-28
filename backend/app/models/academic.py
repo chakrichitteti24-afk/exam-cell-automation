@@ -1,5 +1,5 @@
 from typing import List, Optional
-from sqlalchemy import String, Integer, ForeignKey
+from sqlalchemy import String, Integer, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
@@ -27,6 +27,10 @@ class Student(Base):
     academic_year: Mapped[str] = mapped_column(String(50), default="2026-2027")
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str] = mapped_column(String(50), default="")
+
+    __table_args__ = (
+        Index('ix_student_semester', 'semester'),
+    )
 
     # Relationships
     user: Mapped[Optional["User"]] = relationship("User", back_populates="student_profile")

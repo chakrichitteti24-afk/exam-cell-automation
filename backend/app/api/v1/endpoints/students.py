@@ -1,5 +1,6 @@
 from typing import List, Optional
 import io
+import json
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, status
 from sqlalchemy.orm import Session
@@ -20,7 +21,7 @@ def list_students(
     semester: Optional[int] = None,
     search: Optional[str] = None,
     skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=2000),
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
 ):
@@ -161,42 +162,106 @@ def sanitize_csv_field(val: str) -> str:
         return f"'{s}"
     return s
 
+@router.post("/import", response_model=StudentImportSummary)
 @router.post("/import-csv", response_model=StudentImportSummary)
-async def import_students_from_file(
+def import_students_from_file(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
 ):
     """
-    Bulk import students from CSV or Excel file.
+    Bulk import students from CSV, Excel (.xlsx, .xls), or JSON file.
     Returns imported count, skipped count, errors, and temporary credentials.
     Restricted to ROOT administrators.
     """
     filename = file.filename.lower() if file.filename else ""
-    if not (filename.endswith(".csv") or filename.endswith(".xlsx") or filename.endswith(".xls")):
+    is_csv = filename.endswith(".csv")
+    is_excel = filename.endswith(".xlsx") or filename.endswith(".xls")
+    is_json = filename.endswith(".json")
+
+    if not (is_csv or is_excel or is_json):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file format. Only .csv, .xlsx, and .xls files are supported."
+            detail="Invalid file format. Supported file types: JSON (.json), Excel (.xlsx, .xls), and CSV (.csv)."
         )
 
     # Enforce maximum upload size to mitigate memory exhaustion DoS
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    contents = await file.read(max_bytes + 1)
+    contents = file.file.read(max_bytes + 1)
     if len(contents) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB}MB."
         )
+
     try:
-        if filename.endswith(".xlsx") or filename.endswith(".xls"):
+        if is_json:
+            raw_text = contents.decode("utf-8-sig")
+            parsed_json = json.loads(raw_text)
+            if isinstance(parsed_json, dict):
+                # Check standard wrapper keys
+                for key in ["students", "candidates", "records", "data", "items", "results"]:
+                    if key in parsed_json and isinstance(parsed_json[key], list):
+                        parsed_json = parsed_json[key]
+                        break
+                else:
+                    for val in parsed_json.values():
+                        if isinstance(val, list):
+                            parsed_json = val
+                            break
+            if not isinstance(parsed_json, list):
+                raise ValueError("JSON file must contain an array of candidate records.")
+            df = pd.DataFrame(parsed_json)
+        elif is_excel:
             df = pd.read_excel(io.BytesIO(contents))
         else:
             df = pd.read_csv(io.BytesIO(contents))
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Failed to parse tabular file data. Please ensure it is a valid CSV or Excel file."
+            detail=f"Failed to parse file: {str(e)}. Please ensure it is a valid JSON, Excel, or CSV file."
         )
+
+    # Normalize varied column headers across CSV, Excel, and JSON
+    col_mapping = {
+        "roll": "roll_number",
+        "roll_no": "roll_number",
+        "rollno": "roll_number",
+        "roll_number": "roll_number",
+        "rollnumber": "roll_number",
+        "reg_no": "roll_number",
+        "registration_number": "roll_number",
+        "htno": "roll_number",
+        "hall_ticket": "roll_number",
+        "hallticket": "roll_number",
+        "name": "name",
+        "student_name": "name",
+        "studentname": "name",
+        "fullname": "name",
+        "full_name": "name",
+        "candidate_name": "name",
+        "dept": "department",
+        "department": "department",
+        "department_code": "department",
+        "branch": "department",
+        "branch_code": "department",
+        "sem": "semester",
+        "semester": "semester",
+        "sec": "section",
+        "section": "section",
+        "email": "email",
+        "email_id": "email",
+        "mail": "email",
+        "academic_year": "academic_year",
+        "academicyear": "academic_year",
+        "ay": "academic_year",
+        "year": "academic_year",
+    }
+    cleaned_cols = {}
+    for col in df.columns:
+        norm = str(col).strip().lower().replace(" ", "_").replace("-", "_")
+        cleaned_cols[col] = col_mapping.get(norm, norm)
+    df = df.rename(columns=cleaned_cols)
 
     total_records = len(df)
     imported = 0
@@ -216,9 +281,9 @@ async def import_students_from_file(
         if r_raw:
             r = sanitize_csv_field(r_raw)
             candidate_rolls.add(r)
-            em = _clean_str(row.get("email", ""))
+            em = sanitize_csv_field(_clean_str(row.get("email", "")))
             if not em:
-                em = f"{r.lower()}@student.gkce.edu.in"
+                em = f"{r.lower()}@gkce.edu.in"
             candidate_emails.add(em)
 
     # Bulk fetch existing records in 3 fast indexed queries
@@ -237,6 +302,13 @@ async def import_students_from_file(
     seen_rolls = set()
     seen_emails = set()
 
+    # H4: Hash the shared temp password once outside the loop
+    temp_pw = "gkce@1234"
+    hashed_temp_pw = get_password_hash(temp_pw)
+
+    pending_users = []
+    pending_students_data = []
+
     for idx, row in df.iterrows():
         try:
             roll_raw = _clean_str(row.get("roll_number", "")).upper()
@@ -251,7 +323,7 @@ async def import_students_from_file(
             dept_code = _clean_str(row.get("department", "CSE")).upper()
             sem = _clean_int(row.get("semester", 5), default=5)
             sec = sanitize_csv_field(_clean_str(row.get("section", "A"), default="A"))
-            email_val = _clean_str(row.get("email", ""))
+            email_val = sanitize_csv_field(_clean_str(row.get("email", "")))
             if not email_val:
                 email_val = f"{roll.lower()}@gkce.edu.in"
             acad_year = sanitize_csv_field(_clean_str(row.get("academic_year", "2026-2027"), default="2026-2027"))
@@ -277,38 +349,43 @@ async def import_students_from_file(
             if not dept_id:
                 dept_id = dept_map.get("CSE", 1)
 
-            temp_pw = "gkce@1234"
-
-            # Create User
-            user = User(
-                email=email_val,
-                username=roll,
-                hashed_password=get_password_hash(temp_pw),
-                role="STUDENT",
-                full_name=name
-            )
-            db.add(user)
-            db.flush()
-
-            student = Student(
-                user_id=user.id,
-                roll_number=roll,
-                name=name,
-                department_id=dept_id,
-                semester=sem,
-                section=sec,
-                academic_year=acad_year,
-                email=email_val
-            )
-            db.add(student)
             seen_rolls.add(roll)
             seen_emails.add(email_val)
+            pending_users.append(User(
+                email=email_val,
+                username=roll,
+                hashed_password=hashed_temp_pw,
+                role="STUDENT",
+                full_name=name
+            ))
+            pending_students_data.append({
+                "roll": roll, "name": name, "dept_id": dept_id,
+                "sem": sem, "sec": sec, "acad_year": acad_year,
+                "email": email_val, "temp_pw": temp_pw
+            })
             credentials.append({"roll_number": roll, "email": email_val, "temp_password": temp_pw})
             imported += 1
         except Exception as row_err:
-            db.rollback()  # BUG-06 FIX: clear broken transaction state for next row
             errors.append(f"Row {idx+2}: {str(row_err)}")
             skipped += 1
+
+    # H4: Bulk insert all Users at once, then flush to get IDs, then bulk insert Students
+    if pending_users:
+        db.add_all(pending_users)
+        db.flush()
+        student_objs = []
+        for user_obj, s_data in zip(pending_users, pending_students_data):
+            student_objs.append(Student(
+                user_id=user_obj.id,
+                roll_number=s_data["roll"],
+                name=s_data["name"],
+                department_id=s_data["dept_id"],
+                semester=s_data["sem"],
+                section=s_data["sec"],
+                academic_year=s_data["acad_year"],
+                email=s_data["email"]
+            ))
+        db.add_all(student_objs)
 
     db.commit()
     return StudentImportSummary(

@@ -292,7 +292,7 @@ export default function RootExamsPage() {
       <div className="rounded-3xl apple-glass-card p-4.5 border border-[#3F4756] bg-[#1A1D24]">
         <p className="text-xs font-bold text-[#F3F4F6] mb-2.5 tracking-tight">ROOT Workflow — Exam Allocation Pipeline</p>
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#D4B483] to-[#E2C79D] text-white font-semibold shadow-xs">
+          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#D4B483] to-[#E2C79D] text-[#111318] font-semibold shadow-xs">
             <span className="font-mono text-[10px] font-bold">01</span>
             <span>Schedule Exam</span>
           </div>
@@ -383,22 +383,30 @@ export default function RootExamsPage() {
                       {exam.subject_code}
                     </span>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                      exam.exam_subdivision === "MID_1"
-                        ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
+                      exam.exam_type === "SEM"
+                        ? exam.exam_subdivision === "SUPPLEMENTARY"
+                          ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
+                          : "bg-[#262130] text-[#D8B4FE] border-[#554869]"
                         : exam.exam_subdivision === "MID_2"
                         ? "bg-[#1E293B] text-[#93C5FD] border-[#475569]"
-                        : exam.exam_subdivision === "SUPPLEMENTARY"
-                        ? "bg-[#2E261B] text-[#FCD34D] border border-[#6B5335]"
-                        : "bg-[#262130] text-[#D8B4FE] border-[#554869]"
+                        : "bg-[#232730] text-[#D4B483] border-[#3F4756]"
                     }`}>
-                      {exam.exam_subdivision === "MID_1" && "MID-1 (2/Bench)"}
-                      {exam.exam_subdivision === "MID_2" && "MID-2 (2/Bench)"}
-                      {exam.exam_subdivision === "REGULAR" && "SEM Regular (1/Bench)"}
-                      {exam.exam_subdivision === "SUPPLEMENTARY" && "SEM Supply (1/Bench)"}
-                      {!exam.exam_subdivision && (exam.exam_type === "SEM" ? "SEM (1/Bench)" : "MID (2/Bench)")}
+                      {exam.exam_type === "SEM"
+                        ? exam.exam_subdivision === "SUPPLEMENTARY"
+                          ? "SEM Supply (1/Bench)"
+                          : "SEM Regular (1/Bench)"
+                        : exam.exam_subdivision === "MID_2"
+                        ? "MID-2 (2/Bench)"
+                        : "MID-1 (2/Bench)"}
                     </span>
                   </div>
-                  <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]">
+                  <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold border shrink-0 ${
+                    exam.status === "ACTIVE"
+                      ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
+                      : exam.status === "SCHEDULED"
+                      ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
+                      : "bg-[#232730] text-[#9CA3AF] border-[#3F4756]"
+                  }`}>
                     {exam.status}
                   </span>
                 </div>
@@ -435,20 +443,20 @@ export default function RootExamsPage() {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-[#2E333D] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+              <div className="pt-3 border-t border-[#2E333D] flex flex-wrap items-center justify-between gap-2.5">
                 {exam.status === "ACTIVE" ? (
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#86EFAC] bg-[#1C2D27] px-3 py-1.5 rounded-xl border border-[#3B5E52] shrink-0">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Live — {exam.allocated_students_count} Allocated
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#86EFAC] bg-[#1C2D27] px-2.5 py-1.5 rounded-xl border border-[#3B5E52] shrink-0">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>Live — {exam.allocated_students_count}</span>
                     </span>
                     <button
                       onClick={() => openLaunchModal(exam)}
                       title="Re-launch with specific branch or room"
-                      className="px-2.5 py-1.5 rounded-xl text-[#D4B483] hover:bg-[#232730] border border-[#3F4756] text-xs font-semibold flex items-center gap-1 transition shadow-2xs"
+                      className="px-2.5 py-1.5 rounded-xl text-[#D4B483] hover:bg-[#232730] border border-[#3F4756] text-[11px] font-semibold flex items-center gap-1 transition shadow-2xs shrink-0"
                     >
                       <Rocket className="h-3 w-3 text-[#D4B483]" />
-                      <span className="text-[10px]">Re-Launch</span>
+                      <span>Re-Launch</span>
                     </button>
                   </div>
                 ) : (
@@ -770,7 +778,7 @@ export default function RootExamsPage() {
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-[#2E333D]">
               <div className="flex items-center gap-2.5">
-                <div className="h-9 w-9 rounded-2xl bg-gradient-to-tr from-[#D4B483] to-[#E2C79D] text-white flex items-center justify-center shadow-xs">
+                <div className="h-9 w-9 rounded-2xl bg-gradient-to-tr from-[#D4B483] to-[#E2C79D] text-[#111318] flex items-center justify-center shadow-xs">
                   <Rocket className="h-5 w-5" />
                 </div>
                 <div>
@@ -892,7 +900,7 @@ export default function RootExamsPage() {
                 <div className="p-4 rounded-2xl bg-[#111318]/80 border border-[#2E333D] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-[#F3F4F6]">
-                      <Layers className="h-4 w-4 text-indigo-600" />
+                      <Layers className="h-4 w-4 text-[#D4B483]" />
                       <span>1. Select Academic Branch (Department)</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px]">
@@ -936,7 +944,7 @@ export default function RootExamsPage() {
                             className="flex items-center gap-1.5 flex-1 text-left min-w-0"
                           >
                             {isSelected ? (
-                              <CheckSquare className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                              <CheckSquare className="h-3.5 w-3.5 text-[#93C5FD] shrink-0" />
                             ) : (
                               <Square className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
                             )}
@@ -949,7 +957,7 @@ export default function RootExamsPage() {
                             className={`text-[9.5px] px-1.5 py-0.5 rounded transition shrink-0 ml-1 ${
                               isSelected && selectedBranches.length === 1
                                 ? "bg-[#232730] text-[#D4B483] font-bold"
-                                : "text-[#6B7280] hover:text-indigo-600 hover:bg-[#1A1D24]"
+                                : "text-[#9CA3AF] hover:text-[#D4B483] hover:bg-[#1A1D24]"
                             }`}
                           >
                             Only
@@ -1003,7 +1011,7 @@ export default function RootExamsPage() {
                       {rooms.map((rm) => {
                         const isChecked = selectedRoomIds.includes(rm.id);
                         const isSem = launchExamType === "SEM";
-                        const cap = isSem ? 24 : rm.capacity;
+                        const cap = isSem ? (rm.total_benches || 32) : rm.capacity;
                         return (
                           <div
                             key={rm.id}
@@ -1053,7 +1061,7 @@ export default function RootExamsPage() {
                     <span className="font-bold text-[#F3F4F6]">
                       Capacity: {selectedRoomIds.reduce((acc, id) => {
                         const r = rooms.find((rm) => rm.id === id);
-                        return acc + (launchExamType === "SEM" ? 24 : (r?.capacity || 48));
+                        return acc + (launchExamType === "SEM" ? (r?.total_benches || 32) : (r?.capacity || 64));
                       }, 0)} seats
                     </span>
                   </div>
@@ -1076,7 +1084,7 @@ export default function RootExamsPage() {
                         }`}
                       >
                         <div className="text-[11px]">Mid Exam (MID)</div>
-                        <div className="text-[9.5px] opacity-80">Dual 2/Bench (48/Hall)</div>
+                        <div className="text-[9.5px] opacity-80">Dual 2/Bench (64/Hall)</div>
                       </button>
                       <button
                         type="button"
@@ -1088,7 +1096,7 @@ export default function RootExamsPage() {
                         }`}
                       >
                         <div className="text-[11px]">Semester (SEM)</div>
-                        <div className="text-[9.5px] opacity-80">Single 1/Bench (24/Hall)</div>
+                        <div className="text-[9.5px] opacity-80">Single 1/Bench (32/Hall)</div>
                       </button>
                     </div>
                   </div>
@@ -1134,7 +1142,7 @@ export default function RootExamsPage() {
                 </div>
 
                 {/* 5. Mobile Notification Guarantee Callout Banner */}
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-50 via-indigo-50 to-blue-50 border border-[#3F4756]/90 shadow-2xs space-y-2">
+                <div className="p-4 rounded-2xl bg-[#232730] border border-[#3F4756] shadow-2xs space-y-2">
                   <div className="flex items-center gap-2 font-bold text-[#F3F4F6] text-xs">
                     <Smartphone className="h-4 w-4 text-[#D4B483] shrink-0" />
                     <span>Instant Mobile Notification Dispatch (Students &amp; Invigilators)</span>

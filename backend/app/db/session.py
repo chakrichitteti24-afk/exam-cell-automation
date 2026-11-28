@@ -54,6 +54,8 @@ if settings.DATABASE_URL.startswith("sqlite"):
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute("PRAGMA temp_store=MEMORY")
         cursor.execute("PRAGMA mmap_size=3000000000")
+        cursor.execute("PRAGMA foreign_keys=ON")   # H8: enforce FK integrity
+        cursor.execute("PRAGMA busy_timeout=15000") # H8: 15s busy wait instead of immediate error
         cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

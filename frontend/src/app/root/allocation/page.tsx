@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Grid3X3,
   Sliders,
@@ -37,13 +38,18 @@ import {
 } from "@/lib/api";
 import { RoomSeatingMatrix } from "@/types";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
+import { useToast } from "@/components/ui/ToastProvider";
 import Link from "next/link";
 
-export default function RootAllocationPage() {
+function RootAllocationContent() {
+  const searchParams = useSearchParams();
+  const { toast } = useToast();
   const [exams, setExams] = useState<ApiExam[]>([]);
   const [rooms, setRooms] = useState<ApiRoom[]>([]);
   const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
   const [departments, setDepartments] = useState<ApiDepartment[]>([]);
+  const [totalRegisteredStudents, setTotalRegisteredStudents] = useState<number>(0);
+  const [deptStudentCounts, setDeptStudentCounts] = useState<Record<string, number>>({});
   const [selectedRoomIds, setSelectedRoomIds] = useState<number[]>([]);
   const availableBranches = departments.length > 0 ? departments.map((d) => d.code) : ["CSE", "ECE", "EEE", "MECH", "CIVIL", "MBA"];
   const [selectedBranches, setSelectedBranches] = useState<string[]>(["CSE", "ECE", "EEE", "MECH", "CIVIL", "MBA"]);
@@ -78,6 +84,7 @@ export default function RootAllocationPage() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [isSaved, setIsSaved] = useState(false);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  const [seatInteractionMode, setSeatInteractionMode] = useState<"INSPECT" | "SWAP">("INSPECT");
 
   // Exams available for multi-exam concurrent session
   const departmentalExams = exams.filter((e) => e.status !== "COMPLETED");
@@ -86,21 +93,32 @@ export default function RootAllocationPage() {
   useEffect(() => {
     async function initData() {
       try {
-        const [exList, rmList, invList, deptList] = await Promise.all([
+        const [exList, rmList, invList, deptList, sysStatus, firstStudentsBatch] = await Promise.all([
           api.exams.list(),
           api.rooms.list(),
           api.invigilators.list().catch(() => [] as ApiInvigilator[]),
           api.departments.list().catch(() => [] as ApiDepartment[]),
+          api.system.getStatus().catch(() => null),
+          api.students.list({ limit: 500 }).catch(() => []),
         ]);
         setExams(exList);
         setRooms(rmList);
-        // By default, select the first examination hall for immediate preview (instead of silently checking all 22 halls)
         setSelectedRoomIds(rmList.map((r) => r.id));
         setInvigilators(invList);
         setDepartments(deptList);
         if (deptList.length > 0) {
           setSelectedBranches(deptList.map((d) => d.code));
         }
+
+        const counts: Record<string, number> = {};
+        firstStudentsBatch.forEach((st) => {
+          const code = st.department_code || "GEN";
+          counts[code] = (counts[code] || 0) + 1;
+        });
+        setDeptStudentCounts(counts);
+        setTotalRegisteredStudents(
+          sysStatus?.records_summary?.students ?? firstStudentsBatch.length
+        );
 
         if (exList.length > 0) {
           const activeEx = exList.find((e) => e.status === "ACTIVE") || exList[0];
@@ -116,11 +134,32 @@ export default function RootAllocationPage() {
           setActiveRoomId(rmList[0].id);
         }
       } catch (err) {
-        console.error("Failed to load exams or rooms:", err);
+        toast({
+          title: "Failed to Load Allocation Data",
+          description: err instanceof Error ? err.message : "Could not load exams or rooms.",
+          variant: "error",
+        });
       }
     }
     initData();
-  }, []);
+  }, [toast]);
+
+  // Pre-select room from URL search params (?room=id or ?roomNumber=code)
+  const paramRoomId = searchParams.get("room");
+  const paramRoomNumber = searchParams.get("roomNumber");
+  useEffect(() => {
+    if (rooms.length === 0) return;
+    if (!paramRoomId && !paramRoomNumber) return;
+    const matched = paramRoomId
+      ? rooms.find((r) => r.id === Number(paramRoomId))
+      : rooms.find(
+          (r) => r.room_number.toLowerCase() === (paramRoomNumber || "").trim().toLowerCase()
+        );
+    if (matched) {
+      setSelectedRoomIds((prev) => (prev.includes(matched.id) ? prev : [...prev, matched.id]));
+      setActiveRoomId(matched.id);
+    }
+  }, [rooms, paramRoomId, paramRoomNumber]);
 
   // Strictly filter only the rooms that have been explicitly selected
   
@@ -428,19 +467,30 @@ export default function RootAllocationPage() {
         setSelectedExamId(displayExamId);
       }
       if (targetRoomId && displayExamId) {
-        const updatedApiMatrix = await api.allocation.getRoomMatrix(targetRoomId, displayExamId);
+        const [updatedApiMatrix, sum] = await Promise.all([
+          api.allocation.getRoomMatrix(targetRoomId, displayExamId),
+          api.allocation.getSummary(),
+        ]);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
+        setSummary(sum);
       } else {
         setCurrentMatrix(null);
+        const sum = await api.allocation.getSummary();
+        setSummary(sum);
       }
 
-      // Reload summary
-      const sum = await api.allocation.getSummary();
-      setSummary(sum);
-
       setGenerationStep(5);
+      toast({
+        title: "Seating Allocation Generated",
+        description: `Successfully seated candidates across ${roomIdsToAllocate.length} selected hall(s).`,
+        variant: "success",
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Allocation generation failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        title: "Allocation Generation Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
     } finally {
       setIsGenerating(false);
       setGenerationStep(0);
@@ -517,23 +567,29 @@ export default function RootAllocationPage() {
         setSelectedExamId(displayExamId);
       }
       if (targetRoomId && displayExamId) {
-        const updatedApiMatrix = await api.allocation.getRoomMatrix(targetRoomId, displayExamId);
+        const [updatedApiMatrix, sum] = await Promise.all([
+          api.allocation.getRoomMatrix(targetRoomId, displayExamId),
+          api.allocation.getSummary(),
+        ]);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
+        setSummary(sum);
       } else {
         setCurrentMatrix(null);
+        const sum = await api.allocation.getSummary();
+        setSummary(sum);
       }
-      const sum = await api.allocation.getSummary();
-      setSummary(sum);
 
-      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Notice", body: `Examination Session Successfully Launched!\n\n` +
-        `• Session Status: ACTIVE\n` +
-        `• Total Candidates Seated: ${res.total_students_allocated}\n` +
-        `• Halls Utilized: ${res.rooms_utilized}\n` +
-        `• Branch-Mixing Compliance: ${res.branch_mixing_compliance_percent}%\n` +
-        `• Hall Invigilators Deployed: ${res.duty_roster.length} rooms\n` +
-        `• Mobile Notifications Broadcast: Successfully delivered Hall, Bench & Seat details to student mobiles!` } }));
+      toast({
+        title: "Examination Session Launched",
+        description: `${res.total_students_allocated} candidates seated across ${res.rooms_utilized} halls (${res.branch_mixing_compliance_percent}% branch mixing).`,
+        variant: "success",
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Launch failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        title: "Session Launch Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
     } finally {
       setIsGenerating(false);
       setGenerationStep(0);
@@ -612,13 +668,48 @@ export default function RootAllocationPage() {
         target_seat_id: targetSeatId,
         exam_id: activeExamId,
       });
-      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Seats successfully swapped!" } }));
       if (activeRoomId && selectedExamId) {
         const updatedApiMatrix = await api.allocation.getRoomMatrix(activeRoomId, selectedExamId);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, selectedExamId));
       }
+      toast({
+        title: "Seats swapped",
+        description: res.message || "Bench coordinates updated.",
+        variant: "success",
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            try {
+              await api.allocation.swapSeats({
+                source_seat_id: targetSeatId,
+                target_seat_id: sourceSeatId,
+                exam_id: activeExamId,
+              });
+              if (activeRoomId && selectedExamId) {
+                const reverted = await api.allocation.getRoomMatrix(activeRoomId, selectedExamId);
+                setCurrentMatrix(mapApiMatrixToRoomMatrix(reverted, selectedExamId));
+              }
+              toast({
+                title: "Swap undone",
+                description: "Students returned to their previous seats.",
+                variant: "info",
+              });
+            } catch (undoErr: unknown) {
+              toast({
+                title: "Undo swap failed",
+                description: undoErr instanceof Error ? undoErr.message : "Could not revert swap.",
+                variant: "error",
+              });
+            }
+          },
+        },
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Seat swap failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        title: "Seat swap failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
       throw err;
     }
   };
@@ -984,6 +1075,75 @@ export default function RootAllocationPage() {
           )}
         </div>
 
+        {/* ── Pre-Allocation Capacity & Branch-Skew Readiness Meter ── */}
+        {(() => {
+          const selectedRoomsCapacity = rooms
+            .filter((r) => selectedRoomIds.includes(r.id))
+            .reduce((acc, r) => acc + (isSemMode ? (r.total_benches || 32) : (r.capacity || 64)), 0);
+
+          const hasDeptBreakdown = Object.keys(deptStudentCounts).length > 0;
+          const selectedStudentsEstimate = hasDeptBreakdown
+            ? selectedBranches.reduce((sum, code) => sum + (deptStudentCounts[code] || 0), 0)
+            : totalRegisteredStudents;
+          const effectiveCandidateCount =
+            totalRegisteredStudents > Object.values(deptStudentCounts).reduce((a, b) => a + b, 0) &&
+            selectedBranches.length === availableBranches.length
+              ? totalRegisteredStudents
+              : selectedStudentsEstimate;
+
+          const deficit = Math.max(0, effectiveCandidateCount - selectedRoomsCapacity);
+          const topBranchEntry = selectedBranches
+            .map((b) => ({ code: b, count: deptStudentCounts[b] || 0 }))
+            .sort((a, b) => b.count - a.count)[0];
+          const isSingleBranchSkew =
+            strictBranchMixing &&
+            !isSemMode &&
+            effectiveCandidateCount > 0 &&
+            (selectedBranches.length === 1 ||
+              (topBranchEntry && topBranchEntry.count > effectiveCandidateCount * 0.6));
+
+          const utilizationPct =
+            selectedRoomsCapacity > 0
+              ? Math.min(100, Math.round((effectiveCandidateCount / selectedRoomsCapacity) * 100))
+              : 0;
+
+          return (
+            <div
+              className={`p-3.5 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                deficit > 0 || isSingleBranchSkew
+                  ? "bg-[#2E261B]/45 border-[#6B5335] text-[#FCD34D]"
+                  : "bg-[#1C2D27]/35 border-[#3B5E52] text-[#86EFAC]"
+              }`}
+            >
+              <div className="space-y-1 flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 font-bold">
+                  <span>
+                    Pre-Allocation Readiness: {effectiveCandidateCount} Candidates vs {selectedRoomsCapacity} Selected Seats
+                  </span>
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#111318]/70 border border-current/20">
+                    {utilizationPct}% Fill
+                  </span>
+                </div>
+                <p className="text-[11px] opacity-90">
+                  {deficit > 0
+                    ? `⚠️ Capacity deficit of ${deficit} seat(s). Select additional rooms or enable more halls before executing.`
+                    : isSingleBranchSkew
+                    ? `⚠️ Branch skew detected (${selectedBranches.length === 1 ? `only ${selectedBranches[0]} selected` : `${topBranchEntry?.code} is >60% of pool`}). Cross-branch mixing may require same-branch fallbacks.`
+                    : `✓ Sufficient hall capacity (${selectedRoomsCapacity - effectiveCandidateCount} buffer seats) and balanced branch distribution ready.`}
+                </p>
+              </div>
+              <div className="w-full sm:w-44 h-2 rounded-full bg-[#111318] border border-[#2E333D] overflow-hidden shrink-0">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    deficit > 0 ? "bg-[#F87171]" : isSingleBranchSkew ? "bg-[#FCD34D]" : "bg-[#86EFAC]"
+                  }`}
+                  style={{ width: `${utilizationPct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })()}
+
         {/* ── KPI Metrics Strip (4 Sleek Cards) ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
@@ -1154,6 +1314,31 @@ export default function RootAllocationPage() {
                   <span>Manage / Add Faculty</span>
                 </Link>
 
+                <div className="inline-flex items-center rounded-xl bg-[#111318] border border-[#2E333D] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setSeatInteractionMode("INSPECT")}
+                    className={`h-8 px-3 rounded-lg font-semibold transition ${
+                      seatInteractionMode === "INSPECT"
+                        ? "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
+                        : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                    }`}
+                  >
+                    Inspect Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSeatInteractionMode("SWAP")}
+                    className={`h-8 px-3 rounded-lg font-semibold transition ${
+                      seatInteractionMode === "SWAP"
+                        ? "bg-[#D4B483] text-[#111318] font-bold"
+                        : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                    }`}
+                  >
+                    {seatInteractionMode === "SWAP" ? "Swap Mode Active" : "Start Swap"}
+                  </button>
+                </div>
+
                 <button
                   onClick={() => window.print()}
                   disabled={!currentMatrix || currentMatrix.allocatedCount === 0}
@@ -1172,7 +1357,7 @@ export default function RootAllocationPage() {
                 interactive={true}
                 highlightRollNumber={undefined}
                 onUpdateAttendance={handleUpdateAttendance}
-                allowManualOverride={true}
+                allowManualOverride={seatInteractionMode === "SWAP"}
                 onSwapSeats={handleSwapSeats}
                 invigilatorName={activeRoomInvigilator ? `${activeRoomInvigilator.name} (${activeRoomInvigilator.department_code || "Faculty"})` : undefined}
                 examDate={activeExamObj?.exam_date}
@@ -1457,5 +1642,19 @@ export default function RootAllocationPage() {
       )}
 
     </div>
+  );
+}
+
+export default function RootAllocationPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 text-center text-xs text-[#9CA3AF] bg-[#1A1D24] border border-[#2E333D] rounded-2xl">
+          Loading seating allocation studio...
+        </div>
+      }
+    >
+      <RootAllocationContent />
+    </Suspense>
   );
 }

@@ -41,9 +41,11 @@ export default function StudentLayout({
                     </span>
                   </div>
                   <p className="text-[11px] text-[#9CA3AF] truncate font-medium mt-0.5">
-                    {user?.metadata?.department === "MBA"
-                      ? "MBA"
-                      : `B.Tech ${user?.metadata?.department || "General"}`}{" "}
+                    {user?.metadata?.department
+                      ? user.metadata.department === "MBA"
+                        ? "MBA"
+                        : `B.Tech ${user.metadata.department}`
+                      : "Examination Portal"}{" "}
                     • Verified Candidate
                   </p>
                 </div>
@@ -77,7 +79,7 @@ export default function StudentLayout({
             </div>
           </div>
 
-          <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+          <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 print:pb-0">
             {children}
           </main>
 

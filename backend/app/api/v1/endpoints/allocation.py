@@ -129,22 +129,23 @@ def get_room_seating_matrix(
     for seat in all_seats:
         seat_map[seat.bench_id].append(seat)
 
-    # Bulk fetch allocations for this room and exams
-    allocs = db.execute(
-        select(StudentAllocation).where(
-            StudentAllocation.room_id == room.id,
+    # Check total allocation count for concurrent_exam_ids; if 0, return empty matrix (no stale fallback)
+    total_session_allocs = db.execute(
+        select(func.count(StudentAllocation.id)).where(
             StudentAllocation.exam_id.in_(concurrent_exam_ids)
         )
-    ).scalars().all()
+    ).scalar() or 0
 
-    # Smart fallback: if room has allocations for other concurrent exams in this room, load them
-    if not allocs:
-        room_allocs = db.execute(
-            select(StudentAllocation).where(StudentAllocation.room_id == room.id)
+    # Bulk fetch allocations for this room and concurrent exams
+    if total_session_allocs > 0:
+        allocs = db.execute(
+            select(StudentAllocation).where(
+                StudentAllocation.room_id == room.id,
+                StudentAllocation.exam_id.in_(concurrent_exam_ids)
+            )
         ).scalars().all()
-        if room_allocs:
-            allocs = room_allocs
-            concurrent_exam_ids = list({a.exam_id for a in allocs})
+    else:
+        allocs = []
     alloc_map = {a.seat_id: a for a in allocs}
 
     # Bulk fetch related data
@@ -488,14 +489,19 @@ def get_door_notice_report(
     # Sort students by bench_number, seat_number
     students_list.sort(key=lambda s: (s.bench_number, s.seat_number))
 
+    exam_type = (getattr(exam, "exam_type", None) or "MID").upper()
+    default_subdiv = "REGULAR" if exam_type == "SEM" else "MID_1"
+    exam_subdivision = (getattr(exam, "exam_subdivision", None) or default_subdiv).upper()
+    exam_title = f"{exam_type} - {exam_subdivision}"
+
     return DoorNoticeResponse(
         institution_name="Gokula Krishna College of Engineering",
-        exam_title="End Semester Examinations",
+        exam_title=exam_title,
         subject_code=exam.subject_code,
         subject_name=exam.subject_name,
         exam_date=exam.exam_date,
-        exam_type=getattr(exam, "exam_type", "MID"),
-        exam_subdivision=getattr(exam, "exam_subdivision", "MID_1"),
+        exam_type=exam_type,
+        exam_subdivision=exam_subdivision,
         time_slot=f"{exam.start_time} - {exam.end_time}",
         room_number=room.room_number,
         block=room.block,
@@ -518,7 +524,9 @@ def get_allocation_global_summary(
     """
     total_students_allocated = db.execute(select(func.count(StudentAllocation.id))).scalar() or 0
     total_students_enrolled = db.execute(select(func.count(Student.id))).scalar() or 0
-    total_active_exams = db.execute(select(func.count(Exam.id))).scalar() or 0
+    total_active_exams = db.execute(
+        select(func.count(Exam.id)).where(Exam.status == "ACTIVE")
+    ).scalar() or 0
     total_rooms_available = db.execute(select(func.count(Room.id))).scalar() or 0
 
     # Room occupancy via SQL aggregation
@@ -529,13 +537,44 @@ def get_allocation_global_summary(
     room_occupancy: Dict[int, int] = {row[0]: row[1] for row in occupancy_rows}
     total_rooms_utilized = len(room_occupancy)
 
+    # Compute actual branch-mixing & SEM single-seater compliance across occupied benches
+    compliance = 0.0
+    if total_students_allocated > 0:
+        from collections import defaultdict
+        alloc_rows = db.execute(
+            select(
+                StudentAllocation.bench_id,
+                Student.department_id,
+                Exam.exam_date,
+                Exam.session,
+                Exam.exam_type,
+            )
+            .join(Student, Student.id == StudentAllocation.student_id)
+            .join(Exam, Exam.id == StudentAllocation.exam_id)
+        ).all()
+        benches_grouped: Dict[tuple, List[tuple]] = defaultdict(list)
+        for bench_id, dept_id, ex_date, ex_session, ex_type in alloc_rows:
+            benches_grouped[(ex_date, ex_session, bench_id)].append((dept_id, (ex_type or "MID").upper()))
+
+        occupied_benches = len(benches_grouped)
+        compliant_benches = 0
+        for entries in benches_grouped.values():
+            if len(entries) == 1:
+                compliant_benches += 1
+            else:
+                has_sem = any(ex_t == "SEM" for _, ex_t in entries)
+                dept_ids = [d_id for d_id, _ in entries]
+                if not has_sem and len(set(dept_ids)) == len(dept_ids):
+                    compliant_benches += 1
+        compliance = round((compliant_benches / occupied_benches) * 100.0, 1) if occupied_benches > 0 else 0.0
+
     return {
         "total_students_allocated": total_students_allocated,
         "total_students_enrolled": total_students_enrolled,
         "total_active_exams": total_active_exams,
         "total_rooms_utilized": total_rooms_utilized,
         "total_rooms_available": total_rooms_available,
-        "branch_mixing_compliance_percent": 100.0 if total_students_allocated > 0 else 0.0,
+        "branch_mixing_compliance_percent": compliance,
         "room_occupancy": room_occupancy
     }
 
@@ -586,6 +625,9 @@ def manual_swap_seats(
     Manual Override: Swap or move candidates between two seats in the 2D grid.
     Restricted to ROOT administrators.
     """
+    if payload.source_seat_id == payload.target_seat_id:
+        raise HTTPException(status_code=400, detail="Source and target seats must be different.")
+
     seat1 = db.execute(select(Seat).where(Seat.id == payload.source_seat_id)).scalar_one_or_none()
     seat2 = db.execute(select(Seat).where(Seat.id == payload.target_seat_id)).scalar_one_or_none()
     if not seat1 or not seat2:
@@ -593,18 +635,99 @@ def manual_swap_seats(
 
     bench1 = db.execute(select(Bench).where(Bench.id == seat1.bench_id)).scalar_one_or_none()
     bench2 = db.execute(select(Bench).where(Bench.id == seat2.bench_id)).scalar_one_or_none()
+    if not bench1 or not bench2:
+        raise HTTPException(status_code=404, detail="Bench for one or both seats not found.")
+
+    # Resolve all concurrent exams sharing the same (exam_date, session)
+    concurrent_exam_ids: List[int] = []
+    base_exam = None
+    if payload.exam_id:
+        concurrent_exam_ids = [payload.exam_id]
+        base_exam = db.execute(select(Exam).where(Exam.id == payload.exam_id)).scalar_one_or_none()
+        if base_exam:
+            session_exams = db.execute(
+                select(Exam.id).where(
+                    Exam.exam_date == base_exam.exam_date,
+                    Exam.session == base_exam.session
+                )
+            ).scalars().all()
+            if session_exams:
+                concurrent_exam_ids = list(session_exams)
 
     alloc1_query = select(StudentAllocation).where(StudentAllocation.seat_id == seat1.id)
     alloc2_query = select(StudentAllocation).where(StudentAllocation.seat_id == seat2.id)
-    if payload.exam_id:
-        alloc1_query = alloc1_query.where(StudentAllocation.exam_id == payload.exam_id)
-        alloc2_query = alloc2_query.where(StudentAllocation.exam_id == payload.exam_id)
+    if concurrent_exam_ids:
+        alloc1_query = alloc1_query.where(StudentAllocation.exam_id.in_(concurrent_exam_ids))
+        alloc2_query = alloc2_query.where(StudentAllocation.exam_id.in_(concurrent_exam_ids))
 
     alloc1 = db.execute(alloc1_query).scalars().first()
     alloc2 = db.execute(alloc2_query).scalars().first()
 
     if not alloc1 and not alloc2:
         raise HTTPException(status_code=400, detail="Cannot swap: both selected seats are currently vacant.")
+
+    # Validate SEM single-seater / isolation & branch-mixing rules on both affected benches post-swap
+    bench_ids_to_check = list({bench1.id, bench2.id})
+    bench_allocs_stmt = select(StudentAllocation).where(StudentAllocation.bench_id.in_(bench_ids_to_check))
+    if concurrent_exam_ids:
+        bench_allocs_stmt = bench_allocs_stmt.where(StudentAllocation.exam_id.in_(concurrent_exam_ids))
+    bench_allocs = db.execute(bench_allocs_stmt).scalars().all()
+
+    involved_seat_ids = list({a.seat_id for a in bench_allocs} | {seat1.id, seat2.id})
+    involved_student_ids = list({a.student_id for a in bench_allocs})
+    involved_exam_ids = list({a.exam_id for a in bench_allocs} | ({base_exam.id} if base_exam else set()))
+
+    seat_map = {s.id: s for s in db.execute(select(Seat).where(Seat.id.in_(involved_seat_ids))).scalars().all()}
+    student_map = {s.id: s for s in db.execute(select(Student).where(Student.id.in_(involved_student_ids))).scalars().all()} if involved_student_ids else {}
+    exam_map = {e.id: e for e in db.execute(select(Exam).where(Exam.id.in_(involved_exam_ids))).scalars().all()} if involved_exam_ids else {}
+    dept_map = {d.id: d.code for d in db.execute(select(Department)).scalars().all()}
+    bench_map = {bench1.id: bench1, bench2.id: bench2}
+
+    from collections import defaultdict
+    post_swap_benches: Dict[int, List[tuple]] = defaultdict(list)
+    for a in bench_allocs:
+        if alloc1 and a.id == alloc1.id:
+            target_bench_id, target_seat = bench2.id, seat2
+        elif alloc2 and a.id == alloc2.id:
+            target_bench_id, target_seat = bench1.id, seat1
+        else:
+            target_bench_id = a.bench_id
+            target_seat = seat_map.get(a.seat_id)
+
+        st_obj = student_map.get(a.student_id)
+        ex_obj = exam_map.get(a.exam_id)
+        if target_seat and st_obj and ex_obj:
+            post_swap_benches[target_bench_id].append((a, target_seat, st_obj, ex_obj))
+
+    base_is_sem = bool(base_exam and (getattr(base_exam, "exam_type", "MID") or "MID").upper() == "SEM")
+    for bid, occupants in post_swap_benches.items():
+        bench_num = bench_map[bid].bench_number if bid in bench_map else bid
+        has_sem_occupant = base_is_sem or any(
+            (getattr(ex_obj, "exam_type", "MID") or "MID").upper() == "SEM"
+            for _, _, _, ex_obj in occupants
+        )
+        if has_sem_occupant:
+            if len(occupants) > 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"SEM isolation violation: Semester examination candidates cannot share Bench #{bench_num} with another student."
+                )
+            if occupants[0][1].seat_number != 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"SEM single-seater policy violation: Seat 02 on Bench #{bench_num} must remain vacant for semester examinations."
+                )
+        elif len(occupants) >= 2:
+            for i in range(len(occupants)):
+                for j in range(i + 1, len(occupants)):
+                    st_a = occupants[i][2]
+                    st_b = occupants[j][2]
+                    if st_a.department_id == st_b.department_id:
+                        dept_code = dept_map.get(st_a.department_id, str(st_a.department_id))
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Branch-mixing violation: Cannot seat two {dept_code} students together on Bench #{bench_num}."
+                        )
 
     if alloc1 and alloc2:
         st1_id = alloc1.student_id

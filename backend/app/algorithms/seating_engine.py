@@ -1,6 +1,6 @@
 from typing import List, Dict, Optional, Tuple, Set
 from sqlalchemy.orm import Session
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, and_, or_
 from app.models.exam import Exam, ExamStudent
 from app.models.academic import Student, Department, Invigilator
 from app.models.infrastructure import Room, Bench, Seat
@@ -37,8 +37,68 @@ class SeatingEngine:
         arrangement_direction: str = "COLUMN_WISE",
         auto_assign_invigilators: bool = True,
         invigilator_id: Optional[int] = None,
-        shuffle_students: bool = False
+        shuffle_students: bool = False,
+        dry_run: bool = False
     ) -> AllocationRunSummary:
+        result = self._execute_allocation(
+            exam_id=exam_id,
+            exam_ids=exam_ids,
+            room_ids=room_ids,
+            department_codes=department_codes,
+            exam_type=exam_type,
+            exam_subdivision=exam_subdivision,
+            strategy=strategy,
+            arrangement_direction=arrangement_direction,
+            auto_assign_invigilators=auto_assign_invigilators,
+            invigilator_id=invigilator_id,
+            shuffle_students=shuffle_students,
+            dry_run=dry_run
+        )
+        return result["summary"]
+
+    def preview_allocation(
+        self,
+        exam_id: Optional[int] = None,
+        exam_ids: Optional[List[int]] = None,
+        room_ids: Optional[List[int]] = None,
+        department_codes: Optional[List[str]] = None,
+        exam_type: Optional[str] = None,
+        exam_subdivision: Optional[str] = None,
+        strategy: str = "STRICT_ALTERNATE_BRANCH",
+        arrangement_direction: str = "COLUMN_WISE",
+        shuffle_students: bool = False
+    ) -> Dict:
+        """Simulate seating allocation without persisting any database changes."""
+        return self._execute_allocation(
+            exam_id=exam_id,
+            exam_ids=exam_ids,
+            room_ids=room_ids,
+            department_codes=department_codes,
+            exam_type=exam_type,
+            exam_subdivision=exam_subdivision,
+            strategy=strategy,
+            arrangement_direction=arrangement_direction,
+            auto_assign_invigilators=False,
+            invigilator_id=None,
+            shuffle_students=shuffle_students,
+            dry_run=True
+        )
+
+    def _execute_allocation(
+        self,
+        exam_id: Optional[int] = None,
+        exam_ids: Optional[List[int]] = None,
+        room_ids: Optional[List[int]] = None,
+        department_codes: Optional[List[str]] = None,
+        exam_type: Optional[str] = None,
+        exam_subdivision: Optional[str] = None,
+        strategy: str = "STRICT_ALTERNATE_BRANCH",
+        arrangement_direction: str = "COLUMN_WISE",
+        auto_assign_invigilators: bool = True,
+        invigilator_id: Optional[int] = None,
+        shuffle_students: bool = False,
+        dry_run: bool = False
+    ) -> Dict:
         # 1. Resolve Target Exams
         target_exam_ids: List[int] = []
         if exam_ids:
@@ -71,7 +131,13 @@ class SeatingEngine:
         if not registered_records:
             # If no junction table records, map students to exam by department or fallback
             if len(target_exam_ids) > 1:
-                target_semesters = list({ex.semester for ex in exams})
+                target_semesters_set: Set[int] = set()
+                for ex in exams:
+                    if getattr(ex, "semesters", None):
+                        target_semesters_set.update(ex.semesters)
+                    elif ex.semester is not None:
+                        target_semesters_set.add(ex.semester)
+                target_semesters = list(target_semesters_set) or [primary_exam.semester]
                 all_students = self.db.execute(
                     select(Student, Department.code)
                     .join(Department, Department.id == Student.department_id)
@@ -80,8 +146,10 @@ class SeatingEngine:
                 registered_records = []
                 for student, dept_code in all_students:
                     d_clean = dept_code.strip().upper()
+                    same_sem_exams = [ex for ex in exams if ex.semester is None or ex.semester == student.semester]
+                    candidate_exams = same_sem_exams or exams
                     matched_exam = None
-                    for ex in exams:
+                    for ex in candidate_exams:
                         code = ex.subject_code.strip().upper()
                         if (d_clean == "CIVIL" and code.startswith("CE")) or \
                            (d_clean == "MECH" and code.startswith("ME")) or \
@@ -89,7 +157,7 @@ class SeatingEngine:
                             matched_exam = ex
                             break
                     if not matched_exam:
-                        matched_exam = primary_exam
+                        matched_exam = candidate_exams[0]
                     registered_records.append((student, dept_code, matched_exam.id, matched_exam.subject_code))
             else:
                 stmt = (
@@ -140,30 +208,67 @@ class SeatingEngine:
         if not rooms:
             raise ValueError("No available examination rooms found for the selected room criteria.")
 
-        # 4. Remove existing allocations strictly for the exams being allocated
-        # Prevents unintended wiping of other concurrent exams in different rooms/slots
-        self.db.execute(
-            delete(AttendanceRecord).where(
-                AttendanceRecord.exam_id.in_(target_exam_ids)
+        # 4. Remove existing allocations for target exams AND any concurrent-slot exams in the selected rooms
+        # Prevents ghost allocations / seat double-booking across concurrent runs in the same (exam_date, session)
+        if not dry_run:
+            selected_room_ids = [r.id for r in rooms]
+            slot_pairs = {(ex.exam_date, ex.session) for ex in exams if ex.exam_date and ex.session}
+            same_slot_exam_ids: List[int] = list(target_exam_ids)
+            if slot_pairs:
+                slot_conditions = [
+                    and_(Exam.exam_date == dt, Exam.session == sess)
+                    for dt, sess in slot_pairs
+                ]
+                slot_exam_rows = self.db.execute(
+                    select(Exam.id).where(or_(*slot_conditions))
+                ).scalars().all()
+                if slot_exam_rows:
+                    same_slot_exam_ids = list(set(same_slot_exam_ids) | set(slot_exam_rows))
+
+            self.db.execute(
+                delete(AttendanceRecord).where(
+                    or_(
+                        AttendanceRecord.exam_id.in_(target_exam_ids),
+                        and_(
+                            AttendanceRecord.room_id.in_(selected_room_ids),
+                            AttendanceRecord.exam_id.in_(same_slot_exam_ids),
+                        ),
+                    )
+                )
             )
-        )
-        self.db.execute(
-            delete(StudentAllocation).where(
-                StudentAllocation.exam_id.in_(target_exam_ids)
+            self.db.execute(
+                delete(StudentAllocation).where(
+                    or_(
+                        StudentAllocation.exam_id.in_(target_exam_ids),
+                        and_(
+                            StudentAllocation.room_id.in_(selected_room_ids),
+                            StudentAllocation.exam_id.in_(same_slot_exam_ids),
+                        ),
+                    )
+                )
             )
-        )
-        self.db.execute(
-            delete(InvigilatorAllocation).where(
-                InvigilatorAllocation.exam_id.in_(target_exam_ids)
+            self.db.execute(
+                delete(InvigilatorAllocation).where(
+                    or_(
+                        InvigilatorAllocation.exam_id.in_(target_exam_ids),
+                        and_(
+                            InvigilatorAllocation.room_id.in_(selected_room_ids),
+                            InvigilatorAllocation.exam_id.in_(same_slot_exam_ids),
+                        ),
+                    )
+                )
             )
-        )
-        self.db.commit()
+            self.db.commit()
 
         # 5. Execute Seating Allocation
+        total_registered_students = sum(len(pool) for pool in branch_pools.values())
+        dept_id_to_code = {d.id: d.code for d in self.db.execute(select(Department)).scalars().all()}
         allocations_to_add: List[StudentAllocation] = []
         assigned_student_ids = set()
         room_allocation_counts: Dict[str, int] = {}
         question_paper_breakdown: Dict[str, int] = {}
+        rooms_breakdown: List[Dict] = []
+        unused_rooms: List[Dict] = []
         total_benches_verified = 0
         total_mixed_benches = 0
         warnings: List[str] = []
@@ -243,11 +348,37 @@ class SeatingEngine:
 
             return None
 
+        # Pre-fetch all benches and seats in 2 bulk queries instead of ~600 per-bench queries
+        from collections import defaultdict
+        room_id_list = [r.id for r in rooms]
+        all_benches = (
+            self.db.execute(select(Bench).where(Bench.room_id.in_(room_id_list))).scalars().all()
+            if room_id_list
+            else []
+        )
+        benches_by_room: Dict[int, List[Bench]] = defaultdict(list)
+        bench_id_list: List[int] = []
+        for b in all_benches:
+            benches_by_room[b.room_id].append(b)
+            bench_id_list.append(b.id)
+
+        all_seats = (
+            self.db.execute(
+                select(Seat)
+                .where(Seat.bench_id.in_(bench_id_list))
+                .order_by(Seat.bench_id, Seat.seat_number)
+            )
+            .scalars()
+            .all()
+            if bench_id_list
+            else []
+        )
+        seats_by_bench: Dict[int, List[Seat]] = defaultdict(list)
+        for s in all_seats:
+            seats_by_bench[s.bench_id].append(s)
+
         for room in rooms:
-            benches = list(self.db.execute(
-                select(Bench)
-                .where(Bench.room_id == room.id)
-            ).scalars().all())
+            benches = list(benches_by_room.get(room.id, []))
 
             # Arrange benches based on configured direction
             norm_dir = (arrangement_direction or "COLUMN_WISE").upper()
@@ -263,6 +394,10 @@ class SeatingEngine:
                 benches.sort(key=lambda b: b.bench_number)
 
             room_alloc_count = 0
+            effective_room_cap = min(room.capacity or (len(benches) * (1 if is_sem else 2)), len(benches) * (1 if is_sem else 2))
+            room_dept_breakdown: Dict[str, int] = {}
+            room_benches_used = 0
+            room_sample_seats: List[Dict] = []
             # Track seated candidates on a 2D coordinate grid for spatial neighbor anti-cheating:
             # grid_seated[(row, col)] = (cand1, cand2)
             grid_seated: Dict[Tuple[int, int], Tuple[Optional[Tuple[Student, int, str]], Optional[Tuple[Student, int, str]]]] = {}
@@ -270,17 +405,15 @@ class SeatingEngine:
             prev_bench_seat2: Optional[Tuple[Student, int, str]] = None
 
             for bench in benches:
-                seats = self.db.execute(
-                    select(Seat)
-                    .where(Seat.bench_id == bench.id)
-                    .order_by(Seat.seat_number)
-                ).scalars().all()
+                if room_alloc_count >= effective_room_cap:
+                    break
+                seats = seats_by_bench.get(bench.id, [])
 
                 if len(seats) < 1:
                     continue
 
                 seat1 = seats[0]
-                seat2 = seats[1] if len(seats) > 1 else None
+                seat2 = seats[1] if (len(seats) > 1 and (room_alloc_count + 1) < effective_room_cap) else None
 
                 cand1 = None
                 cand2 = None
@@ -365,9 +498,15 @@ class SeatingEngine:
                             s2_pref_depts.add(prev_bench_seat2[0].department_id)
                             s2_pref_exams.add(prev_bench_seat2[1])
 
+                        strict_mixing = strategy in ["STRICT_ALTERNATE_BRANCH", "MULTI_BRANCH_MIXING"]
+                        if not strict_mixing:
+                            s2_pref_depts.add(cand1[0].department_id)
+                            if len(target_exam_ids) > 1:
+                                s2_pref_exams.add(cand1[1])
+
                         cand2 = get_next_candidate(
-                            mandatory_exclude_dept_id=cand1[0].department_id,
-                            mandatory_exclude_exam_id=cand1[1] if len(target_exam_ids) > 1 else None,
+                            mandatory_exclude_dept_id=cand1[0].department_id if strict_mixing else None,
+                            mandatory_exclude_exam_id=cand1[1] if (strict_mixing and len(target_exam_ids) > 1) else None,
                             preferred_exclude_dept_ids=s2_pref_depts,
                             preferred_exclude_exam_ids=s2_pref_exams if len(target_exam_ids) > 1 else None
                         )
@@ -391,6 +530,17 @@ class SeatingEngine:
                     allocations_to_add.append(alloc1)
                     room_alloc_count += 1
                     question_paper_breakdown[sub1] = question_paper_breakdown.get(sub1, 0) + 1
+                    d_code1 = dept_id_to_code.get(st1.department_id, "GEN")
+                    room_dept_breakdown[d_code1] = room_dept_breakdown.get(d_code1, 0) + 1
+                    if len(room_sample_seats) < 4:
+                        room_sample_seats.append({
+                            "bench": bench.bench_number,
+                            "seat": 1,
+                            "roll_number": st1.roll_number,
+                            "name": st1.name,
+                            "department": d_code1,
+                            "subject_code": sub1,
+                        })
 
                 # Add Seat 2 allocation (only for MID exams)
                 if cand2 and seat2 and cand2[0].id not in assigned_student_ids:
@@ -406,6 +556,20 @@ class SeatingEngine:
                     allocations_to_add.append(alloc2)
                     room_alloc_count += 1
                     question_paper_breakdown[sub2] = question_paper_breakdown.get(sub2, 0) + 1
+                    d_code2 = dept_id_to_code.get(st2.department_id, "GEN")
+                    room_dept_breakdown[d_code2] = room_dept_breakdown.get(d_code2, 0) + 1
+                    if len(room_sample_seats) < 4:
+                        room_sample_seats.append({
+                            "bench": bench.bench_number,
+                            "seat": 2,
+                            "roll_number": st2.roll_number,
+                            "name": st2.name,
+                            "department": d_code2,
+                            "subject_code": sub2,
+                        })
+
+                if cand1 or cand2:
+                    room_benches_used += 1
 
                 # Mixing verification for occupied bench
                 if is_sem:
@@ -424,28 +588,58 @@ class SeatingEngine:
                             if strategy in ["STRICT_ALTERNATE_BRANCH", "MULTI_BRANCH_MIXING"]:
                                 raise ValueError(f"Integrity Violation: Same department and exam on Bench {bench.bench_number} in Room {room.room_number}")
                             else:
-                                total_mixed_benches += 1
                                 warnings.append(f"Same department pairing on Bench {bench.bench_number} in Room {room.room_number}.")
                     elif cand1:
                         total_benches_verified += 1
                         total_mixed_benches += 1
 
-            room_allocation_counts[f"Room {room.room_number}"] = room_alloc_count
             room_allocation_counts[str(room.id)] = room_alloc_count
+            if room_alloc_count > 0:
+                rooms_breakdown.append({
+                    "room_id": room.id,
+                    "room_number": room.room_number,
+                    "block": room.block,
+                    "capacity": room.capacity,
+                    "effective_capacity": effective_room_cap,
+                    "allocated_count": room_alloc_count,
+                    "benches_used": room_benches_used,
+                    "utilization_percent": round((room_alloc_count / effective_room_cap) * 100, 1) if effective_room_cap > 0 else 0.0,
+                    "department_breakdown": room_dept_breakdown,
+                    "sample_seats": room_sample_seats,
+                })
+            else:
+                unused_rooms.append({
+                    "room_id": room.id,
+                    "room_number": room.room_number,
+                    "block": room.block,
+                    "capacity": effective_room_cap,
+                })
 
         # Check for unallocated candidates due to hall capacity shortage
-        unallocated_count = sum(len(pool) for pool in branch_pools.values())
+        unallocated_students: List[Dict] = []
+        for dept_code_key, pool in branch_pools.items():
+            for st_item, eid_item, sub_item in pool:
+                unallocated_students.append({
+                    "student_id": st_item.id,
+                    "roll_number": st_item.roll_number,
+                    "name": st_item.name,
+                    "department_code": dept_code_key,
+                    "exam_id": eid_item,
+                    "subject_code": sub_item,
+                })
+        unallocated_count = len(unallocated_students)
         if unallocated_count > 0:
             warnings.append(
                 f"Capacity Shortage: {unallocated_count} registered candidate(s) could not be accommodated across the {len(rooms)} selected hall(s). Additional examination rooms must be selected."
             )
 
         # Commit student allocations
-        self.db.add_all(allocations_to_add)
-        self.db.flush()
+        if not dry_run:
+            self.db.add_all(allocations_to_add)
+            self.db.flush()
 
         # 6. Allocate Invigilators to Utilized Rooms (Academic Conflict-of-Interest Prevention)
-        if auto_assign_invigilators or invigilator_id:
+        if not dry_run and (auto_assign_invigilators or invigilator_id):
             self.db.execute(
                 delete(InvigilatorAllocation).where(
                     InvigilatorAllocation.exam_id.in_(target_exam_ids)
@@ -456,12 +650,31 @@ class SeatingEngine:
             all_invigilators = list(self.db.execute(select(Invigilator)).scalars().all())
             assigned_invig_ids = set()
 
+            # Pre-index student departments and room allocations in O(S + A) instead of O(R * A * S)
+            student_dept_map = {row[0].id: row[0].department_id for row in registered_records}
+            room_seated_depts_map: Dict[int, Set[int]] = defaultdict(set)
+            room_exam_ids_map: Dict[int, Set[int]] = defaultdict(set)
+            for a in allocations_to_add:
+                st_dept = student_dept_map.get(a.student_id)
+                if st_dept is not None:
+                    room_seated_depts_map[a.room_id].add(st_dept)
+                room_exam_ids_map[a.room_id].add(a.exam_id)
+
+            exam_subject_map = {ex.id: ex.subject_code for ex in exams if ex.subject_code}
+
+            def faculty_teaches_subjects(f: Invigilator, codes: Set[str]) -> bool:
+                sub_str = getattr(f, "subjects_handled", "") or ""
+                if not sub_str or not codes:
+                    return False
+                handled = {s.strip().upper() for s in sub_str.split(",") if s.strip()}
+                return bool(handled.intersection({c.strip().upper() for c in codes if c}))
+
             explicit_inv = None
             if invigilator_id:
                 explicit_inv = next((i for i in all_invigilators if i.id == invigilator_id), None)
 
             for room in rooms:
-                room_cnt = room_allocation_counts.get(str(room.id), room_allocation_counts.get(f"Room {room.room_number}", 0))
+                room_cnt = room_allocation_counts.get(str(room.id), 0)
                 if room_cnt == 0:
                     continue
 
@@ -469,23 +682,9 @@ class SeatingEngine:
                 if explicit_inv and explicit_inv.id not in assigned_invig_ids:
                     chosen_inv = explicit_inv
                 elif auto_assign_invigilators:
-                    # Departments of students seated in this room
-                    room_seated_dept_ids = set()
-                    for a in allocations_to_add:
-                        if a.room_id == room.id:
-                            st_dept = next((row[0].department_id for row in registered_records if row[0].id == a.student_id), None)
-                            if st_dept is not None:
-                                room_seated_dept_ids.add(st_dept)
-
-                    room_exam_ids_for_check = {a.exam_id for a in allocations_to_add if a.room_id == room.id} or set(target_exam_ids)
-                    room_sub_codes = {ex.subject_code for ex in exams if ex.id in room_exam_ids_for_check and ex.subject_code}
-
-                    def faculty_teaches_subjects(f: Invigilator, codes: Set[str]) -> bool:
-                        sub_str = getattr(f, "subjects_handled", "") or ""
-                        if not sub_str:
-                            return False
-                        handled = {s.strip().upper() for s in sub_str.split(",") if s.strip()}
-                        return bool(handled.intersection({c.strip().upper() for c in codes if c}))
+                    room_seated_dept_ids = room_seated_depts_map.get(room.id, set())
+                    room_exam_ids_for_check = room_exam_ids_map.get(room.id) or set(target_exam_ids)
+                    room_sub_codes = {exam_subject_map[eid] for eid in room_exam_ids_for_check if eid in exam_subject_map}
 
                     # 1. Primary Pool: Non-Subject Dealing Faculty (their department is NOT writing in this room and does not teach subject)
                     eligible_non_subject = [
@@ -510,9 +709,7 @@ class SeatingEngine:
 
                 if chosen_inv:
                     assigned_invig_ids.add(chosen_inv.id)
-                    room_exam_ids = {a.exam_id for a in allocations_to_add if a.room_id == room.id}
-                    if not room_exam_ids:
-                        room_exam_ids = set(target_exam_ids)
+                    room_exam_ids = room_exam_ids_map.get(room.id) or set(target_exam_ids)
 
                     for eid in room_exam_ids:
                         inv_alloc = InvigilatorAllocation(
@@ -523,22 +720,27 @@ class SeatingEngine:
                         self.db.add(inv_alloc)
                 else:
                     warnings.append(
-                        f"Invigilator Shortage: Room {room.room_number} has {room_allocation_counts.get(f'Room {room.room_number}', 0)} candidates seated, but no faculty supervisor was available. Please assign staff manually."
+                        f"Invigilator Shortage: Room {room.room_number} (Block {room.block}) has {room_cnt} candidates seated, but no faculty supervisor was available. Please assign staff manually."
                     )
 
         # 7. Update exams status to ACTIVE and persist exam_type, exam_subdivision & arrangement_direction
-        for ex in exams:
-            ex.status = "ACTIVE"
-            ex.arrangement_direction = norm_dir
-            if exam_type:
-                ex.exam_type = effective_exam_type
-            if exam_subdivision:
-                ex.exam_subdivision = effective_exam_subdivision
+        if not dry_run:
+            for ex in exams:
+                ex.status = "ACTIVE"
+                ex.arrangement_direction = norm_dir
+                if exam_type:
+                    ex.exam_type = effective_exam_type
+                if exam_subdivision:
+                    ex.exam_subdivision = effective_exam_subdivision
 
-        self.db.commit()
+            self.db.commit()
 
         # Calculate Compliance
-        compliance = 100.0 if total_benches_verified > 0 and total_mixed_benches == total_benches_verified else (100.0 if len(allocations_to_add) > 0 else 0.0)
+        compliance = (
+            round((total_mixed_benches / total_benches_verified) * 100.0, 1)
+            if total_benches_verified > 0
+            else (100.0 if len(allocations_to_add) > 0 else 0.0)
+        )
 
         subject_display = (
             primary_exam.subject_code
@@ -546,7 +748,7 @@ class SeatingEngine:
             else f"Multi-Exam Session ({', '.join(e.subject_code for e in exams)})"
         )
 
-        return AllocationRunSummary(
+        summary = AllocationRunSummary(
             exam_id=primary_exam.id,
             subject_code=subject_display,
             exam_type=effective_exam_type,
@@ -561,4 +763,16 @@ class SeatingEngine:
             warnings=warnings,
             question_paper_breakdown=question_paper_breakdown
         )
+
+        return {
+            "summary": summary,
+            "exam_ids": target_exam_ids,
+            "total_registered_students": total_registered_students,
+            "rooms_breakdown": rooms_breakdown,
+            "unallocated_count": unallocated_count,
+            "unallocated_students": unallocated_students,
+            "unused_rooms": unused_rooms,
+            "duplicate_prevention_verified": len(assigned_student_ids) == len(allocations_to_add),
+            "capacity_bounds_verified": all(r["allocated_count"] <= r["effective_capacity"] for r in rooms_breakdown),
+        }
 

@@ -442,7 +442,7 @@ export default function RootInvigilatorsPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 text-[#FDA4AF] shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <span className="font-bold text-rose-950 block">
+              <span className="font-bold text-rose-200 block">
                 Allocation Shortage Detected: {shortageResult.count} Hall{shortageResult.count > 1 ? "s" : ""} on Standby HOLD
               </span>
               <p className="text-[11px] text-[#FDA4AF]/90 leading-relaxed">
@@ -471,11 +471,11 @@ export default function RootInvigilatorsPage() {
           </div>
           <div className="flex items-center gap-3 text-xs">
             <span className="flex items-center gap-1.5 text-[#86EFAC] font-semibold px-2 py-0.5 rounded-full bg-[#1C2D27] border border-[#3B5E52]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#1C2D27]0 inline-block" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#86EFAC] inline-block" />
               Covered: {assignedRoomsCount}
             </span>
-            <span className="flex items-center gap-1.5 text-[#FCD34D] font-semibold px-2 py-0.5 rounded-full bg-[#2E261B]0/10 border border-amber-500/20">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#2E261B]0 inline-block" />
+            <span className="flex items-center gap-1.5 text-[#FCD34D] font-semibold px-2 py-0.5 rounded-full bg-[#2E261B] border border-[#6B5335]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#FCD34D] inline-block" />
               On HOLD: {holdRoomsCount}
             </span>
             <span className="text-[#6B7280] font-mono text-[11px]">Total: {totalRooms} Halls</span>

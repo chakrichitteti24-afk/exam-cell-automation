@@ -16,6 +16,7 @@ export interface ApiTokenResponse {
   email: string;
   full_name: string;
   identifier: string;
+  department?: string | null;
 }
 
 export interface ApiUserProfile {
@@ -25,6 +26,7 @@ export interface ApiUserProfile {
   role: "ROOT" | "INVIGILATOR" | "STUDENT";
   full_name: string;
   is_active: boolean;
+  department?: string | null;
 }
 
 export interface ApiDepartment {
@@ -218,6 +220,7 @@ export interface ApiDoorNoticeStudent {
   roll_number: string;
   name: string;
   department: string;
+  subject_code?: string;
 }
 
 export interface ApiDoorNoticeReport {
@@ -235,6 +238,59 @@ export interface ApiDoorNoticeReport {
   benches_used: number;
   students: ApiDoorNoticeStudent[];
   chief_superintendent_signature: string;
+  question_paper_breakdown?: Record<string, number>;
+}
+
+export interface ApiAssistantActionPreview {
+  proposal_id: string;
+  action_type: string;
+  title: string;
+  summary: string;
+  details: Record<string, unknown>;
+  warnings: string[];
+  conflicts: string[];
+  can_confirm: boolean;
+  status: string;
+}
+
+export interface ApiAssistantDataSection {
+  kind: "table" | "key_value" | "alert";
+  title: string;
+  columns?: string[];
+  rows?: Array<Record<string, unknown>>;
+  items?: Array<{ label: string; value: string }>;
+}
+
+export interface ApiAssistantChatResponse {
+  reply: string;
+  intent: string;
+  engine_mode: string;
+  sections: ApiAssistantDataSection[];
+  pending_action?: ApiAssistantActionPreview | null;
+  action_executed: boolean;
+  execution_result?: Record<string, unknown> | null;
+  suggested_commands: string[];
+}
+
+export interface ApiAssistantHealthResponse {
+  available: boolean;
+  engine_mode: string;
+  llm_configured: boolean;
+  llm_provider?: string | null;
+  capabilities: string[];
+}
+
+export interface ApiAuditLog {
+  id: number;
+  actor_identifier: string;
+  actor_role: string;
+  source: string;
+  action: string;
+  target_type?: string | null;
+  target_id?: string | null;
+  details: Record<string, unknown>;
+  status: string;
+  created_at: string;
 }
 
 export interface ApiAllocationSummary {
@@ -262,6 +318,88 @@ export interface ApiAllocationRunSummary {
   warnings?: string[];
 }
 
+const METADATA_CACHE_TTL_MS = 15_000;
+const SLOW_REQUEST_THRESHOLD_MS = 3500;
+
+interface CacheEntry<T> {
+  data: T;
+  expiresAt: number;
+}
+
+const metadataCache = new Map<string, CacheEntry<unknown>>();
+const inflightRequests = new Map<string, Promise<unknown>>();
+const cacheVersions = new Map<string, number>();
+
+const ALL_METADATA_CACHE_KEYS = [
+  "rooms:list",
+  "exams:list",
+  "invigilators:list",
+  "departments:list",
+] as const;
+
+type MetadataCacheKey = (typeof ALL_METADATA_CACHE_KEYS)[number];
+
+function getCacheVersion(key: string): number {
+  return cacheVersions.get(key) ?? 0;
+}
+
+function cachedGet<T>(
+  key: MetadataCacheKey,
+  fetcher: () => Promise<T>,
+  ttlMs = METADATA_CACHE_TTL_MS
+): Promise<T> {
+  const now = Date.now();
+  const cached = metadataCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return Promise.resolve(cached.data as T);
+  }
+
+  const inflight = inflightRequests.get(key);
+  if (inflight) {
+    return inflight as Promise<T>;
+  }
+
+  const versionAtStart = getCacheVersion(key);
+  const promise = fetcher()
+    .then((data) => {
+      if (getCacheVersion(key) === versionAtStart) {
+        metadataCache.set(key, {
+          data,
+          expiresAt: Date.now() + ttlMs,
+        });
+      }
+      return data;
+    })
+    .finally(() => {
+      if (inflightRequests.get(key) === promise) {
+        inflightRequests.delete(key);
+      }
+    });
+
+  inflightRequests.set(key, promise);
+  return promise;
+}
+
+export function invalidateApiCache(...keys: MetadataCacheKey[]) {
+  const targets = keys.length > 0 ? keys : ALL_METADATA_CACHE_KEYS;
+  for (const key of targets) {
+    cacheVersions.set(key, getCacheVersion(key) + 1);
+    metadataCache.delete(key);
+    inflightRequests.delete(key);
+  }
+}
+
+let activeSlowRequests = 0;
+
+function emitServerWaking(waking: boolean) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("gkce-server-waking", { detail: { waking } })
+  );
+}
+
+// TODO(M6): Token is currently persisted in localStorage (accessible to JS/XSS and shared with SSE query auth).
+// Migrate to HttpOnly cookies (eliminates JS token exposure and query-param SSE auth) or sessionStorage with short-lived tokens.
 export const tokenStorage = {
   get: (): string | null => {
     if (typeof window === "undefined") return null;
@@ -276,6 +414,7 @@ export const tokenStorage = {
     if (typeof window !== "undefined") {
       localStorage.removeItem(TOKEN_KEY);
     }
+    invalidateApiCache();
   },
 };
 
@@ -294,10 +433,37 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   const url = `${API_BASE_URL}${endpoint}`;
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
+
+  let markedSlow = false;
+  let slowTimer: ReturnType<typeof setTimeout> | undefined;
+
+  if (typeof window !== "undefined") {
+    slowTimer = setTimeout(() => {
+      markedSlow = true;
+      activeSlowRequests += 1;
+      if (activeSlowRequests === 1) {
+        emitServerWaking(true);
+      }
+    }, SLOW_REQUEST_THRESHOLD_MS);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } finally {
+    if (slowTimer !== undefined) {
+      clearTimeout(slowTimer);
+    }
+    if (markedSlow) {
+      activeSlowRequests = Math.max(0, activeSlowRequests - 1);
+      if (activeSlowRequests === 0) {
+        emitServerWaking(false);
+      }
+    }
+  }
 
   if (!response.ok) {
     let errorDetail = "An unexpected API error occurred.";
@@ -331,12 +497,18 @@ export const api = {
       request<ApiTokenResponse>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ identifier, password }),
+      }).then((res) => {
+        invalidateApiCache();
+        return res;
       }),
     getMe: (): Promise<ApiUserProfile> => request<ApiUserProfile>("/auth/me"),
   },
 
   departments: {
-    list: (): Promise<ApiDepartment[]> => request<ApiDepartment[]>("/departments/"),
+    list: (): Promise<ApiDepartment[]> =>
+      cachedGet("departments:list", () =>
+        request<ApiDepartment[]>("/departments/")
+      ),
   },
 
   students: {
@@ -371,23 +543,45 @@ export const api = {
       request<ApiStudent>("/students/", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("exams:list");
+        return res;
       }),
 
     importCSV: (file: File): Promise<ApiStudentImportSummary> => {
       const formData = new FormData();
       formData.append("file", file);
-      return request("/students/import-csv", {
+      return request<ApiStudentImportSummary>("/students/import", {
         method: "POST",
         body: formData,
+      }).then((res) => {
+        invalidateApiCache("exams:list");
+        return res;
+      });
+    },
+
+    importFile: (file: File): Promise<ApiStudentImportSummary> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<ApiStudentImportSummary>("/students/import", {
+        method: "POST",
+        body: formData,
+      }).then((res) => {
+        invalidateApiCache("exams:list");
+        return res;
       });
     },
 
     delete: (studentId: number): Promise<{ message: string }> =>
-      request<{ message: string }>(`/students/${studentId}`, { method: "DELETE" }),
+      request<{ message: string }>(`/students/${studentId}`, { method: "DELETE" }).then((res) => {
+        invalidateApiCache("exams:list");
+        return res;
+      }),
   },
 
   rooms: {
-    list: (): Promise<ApiRoom[]> => request<ApiRoom[]>("/rooms/"),
+    list: (): Promise<ApiRoom[]> =>
+      cachedGet("rooms:list", () => request<ApiRoom[]>("/rooms/")),
     getLayout: (roomId: number): Promise<unknown> => request(`/rooms/${roomId}`),
     create: (data: {
       room_number: string;
@@ -400,15 +594,45 @@ export const api = {
       request<ApiRoom>("/rooms/", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("rooms:list");
+        return res;
       }),
+    importFile: (file: File): Promise<{
+      total_records: number;
+      imported_count: number;
+      skipped_count: number;
+      errors: string[];
+    }> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<{
+        total_records: number;
+        imported_count: number;
+        skipped_count: number;
+        errors: string[];
+      }>("/rooms/import", {
+        method: "POST",
+        body: formData,
+      }).then((res) => {
+        invalidateApiCache("rooms:list");
+        return res;
+      });
+    },
     delete: (roomId: number): Promise<{ message: string }> =>
       request<{ message: string }>(`/rooms/${roomId}`, {
         method: "DELETE",
+      }).then((res) => {
+        invalidateApiCache("rooms:list");
+        return res;
       }),
   },
 
   invigilators: {
-    list: (): Promise<ApiInvigilator[]> => request<ApiInvigilator[]>("/invigilators/"),
+    list: (): Promise<ApiInvigilator[]> =>
+      cachedGet("invigilators:list", () =>
+        request<ApiInvigilator[]>("/invigilators/")
+      ),
     create: (data: {
       faculty_id: string;
       name: string;
@@ -422,7 +646,31 @@ export const api = {
       request<ApiInvigilator>("/invigilators/", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("invigilators:list");
+        return res;
       }),
+    importFile: (file: File): Promise<{
+      total_records: number;
+      imported_count: number;
+      skipped_count: number;
+      errors: string[];
+    }> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<{
+        total_records: number;
+        imported_count: number;
+        skipped_count: number;
+        errors: string[];
+      }>("/invigilators/import", {
+        method: "POST",
+        body: formData,
+      }).then((res) => {
+        invalidateApiCache("invigilators:list");
+        return res;
+      });
+    },
     assign: (data: {
       invigilator_id?: number;
       room_id?: number | null;
@@ -441,19 +689,36 @@ export const api = {
       shortage_count?: number;
       unassigned_rooms?: string[];
     }> =>
-      request("/invigilators/assign", {
+      request<{
+        message: string;
+        status?: string;
+        invigilator_id?: number | null;
+        invigilator_name?: string | null;
+        room_id?: number | null;
+        room_number?: string | null;
+        assignments?: unknown[];
+        shortage_count?: number;
+        unassigned_rooms?: string[];
+      }>("/invigilators/assign", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("invigilators:list");
+        return res;
       }),
     myDuties: (): Promise<ApiDutyAssignment[]> =>
       request<ApiDutyAssignment[]>("/invigilators/my-duties"),
 
     delete: (invigilatorId: number): Promise<{ message: string }> =>
-      request<{ message: string }>(`/invigilators/${invigilatorId}`, { method: "DELETE" }),
+      request<{ message: string }>(`/invigilators/${invigilatorId}`, { method: "DELETE" }).then((res) => {
+        invalidateApiCache("invigilators:list");
+        return res;
+      }),
   },
 
   exams: {
-    list: (): Promise<ApiExam[]> => request<ApiExam[]>("/exams/"),
+    list: (): Promise<ApiExam[]> =>
+      cachedGet("exams:list", () => request<ApiExam[]>("/exams/")),
     create: (data: {
       subject_code: string;
       subject_name: string;
@@ -471,6 +736,9 @@ export const api = {
       request<ApiExam>("/exams/", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("exams:list");
+        return res;
       }),
     launch: (data?: {
       exam_id?: number;
@@ -488,9 +756,15 @@ export const api = {
       request<ApiExamLaunchResponse>("/exams/launch", {
         method: "POST",
         body: JSON.stringify(data || {}),
+      }).then((res) => {
+        invalidateApiCache("exams:list", "invigilators:list");
+        return res;
       }),
     delete: (examId: number): Promise<{ message: string }> =>
-      request<{ message: string }>(`/exams/${examId}`, { method: "DELETE" }),
+      request<{ message: string }>(`/exams/${examId}`, { method: "DELETE" }).then((res) => {
+        invalidateApiCache("exams:list");
+        return res;
+      }),
   },
 
   allocation: {
@@ -508,6 +782,9 @@ export const api = {
       request<ApiAllocationRunSummary>("/allocation/generate", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("exams:list", "invigilators:list");
+        return res;
       }),
 
     getRoomMatrix: (roomId: number, examId: number): Promise<ApiRoomSeatingMatrix> =>
@@ -525,6 +802,9 @@ export const api = {
     reset: (examId?: number): Promise<{ message: string }> =>
       request<{ message: string }>(`/allocation/reset${examId ? `?exam_id=${examId}` : ""}`, {
         method: "DELETE",
+      }).then((res) => {
+        invalidateApiCache("exams:list", "invigilators:list");
+        return res;
       }),
 
     swapSeats: (data: {
@@ -563,7 +843,40 @@ export const api = {
       records_summary: Record<string, number>;
     }> => request("/system/status"),
     clearData: (): Promise<{ success: boolean; message: string }> =>
-      request("/system/clear-data", { method: "POST" }),
+      request<{ success: boolean; message: string }>("/system/clear-data", { method: "POST" }).then((res) => {
+        invalidateApiCache();
+        return res;
+      }),
+  },
+
+  assistant: {
+    health: (): Promise<ApiAssistantHealthResponse> =>
+      request<ApiAssistantHealthResponse>("/assistant/health"),
+    chat: (data: {
+      message: string;
+      history?: Array<{ role: "user" | "assistant"; content: string }>;
+      pending_action_id?: string;
+    }): Promise<ApiAssistantChatResponse> =>
+      request<ApiAssistantChatResponse>("/assistant/chat", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }).then((res) => {
+        if (res.action_executed) invalidateApiCache();
+        return res;
+      }),
+    confirm: (data: {
+      proposal_id: string;
+      confirm: boolean;
+    }): Promise<ApiAssistantChatResponse> =>
+      request<ApiAssistantChatResponse>("/assistant/confirm", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }).then((res) => {
+        if (res.action_executed) invalidateApiCache();
+        return res;
+      }),
+    auditLogs: (limit = 30): Promise<ApiAuditLog[]> =>
+      request<ApiAuditLog[]>(`/assistant/audit-logs?limit=${limit}`),
   },
 };
 
@@ -595,6 +908,7 @@ export function mapApiMatrixToRoomMatrix(apiM: ApiRoomSeatingMatrix, examId: num
             block: apiM.block,
             benchNumber: b.bench_number,
             seatNumber: b.seat1.seat_number,
+            seatId: b.seat1.seat_id,
             isPresent: b.seat1.attendance_status !== "ABSENT",
             subjectCode: b.seat1.subject_code,
             subjectName: b.seat1.subject_name,
@@ -614,6 +928,7 @@ export function mapApiMatrixToRoomMatrix(apiM: ApiRoomSeatingMatrix, examId: num
             block: apiM.block,
             benchNumber: b.bench_number,
             seatNumber: b.seat2.seat_number,
+            seatId: b.seat2.seat_id,
             isPresent: b.seat2.attendance_status !== "ABSENT",
             subjectCode: b.seat2.subject_code,
             subjectName: b.seat2.subject_name,

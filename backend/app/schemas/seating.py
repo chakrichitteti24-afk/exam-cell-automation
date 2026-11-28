@@ -1,4 +1,4 @@
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Literal
 from pydantic import BaseModel
 
 class AllocationGenerateRequest(BaseModel):
@@ -98,7 +98,7 @@ class AttendanceUpdateRequest(BaseModel):
     exam_id: int
     student_id: int
     room_id: int
-    status: str # PRESENT, ABSENT, MALPRACTICE
+    status: Literal["PRESENT", "ABSENT", "MALPRACTICE"] = "PRESENT"
 
 class DoorNoticeStudent(BaseModel):
     seat_number: int

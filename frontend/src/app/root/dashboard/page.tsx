@@ -26,8 +26,12 @@ import {
   Plus,
   Printer,
   FileSpreadsheet,
+  Bot,
+  AlertTriangle,
 } from "lucide-react";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
+import { SkeletonCard } from "@/components/ui/Skeleton";
+import { useToast } from "@/components/ui/ToastProvider";
 import {
   api,
   ApiRoom,
@@ -40,6 +44,7 @@ import { useAuth } from "@/context/AuthContext";
 
 export default function RootDashboardPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { toast } = useToast();
   const [totalStudentsCount, setTotalStudentsCount] = useState<number>(0);
   const [rooms, setRooms] = useState<ApiRoom[]>([]);
   const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
@@ -78,13 +83,24 @@ export default function RootDashboardPage() {
         setExams(exRes);
         setSummary(sumRes);
       } catch (err) {
-        console.warn("Dashboard data load notice:", err);
+        toast({
+          title: "Dashboard Refresh Issue",
+          description: err instanceof Error ? err.message : "Could not load latest exam cell telemetry.",
+          variant: "error",
+        });
       } finally {
         setLoading(false);
       }
     }
     loadData();
-  }, [authLoading, isAuthenticated]);
+    const handleAssistantRefresh = () => {
+      loadData();
+    };
+    window.addEventListener("gkce-assistant-data-updated", handleAssistantRefresh);
+    return () => {
+      window.removeEventListener("gkce-assistant-data-updated", handleAssistantRefresh);
+    };
+  }, [authLoading, isAuthenticated, toast]);
 
   /* ── Derived calculations ── */
   const totalStudents = totalStudentsCount;
@@ -137,17 +153,17 @@ export default function RootDashboardPage() {
       }
       const updatedSummary = await api.allocation.getSummary();
       setSummary(updatedSummary);
+      toast({
+        title: "Seating Allocation Complete",
+        description: `Allocated ${updatedSummary.total_students_allocated} candidates across ${updatedSummary.total_rooms_utilized} halls.`,
+        variant: "success",
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(
-        new CustomEvent("gkce-notification-received", {
-          detail: {
-            title: "Notice",
-            body: `Seating engine execution error: ${
-              err instanceof Error ? err.message : "Unknown error"
-            }`,
-          },
-        })
-      );
+      toast({
+        title: "Seating Engine Error",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
     } finally {
       setIsAllocating(false);
     }
@@ -176,17 +192,17 @@ export default function RootDashboardPage() {
       setSummary(updatedSummary);
       setExams(updatedExams);
       setInvigilators(updatedInv);
+      toast({
+        title: "Exam Session Launched",
+        description: `${res.total_students_allocated} candidates seated across ${res.rooms_utilized} halls.`,
+        variant: "success",
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(
-        new CustomEvent("gkce-notification-received", {
-          detail: {
-            title: "Notice",
-            body: `Exam launch failed: ${
-              err instanceof Error ? err.message : "Unknown error"
-            }`,
-          },
-        })
-      );
+      toast({
+        title: "Exam Launch Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
     } finally {
       setIsLaunching(false);
     }
@@ -210,17 +226,17 @@ export default function RootDashboardPage() {
       setSummary(updatedSummary);
       setExams(updatedExams);
       setInvigilators(updatedInv);
+      toast({
+        title: "Allocations Reset",
+        description: "All seating assignments have been cleared.",
+        variant: "info",
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(
-        new CustomEvent("gkce-notification-received", {
-          detail: {
-            title: "Notice",
-            body: `Reset failed: ${
-              err instanceof Error ? err.message : "Unknown error"
-            }`,
-          },
-        })
-      );
+      toast({
+        title: "Reset Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
     } finally {
       setIsAllocating(false);
     }
@@ -317,6 +333,15 @@ export default function RootDashboardPage() {
 
         {/* Global Executive Actions */}
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("gkce-open-assistant"))}
+            className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#3F4756] text-[#D4B483] hover:border-[#D4B483]/60"
+          >
+            <Bot className="h-3.5 w-3.5 text-[#D4B483]" />
+            <span>AI Assistant</span>
+          </button>
+
           <Link
             href="/root/students"
             className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold"
@@ -342,6 +367,91 @@ export default function RootDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* ── 4-Step Exam-Day Readiness Bar ── */}
+      {(() => {
+        const roomsUtilized = summary?.total_rooms_utilized ?? 0;
+        const capacityOverflow = totalStudents > 0 && totalCapacity < totalStudents;
+        const unassignedHalls = Math.max(0, (roomsUtilized > 0 ? roomsUtilized : totalRooms) - assignedInvigilators);
+        const steps = [
+          {
+            num: 1,
+            label: "Exams Scheduled",
+            href: "/root/exams",
+            ready: exams.length > 0,
+            warn: false,
+            status: exams.length > 0 ? `${exams.length} Exams (${activeExams} active)` : "No exams yet",
+          },
+          {
+            num: 2,
+            label: "Rooms & Capacity",
+            href: "/root/rooms",
+            ready: totalRooms > 0 && !capacityOverflow,
+            warn: capacityOverflow,
+            status: capacityOverflow
+              ? `${totalCapacity} seats < ${totalStudents} students`
+              : `${totalRooms} Halls (${totalCapacity} seats)`,
+          },
+          {
+            num: 3,
+            label: "Seating Allocated",
+            href: "/root/allocation",
+            ready: isAllocated,
+            warn: !isAllocated && exams.length > 0,
+            status: isAllocated ? `${allocatedStudents} Seated (${roomsUtilized} halls)` : "Pending run",
+          },
+          {
+            num: 4,
+            label: "Invigilators Assigned",
+            href: "/root/invigilators",
+            ready: assignedInvigilators > 0 && unassignedHalls === 0,
+            warn: unassignedHalls > 0,
+            status:
+              unassignedHalls > 0
+                ? `${assignedInvigilators} assigned · ${unassignedHalls} unassigned`
+                : `${assignedInvigilators} Faculty on duty`,
+          },
+        ];
+
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {steps.map((step) => (
+              <Link
+                key={step.num}
+                href={step.href}
+                className={`p-3.5 rounded-2xl border transition flex items-center justify-between gap-2.5 ${
+                  step.ready
+                    ? "bg-[#1C2D27]/40 border-[#3B5E52] hover:border-[#86EFAC]/60"
+                    : step.warn
+                    ? "bg-[#2E261B]/45 border-[#6B5335] hover:border-[#FCD34D]/60"
+                    : "bg-[#1A1D24] border-[#2E333D] hover:border-[#3F4756]"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`h-6 w-6 rounded-full text-[11px] font-bold font-mono flex items-center justify-center shrink-0 ${
+                      step.ready
+                        ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
+                        : step.warn
+                        ? "bg-[#2E261B] text-[#FCD34D] border border-[#6B5335]"
+                        : "bg-[#232730] text-[#9CA3AF] border border-[#3F4756]"
+                    }`}
+                  >
+                    {step.ready ? <CheckCircle2 className="h-3.5 w-3.5" /> : step.warn ? <AlertTriangle className="h-3.5 w-3.5" /> : step.num}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#F3F4F6] truncate">{step.num}. {step.label}</div>
+                    <div className={`text-[10.5px] truncate mt-0.5 font-medium ${step.ready ? "text-[#86EFAC]" : step.warn ? "text-[#FCD34D]" : "text-[#9CA3AF]"}`}>
+                      {step.status}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+              </Link>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* ── Contextual Hero Status Banner ── */}
       <div
@@ -428,6 +538,14 @@ export default function RootDashboardPage() {
       </div>
 
       {/* ── 4 Streamlined KPI Cards ── */}
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Candidates Card */}
         <div className="p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition flex flex-col justify-between">
@@ -550,6 +668,7 @@ export default function RootDashboardPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* ── Main Bento Grid ── */}
       <BentoGrid cols={4}>

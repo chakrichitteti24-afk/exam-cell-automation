@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Plus,
   Sliders,
@@ -20,7 +20,8 @@ import {
   Printer,
   DoorOpen,
   Compass,
-  } from "lucide-react";
+  UploadCloud,
+} from "lucide-react";
 import { api, ApiRoom } from "@/lib/api";
 import { Room } from "@/types";
 
@@ -41,6 +42,75 @@ export default function RootRoomsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // ── Import state ──────────────────────────────────────────────────────────
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importStatus, setImportStatus] = useState("");
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; total: number } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const downloadRoomsTemplate = (format: "csv" | "json") => {
+    if (format === "csv") {
+      const csvContent =
+        "room_number,block,floor,total_benches,seats_per_bench\n" +
+        "101,Block A,1st Floor,32,2\n" +
+        "102,Block A,1st Floor,32,2\n" +
+        "201,Block B,2nd Floor,32,2\n";
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rooms_sample_template.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      const jsonContent = JSON.stringify(
+        [
+          { room_number: "101", block: "Block A", floor: "1st Floor", total_benches: 32, seats_per_bench: 2 },
+          { room_number: "102", block: "Block A", floor: "1st Floor", total_benches: 32, seats_per_bench: 2 },
+          { room_number: "201", block: "Block B", floor: "2nd Floor", total_benches: 32, seats_per_bench: 2 },
+        ],
+        null,
+        2
+      );
+      const blob = new Blob([jsonContent], { type: "application/json;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rooms_sample_template.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const handleRoomsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportLoading(true);
+    setImportStatus(`Uploading and parsing ${file.name} (JSON, Excel & CSV supported)...`);
+    setImportErrors([]);
+    setImportResult(null);
+
+    try {
+      const res = await api.rooms.importFile(file);
+      setImportResult({ imported: res.imported_count, skipped: res.skipped_count, total: res.total_records });
+      setImportErrors(res.errors || []);
+      setImportStatus(
+        res.imported_count > 0
+          ? `✅ Successfully imported ${res.imported_count} of ${res.total_records} examination halls.`
+          : `⚠️ No new halls imported. ${res.skipped_count} skipped or already exist.`
+      );
+      await loadRooms();
+    } catch (err: unknown) {
+      setImportStatus(`❌ Import failed: ${err instanceof Error ? err.message : "Invalid format"}`);
+    } finally {
+      setImportLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   const [formData, setFormData] = useState({
     roomNumber: "",
@@ -257,27 +327,39 @@ export default function RootRoomsPage() {
             </span>
           </div>
           <p className="text-xs text-[#9CA3AF] mt-1">
-            Real physical examination halls and bench configurations from the GKCE database. Standard: 24 benches × 2 seats = 48 candidates.
+            Real physical examination halls and bench configurations from the GKCE database. Standard: 32 benches × 2 seats = 64 candidates.
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            setFormError("");
-            setFormData({
-              roomNumber: "",
-              block: "Block A",
-              floor: 1,
-              benchCount: 32,
-              seatsPerBench: 2,
-            });
-            setIsAddModalOpen(true);
-          }}
-          className="apple-btn-primary w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold touch-target sm:touch-auto shadow-sm"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Add Examination Hall</span>
-        </button>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+          <button
+            onClick={() => setIsImportModalOpen(true)}
+            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
+          >
+            <UploadCloud className="h-4 w-4 text-[#D4B483]" />
+            <span>Import Halls</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#111318] text-[#D4B483] border border-[#3F4756]">
+              JSON · Excel · CSV
+            </span>
+          </button>
+          <button
+            onClick={() => {
+              setFormError("");
+              setFormData({
+                roomNumber: "",
+                block: "Block A",
+                floor: 1,
+                benchCount: 32,
+                seatsPerBench: 2,
+              });
+              setIsAddModalOpen(true);
+            }}
+            className="apple-btn-primary w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold touch-target sm:touch-auto shadow-sm"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Examination Hall</span>
+          </button>
+        </div>
       </div>
 
       {/* Summary KPI Stats (Apple OS / HarmonyOS Service Widgets) */}
@@ -456,7 +538,7 @@ export default function RootRoomsPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#1C2D27]0" title="Active Hall" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#86EFAC]" title="Active Hall" />
                       <button
                         onClick={() => {
                           setFormError("");
@@ -684,7 +766,7 @@ export default function RootRoomsPage() {
                   Physical 2D Examination Hall Layout & Seating Architecture
                 </h3>
                 <p className="text-xs text-[#9CA3AF]">
-                  Standard layout: 24 Physical Benches (4 Columns × 6 Rows) • {previewRoom.capacity} Candidates Dual / {previewRoom.benchCount} Single
+                  Standard layout: {previewRoom.benchCount || 32} Physical Benches (4 Columns × {Math.ceil((previewRoom.benchCount || 32) / 4)} Rows) • {previewRoom.capacity} Candidates Dual / {previewRoom.benchCount} Single
                 </p>
               </div>
 
@@ -744,7 +826,7 @@ export default function RootRoomsPage() {
                   <span>▲ INSTRUCTOR DESK & BLACKBOARD PODIUM ▲</span>
                 </div>
                 <p className="text-[10px] text-emerald-300/80 font-mono mt-0.5">
-                  Invigilator Station Facing Candidates • Desk Range: Benches 01 to 24
+                  Invigilator Station Facing Candidates • Desk Range: Benches 01 to {String(previewRoom.benchCount || 32).padStart(2, "0")}
                 </p>
               </div>
 
@@ -964,7 +1046,7 @@ export default function RootRoomsPage() {
             <div className="h-4 w-px bg-slate-700 mx-2" />
             <button
               onClick={() => setIsBulkDeleteOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2D1A1E]0/20 text-rose-300 hover:bg-[#2D1A1E]0 hover:text-white transition text-xs font-semibold"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#7F1D1D] hover:text-white transition text-xs font-semibold"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Delete Selected

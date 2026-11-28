@@ -12,7 +12,9 @@ import {
   UserCheck,
   User,
   Menu,
+  Search,
 } from "lucide-react";
+import { CommandPalette } from "@/components/ui/CommandPalette";
 
 interface NavbarProps {
   onToggleSidebar?: () => void;
@@ -30,6 +32,12 @@ export function Navbar({
   const handleLogout = () => {
     logout();
     router.push("/login");
+  };
+
+  const handleOpenCommandPalette = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("gkce-open-command-palette"));
+    }
   };
 
   const roleBadgeConfig = {
@@ -54,7 +62,8 @@ export function Navbar({
   };
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/95 backdrop-blur-xl border-b border-[#2E333D] print:hidden transition-all duration-300">
+    <>
+      <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/95 backdrop-blur-xl border-b border-[#2E333D] print:hidden transition-all duration-300">
       {/* Container dynamically constrained to max-w-7xl for standalone views and edge-to-edge for sidebar views */}
       <div
         className={cn(
@@ -112,6 +121,22 @@ export function Navbar({
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {isAuthenticated && user && role ? (
             <div className="flex items-center gap-2 sm:gap-3">
+              {role === "ROOT" && (
+                <button
+                  type="button"
+                  onClick={handleOpenCommandPalette}
+                  aria-label="Search (Ctrl+K)"
+                  title="Search (Ctrl+K)"
+                  className="flex h-10 items-center gap-2 px-2.5 sm:px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] hover:border-[#3F4756] text-[#9CA3AF] hover:text-[#F3F4F6] text-xs font-medium transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95"
+                >
+                  <Search className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                  <span className="hidden md:inline">Search</span>
+                  <kbd className="hidden md:inline-flex items-center rounded-md border border-[#2E333D] bg-[#111318] px-1.5 py-0.5 font-mono text-[10px] text-[#9CA3AF]">
+                    Ctrl+K
+                  </kbd>
+                </button>
+              )}
+
               {/* Verified Role Badge & Profile Capsule */}
               <div className="flex h-10 items-center gap-2 sm:gap-2.5 bg-[#1A1D24] border border-[#2E333D] rounded-xl px-2.5 sm:px-3">
                 <span
@@ -151,5 +176,7 @@ export function Navbar({
         </div>
       </div>
     </header>
+    <CommandPalette />
+    </>
   );
 }

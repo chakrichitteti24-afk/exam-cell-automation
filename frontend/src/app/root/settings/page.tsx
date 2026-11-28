@@ -32,7 +32,7 @@ export default function RootSettingsPage() {
   const [settings, setSettings] = useState({
     collegeName: "Gokula Krishna College of Engineering",
     academicYear: "2026-2027 (Fall / Odd)",
-    defaultBenchesPerRoom: 24,
+    defaultBenchesPerRoom: 32,
     defaultSeatsPerBench: 2,
     strictBranchMixing: true,
     allowSameBranchFallback: true,
@@ -208,7 +208,7 @@ export default function RootSettingsPage() {
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md focus:bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium shadow-2xs transition"
               />
               <span className="text-[10.5px] text-[#6B7280] mt-1 block">
-                Standard college configuration: 24 benches
+                Standard college configuration: 32 benches / 64 seats
               </span>
             </div>
 
@@ -246,7 +246,7 @@ export default function RootSettingsPage() {
         {/* Institution Details */}
         <div className="apple-glass-card squircle-2xl p-6 sm:p-7 shadow-sm space-y-5">
           <div className="flex items-center gap-2.5 pb-3 border-b border-[#2E333D]">
-            <div className="h-8 w-8 rounded-xl bg-[#262130]0/10 text-purple-600 flex items-center justify-center border border-purple-500/20">
+            <div className="h-8 w-8 rounded-xl bg-[#262130] text-[#D8B4FE] flex items-center justify-center border border-[#554869]">
               <Building className="h-4 w-4" />
             </div>
             <div>

@@ -122,7 +122,7 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. root@gkce.edu.in or 23CS042"
+                  placeholder="e.g. root@gkce.edu.in or 24F81A0501"
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
@@ -202,7 +202,7 @@ export default function LoginPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickLogin("23CS042", "Student@123")}
+                onClick={() => handleQuickLogin("24F81A0501", "gkce@1234")}
                 className="p-2 rounded-xl bg-[#232730] border border-[#3F4756] hover:border-[#D4B483] text-center transition flex flex-col items-center justify-center gap-1"
               >
                 <User className="h-3.5 w-3.5 text-[#93C5FD]" />

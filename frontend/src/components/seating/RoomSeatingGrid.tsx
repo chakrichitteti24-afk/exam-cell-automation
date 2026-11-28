@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { RoomSeatingMatrix, BenchAllocation, StudentAllocation } from "@/types";
 import {
   Search,
@@ -115,6 +115,283 @@ const DEFAULT_BRANCH_THEME = {
   dot: "bg-[#9CA3AF]",
 };
 
+interface BenchFilterState {
+  isSeat1Highlight: boolean;
+  isSeat2Highlight: boolean;
+  seat1Dimmed: boolean;
+  seat2Dimmed: boolean;
+}
+
+interface BenchRowItem {
+  bench: BenchAllocation;
+  filter: BenchFilterState;
+}
+
+interface BenchRowProps {
+  rowNumber: number;
+  items: BenchRowItem[];
+  gridCols: number;
+  isSemExam: boolean;
+  interactive: boolean;
+  allowManualOverride: boolean;
+  swapSelectedBench: number | null;
+  swapSelectedPos: "A" | "B" | null;
+  swapHasSource: boolean;
+  recentRowKeys: string;
+  onSeatClick: (
+    bench: BenchAllocation,
+    seatPos: "A" | "B",
+    student?: StudentAllocation,
+    partner?: StudentAllocation
+  ) => void;
+  onToggleAttendance: (e: React.MouseEvent, allocation: StudentAllocation) => void;
+}
+
+const BenchRow = React.memo(function BenchRow({
+  rowNumber,
+  items,
+  gridCols,
+  isSemExam,
+  interactive,
+  allowManualOverride,
+  swapSelectedBench,
+  swapSelectedPos,
+  swapHasSource,
+  recentRowKeys,
+  onSeatClick,
+  onToggleAttendance,
+}: BenchRowProps) {
+  const recentSet = useMemo(
+    () => (recentRowKeys ? new Set(recentRowKeys.split(",")) : null),
+    [recentRowKeys]
+  );
+
+  const handleSeatKeyDown = (
+    e: React.KeyboardEvent<HTMLDivElement>,
+    bench: BenchAllocation,
+    seatPos: "A" | "B",
+    student?: StudentAllocation,
+    partner?: StudentAllocation
+  ) => {
+    if (!interactive) return;
+    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      onSeatClick(bench, seatPos, student, partner);
+    }
+  };
+
+  return (
+    <div className="relative">
+      {/* Row Grid Container */}
+      <div
+        className="grid gap-4 print:gap-1.5"
+        style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
+      >
+        {items.map(({ bench, filter }) => {
+          const seat1 = bench.seat1;
+          const seat2 = bench.seat2;
+
+          const seat1Theme = seat1
+            ? BRANCH_THEMES[seat1.departmentCode] || DEFAULT_BRANCH_THEME
+            : DEFAULT_BRANCH_THEME;
+          const seat2Theme = seat2
+            ? BRANCH_THEMES[seat2.departmentCode] || DEFAULT_BRANCH_THEME
+            : DEFAULT_BRANCH_THEME;
+
+          const isSeat1SelectedForSwap =
+            swapSelectedBench === bench.benchNumber && swapSelectedPos === "A";
+          const isSeat2SelectedForSwap =
+            swapSelectedBench === bench.benchNumber && swapSelectedPos === "B";
+          const isSeat1RecentlyUpdated = Boolean(recentSet?.has(`${bench.benchNumber}-A`));
+          const isSeat2RecentlyUpdated = Boolean(recentSet?.has(`${bench.benchNumber}-B`));
+
+          const seat1AriaLabel = seat1
+            ? `Bench ${bench.benchNumber} Seat A - ${seat1.studentName} (${seat1.studentRoll})`
+            : `Bench ${bench.benchNumber} Seat A - Empty`;
+          const seat2AriaLabel = seat2
+            ? `Bench ${bench.benchNumber} Seat B - ${seat2.studentName} (${seat2.studentRoll})`
+            : `Bench ${bench.benchNumber} Seat B - Empty`;
+
+          return (
+            <div
+              key={bench.benchNumber}
+              className={cn(
+                "rounded-xl bg-[#111318] border border-[#2E333D] p-2 transition-colors duration-200 hover:border-[#3F4756] flex flex-col justify-between min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md",
+                (filter.isSeat1Highlight || filter.isSeat2Highlight) &&
+                  "border-[#D4B483] ring-1 ring-[#D4B483]/60 print:ring-0 print:border-slate-400"
+              )}
+            >
+              {/* Bench Header */}
+              <div className="flex items-center justify-between pb-1.5 border-b border-[#22252D] text-[10px] print:border-slate-300 print:pb-0.5">
+                <span className="font-mono font-bold text-[#9CA3AF] print:text-slate-900">
+                  Bench {bench.benchNumber}
+                </span>
+                <span className="text-[9px] text-[#6B7280] print:text-slate-600 font-semibold">
+                  Row {rowNumber}
+                </span>
+              </div>
+
+              {/* Two Seat Slots: Seat A (Left) & Seat B (Right) */}
+              <div className="grid grid-cols-2 gap-1.5 mt-1.5 print:gap-1 print:mt-0.5">
+                {/* ── Seat A (Left) ── */}
+                {seat1 ? (
+                  <div
+                    role="button"
+                    tabIndex={interactive ? 0 : undefined}
+                    aria-label={seat1AriaLabel}
+                    onClick={() => onSeatClick(bench, "A", seat1, seat2)}
+                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "A", seat1, seat2)}
+                    className={cn(
+                      "p-1.5 rounded-lg border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
+                      seat1Theme.bg,
+                      seat1Theme.border,
+                      filter.isSeat1Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
+                      isSeat1SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
+                      isSeat1RecentlyUpdated && "ring-2 ring-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.35)] print:ring-0 print:shadow-none",
+                      filter.seat1Dimmed && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
+                    )}
+                    title={`${seat1.studentName} (${seat1.studentRoll}) - ${seat1.departmentCode}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-mono text-[#9CA3AF] print:text-slate-700 print:font-bold">Seat A</span>
+                      <span className={cn("text-[8px] font-bold px-1 rounded print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat1Theme.badge)}>
+                        {seat1.departmentCode}
+                      </span>
+                    </div>
+                    <div className="font-mono font-bold text-[11px] truncate text-[#F3F4F6] mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
+                      {seat1.studentRoll}
+                    </div>
+                    <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
+                      <span className="truncate text-[#9CA3AF] flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat1.studentName}>
+                        {seat1.studentName.split(" ")[0]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => onToggleAttendance(e, seat1)}
+                        aria-label={`Toggle attendance for ${seat1.studentName} (${seat1.studentRoll}), currently ${seat1.isPresent !== false ? "Present" : "Absent"}`}
+                        className={cn(
+                          "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:hidden",
+                          seat1.isPresent !== false
+                            ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
+                            : "bg-[#2F1F21] text-[#FDA4AF] border border-[#6E4247]",
+                          !interactive && "pointer-events-none"
+                        )}
+                        title="Toggle Attendance (Present/Absent)"
+                      >
+                        {seat1.isPresent !== false ? "P" : "A"}
+                      </button>
+                      <span className="hidden print:inline-block h-3 w-3 border border-slate-400 rounded-xs text-[7px] font-mono text-center leading-2.5 text-slate-800" title="Attendance">
+                        {seat1.isPresent === false ? "A" : ""}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={interactive && allowManualOverride && swapHasSource ? 0 : undefined}
+                    aria-label={seat1AriaLabel}
+                    onClick={() => onSeatClick(bench, "A")}
+                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "A")}
+                    className={cn(
+                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
+                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-[#D4B483]",
+                      isSeat1RecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
+                    )}
+                  >
+                    A: Empty
+                  </div>
+                )}
+
+                {/* ── Seat B (Right) ── */}
+                {bench.isSemSingleSeater || isSemExam ? (
+                  // Sem Exam: Seat B is Locked Buffer
+                  <div
+                    aria-label={`Bench ${bench.benchNumber} Seat B - Buffer Locked`}
+                    className="p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1.5"
+                  >
+                    <span className="text-[9px] font-mono font-semibold text-[#4B5563] print:text-slate-600 print:text-[8px]">
+                      Seat B
+                    </span>
+                    <span className="text-[8px] text-[#4B5563] print:text-slate-400 print:text-[7.5px]">
+                      Buffer Locked
+                    </span>
+                  </div>
+                ) : seat2 ? (
+                  <div
+                    role="button"
+                    tabIndex={interactive ? 0 : undefined}
+                    aria-label={seat2AriaLabel}
+                    onClick={() => onSeatClick(bench, "B", seat2, seat1)}
+                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "B", seat2, seat1)}
+                    className={cn(
+                      "p-1.5 rounded-lg border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
+                      seat2Theme.bg,
+                      seat2Theme.border,
+                      filter.isSeat2Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
+                      isSeat2SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
+                      isSeat2RecentlyUpdated && "ring-2 ring-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.35)] print:ring-0 print:shadow-none",
+                      filter.seat2Dimmed && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
+                    )}
+                    title={`${seat2.studentName} (${seat2.studentRoll}) - ${seat2.departmentCode}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-mono text-[#9CA3AF] print:text-slate-700 print:font-bold">Seat B</span>
+                      <span className={cn("text-[8px] font-bold px-1 rounded print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat2Theme.badge)}>
+                        {seat2.departmentCode}
+                      </span>
+                    </div>
+                    <div className="font-mono font-bold text-[11px] truncate text-[#F3F4F6] mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
+                      {seat2.studentRoll}
+                    </div>
+                    <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
+                      <span className="truncate text-[#9CA3AF] flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat2.studentName}>
+                        {seat2.studentName.split(" ")[0]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => onToggleAttendance(e, seat2)}
+                        aria-label={`Toggle attendance for ${seat2.studentName} (${seat2.studentRoll}), currently ${seat2.isPresent !== false ? "Present" : "Absent"}`}
+                        className={cn(
+                          "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:hidden",
+                          seat2.isPresent !== false
+                            ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
+                            : "bg-[#2F1F21] text-[#FDA4AF] border border-[#6E4247]",
+                          !interactive && "pointer-events-none"
+                        )}
+                        title="Toggle Attendance (Present/Absent)"
+                      >
+                        {seat2.isPresent !== false ? "P" : "A"}
+                      </button>
+                      <span className="hidden print:inline-block h-3 w-3 border border-slate-400 rounded-xs text-[7px] font-mono text-center leading-2.5 text-slate-800" title="Attendance">
+                        {seat2.isPresent === false ? "A" : ""}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={interactive && allowManualOverride && swapHasSource ? 0 : undefined}
+                    aria-label={seat2AriaLabel}
+                    onClick={() => onSeatClick(bench, "B")}
+                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "B")}
+                    className={cn(
+                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
+                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-[#D4B483]",
+                      isSeat2RecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
+                    )}
+                  >
+                    B: Empty
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+});
+
 export function RoomSeatingGrid({
   matrix: rawMatrix,
   onUpdateAttendance,
@@ -149,11 +426,37 @@ export function RoomSeatingGrid({
   } | null>(null);
   const [isSwapping, setIsSwapping] = useState(false);
   const [swapSuccessMessage, setSwapSuccessMessage] = useState<string | null>(null);
+  const [recentUpdatedSeats, setRecentUpdatedSeats] = useState<string[]>([]);
+  const recentTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  const markRecentlyUpdated = useCallback((keys: string[]) => {
+    setRecentUpdatedSeats((prev) => Array.from(new Set([...prev, ...keys])));
+    const timer = setTimeout(() => {
+      setRecentUpdatedSeats((prev) => prev.filter((k) => !keys.includes(k)));
+    }, 2500);
+    recentTimersRef.current.push(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      recentTimersRef.current.forEach(clearTimeout);
+    };
+  }, []);
 
   useEffect(() => {
     setAttendanceOverrides({});
     setSwapSourceSeat(null);
+    setRecentUpdatedSeats([]);
   }, [rawMatrix.roomNumber, rawMatrix.examId]);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("gkce-swap-mode", { detail: { active: Boolean(swapSourceSeat) } })
+    );
+    return () => {
+      window.dispatchEvent(new CustomEvent("gkce-swap-mode", { detail: { active: false } }));
+    };
+  }, [swapSourceSeat]);
 
   const matrix = useMemo(() => {
     if (Object.keys(attendanceOverrides).length === 0) return rawMatrix;
@@ -184,40 +487,154 @@ export function RoomSeatingGrid({
   }, [rawMatrix, attendanceOverrides]);
 
   const isSemExam = matrix.examType === "SEM";
-  const totalBenches = matrix.benches.length;
-  const maxCapacity = isSemExam ? totalBenches : totalBenches * 2;
+  const totalBenches = matrix.totalBenches || matrix.benches.length;
+  const seatsPerBench = isSemExam ? 1 : (matrix.seatsPerBench || 2);
+  const maxCapacity = matrix.capacity || totalBenches * seatsPerBench;
 
-  // Build 4 Columns × 8 Rows Structure (Standard 32 Benches per Exam Hall)
+  // Derive grid columns & rows dynamically from API room/bench metadata (M18)
+  const { gridCols, gridRowCount } = useMemo(() => {
+    const maxColFromData = matrix.benches.reduce((max, b) => Math.max(max, b.colIndex || 0), 0);
+    const cols = maxColFromData > 0 ? maxColFromData : Math.min(4, Math.max(1, totalBenches));
+    const maxRowFromData = matrix.benches.reduce((max, b) => Math.max(max, b.rowIndex || 0), 0);
+    const computedRows = Math.max(1, Math.ceil(totalBenches / cols));
+    return {
+      gridCols: cols,
+      gridRowCount: Math.max(maxRowFromData, computedRows),
+    };
+  }, [matrix.benches, totalBenches]);
+
+  // Infer room seat-ID offset & stride so empty target seats resolve to authentic DB seat_ids (C1)
+  const { roomSeatBaseOffset, physicalSeatStride } = useMemo(() => {
+    const samples: Array<{ benchNumber: number; seatNumber: number; seatId: number }> = [];
+    for (const b of matrix.benches) {
+      if (b.seat1?.seatId !== undefined) {
+        samples.push({ benchNumber: b.benchNumber, seatNumber: b.seat1.seatNumber, seatId: b.seat1.seatId });
+      }
+      if (b.seat2?.seatId !== undefined) {
+        samples.push({ benchNumber: b.benchNumber, seatNumber: b.seat2.seatNumber, seatId: b.seat2.seatId });
+      }
+      if (samples.length >= 4) break;
+    }
+    let stride = Math.max(2, matrix.seatsPerBench || 2);
+    for (let i = 0; i < samples.length; i++) {
+      for (let j = i + 1; j < samples.length; j++) {
+        const dBench = samples[j].benchNumber - samples[i].benchNumber;
+        if (dBench !== 0) {
+          const dId = samples[j].seatId - samples[i].seatId;
+          const dSeat = samples[j].seatNumber - samples[i].seatNumber;
+          const inferred = (dId - dSeat) / dBench;
+          if (Number.isInteger(inferred) && inferred > 0) {
+            stride = inferred;
+            break;
+          }
+        }
+      }
+    }
+    const first = samples[0];
+    const offset = first
+      ? first.seatId - ((first.benchNumber - 1) * stride + first.seatNumber)
+      : 0;
+    return { roomSeatBaseOffset: offset, physicalSeatStride: stride };
+  }, [matrix.benches, matrix.seatsPerBench]);
+
+  const resolveSeatId = useCallback(
+    (benchNumber: number, seatNumber: number, student?: StudentAllocation) => {
+      if (student?.seatId !== undefined) {
+        return student.seatId;
+      }
+      return roomSeatBaseOffset + (benchNumber - 1) * physicalSeatStride + seatNumber;
+    },
+    [roomSeatBaseOffset, physicalSeatStride]
+  );
+
+  // Precompute search/filter matching state per bench with useMemo (L8)
+  const benchFilterMap = useMemo(() => {
+    const map = new Map<number, BenchFilterState>();
+    const q = searchTerm.trim().toLowerCase();
+
+    matrix.benches.forEach((bench) => {
+      const s1 = bench.seat1;
+      const s2 = bench.seat2;
+
+      const isSeat1Highlight =
+        Boolean(highlightRollNumber && s1?.studentRoll === highlightRollNumber) ||
+        Boolean(
+          q &&
+            (s1?.studentRoll.toLowerCase().includes(q) ||
+              s1?.studentName.toLowerCase().includes(q))
+        );
+      const isSeat2Highlight =
+        Boolean(highlightRollNumber && s2?.studentRoll === highlightRollNumber) ||
+        Boolean(
+          q &&
+            (s2?.studentRoll.toLowerCase().includes(q) ||
+              s2?.studentName.toLowerCase().includes(q))
+        );
+
+      const s1MatchesDept =
+        selectedDeptFilter === "ALL" || s1?.departmentCode === selectedDeptFilter;
+      const s2MatchesDept =
+        selectedDeptFilter === "ALL" || s2?.departmentCode === selectedDeptFilter;
+
+      const s1MatchesAtt =
+        attendanceFilter === "ALL" ||
+        (attendanceFilter === "PRESENT" && s1?.isPresent !== false) ||
+        (attendanceFilter === "ABSENT" && s1?.isPresent === false);
+      const s2MatchesAtt =
+        attendanceFilter === "ALL" ||
+        (attendanceFilter === "PRESENT" && s2?.isPresent !== false) ||
+        (attendanceFilter === "ABSENT" && s2?.isPresent === false);
+
+      map.set(bench.benchNumber, {
+        isSeat1Highlight,
+        isSeat2Highlight,
+        seat1Dimmed: !s1MatchesDept || !s1MatchesAtt,
+        seat2Dimmed: !s2MatchesDept || !s2MatchesAtt,
+      });
+    });
+
+    return map;
+  }, [matrix.benches, highlightRollNumber, searchTerm, selectedDeptFilter, attendanceFilter]);
+
+  // Build dynamic Columns × Rows Structure (M18)
   const gridRows = useMemo(() => {
-    // Group benches into rows
-    // Standard exam hall: 8 Rows × 4 Columns = 32 Benches
-    const rowsMap = new Map<number, BenchAllocation[]>();
-    for (let r = 1; r <= 8; r++) {
+    const rowsMap = new Map<number, BenchRowItem[]>();
+    for (let r = 1; r <= gridRowCount; r++) {
       rowsMap.set(r, []);
     }
 
+    const defaultFilter: BenchFilterState = {
+      isSeat1Highlight: false,
+      isSeat2Highlight: false,
+      seat1Dimmed: false,
+      seat2Dimmed: false,
+    };
+
     matrix.benches.forEach((bench) => {
-      const rowIndex = bench.rowIndex ?? Math.floor((bench.benchNumber - 1) / 4) + 1;
-      const validRow = rowIndex >= 1 && rowIndex <= 8 ? rowIndex : ((bench.benchNumber - 1) % 8) + 1;
-      const existing = rowsMap.get(validRow) || [];
-      existing.push(bench);
-      rowsMap.set(validRow, existing);
+      const rowIndex = bench.rowIndex ?? Math.floor((bench.benchNumber - 1) / gridCols) + 1;
+      const existing = rowsMap.get(rowIndex) || [];
+      existing.push({
+        bench,
+        filter: benchFilterMap.get(bench.benchNumber) ?? defaultFilter,
+      });
+      rowsMap.set(rowIndex, existing);
     });
 
     // Sort benches within each row by colIndex or benchNumber
-    const rowsArray: { rowNumber: number; benches: BenchAllocation[] }[] = [];
-    rowsMap.forEach((benches, rowNumber) => {
-      benches.sort((a, b) => {
-        const colA = a.colIndex ?? (((a.benchNumber - 1) % 4) + 1);
-        const colB = b.colIndex ?? (((b.benchNumber - 1) % 4) + 1);
+    const rowsArray: { rowNumber: number; items: BenchRowItem[] }[] = [];
+    rowsMap.forEach((items, rowNumber) => {
+      if (items.length === 0) return;
+      items.sort((a, b) => {
+        const colA = a.bench.colIndex ?? (((a.bench.benchNumber - 1) % gridCols) + 1);
+        const colB = b.bench.colIndex ?? (((b.bench.benchNumber - 1) % gridCols) + 1);
         return colA - colB;
       });
-      rowsArray.push({ rowNumber, benches });
+      rowsArray.push({ rowNumber, items });
     });
 
     rowsArray.sort((a, b) => a.rowNumber - b.rowNumber);
     return rowsArray;
-  }, [matrix.benches]);
+  }, [matrix.benches, benchFilterMap, gridCols, gridRowCount]);
 
   const { sameBranchCount, totalOccupied, presentCount, absentCount, departmentCounts } = useMemo(() => {
     let sameBranch = 0;
@@ -252,21 +669,41 @@ export function RoomSeatingGrid({
     };
   }, [matrix.benches, isSemExam]);
 
-  // Attendance Toggle
-  const handleToggleAttendance = (e: React.MouseEvent, allocation: StudentAllocation) => {
-    e.stopPropagation();
-    if (!interactive || !onUpdateAttendance) return;
-    if (markingInFlight.has(allocation.id)) return;
+  // Refs to keep BenchRow callbacks referentially stable across state updates (L8)
+  const interactiveRef = useRef(interactive);
+  interactiveRef.current = interactive;
+  const onUpdateAttendanceRef = useRef(onUpdateAttendance);
+  onUpdateAttendanceRef.current = onUpdateAttendance;
+  const markingInFlightRef = useRef(markingInFlight);
+  markingInFlightRef.current = markingInFlight;
+  const attendanceOverridesRef = useRef(attendanceOverrides);
+  attendanceOverridesRef.current = attendanceOverrides;
+  const allowManualOverrideRef = useRef(allowManualOverride);
+  allowManualOverrideRef.current = allowManualOverride;
+  const swapSourceSeatRef = useRef(swapSourceSeat);
+  swapSourceSeatRef.current = swapSourceSeat;
+  const onSwapSeatsRef = useRef(onSwapSeats);
+  onSwapSeatsRef.current = onSwapSeats;
+  const resolveSeatIdRef = useRef(resolveSeatId);
+  resolveSeatIdRef.current = resolveSeatId;
 
+  // Attendance Toggle
+  const handleToggleAttendance = useCallback((e: React.MouseEvent, allocation: StudentAllocation) => {
+    e.stopPropagation();
+    if (!interactiveRef.current || !onUpdateAttendanceRef.current) return;
+    if (markingInFlightRef.current.has(allocation.id)) return;
+
+    const overrides = attendanceOverridesRef.current;
     const currentStatus =
-      allocation.id in attendanceOverrides
-        ? attendanceOverrides[allocation.id]
+      allocation.id in overrides
+        ? overrides[allocation.id]
         : allocation.isPresent !== false;
     const newStatus = !currentStatus;
 
     setMarkingInFlight((prev) => new Set(prev).add(allocation.id));
     setAttendanceOverrides((prev) => ({ ...prev, [allocation.id]: newStatus }));
-    onUpdateAttendance(allocation.id, newStatus);
+    onUpdateAttendanceRef.current(allocation.id, newStatus);
+    markRecentlyUpdated([`${allocation.benchNumber}-${allocation.seatNumber === 1 ? "A" : "B"}`]);
 
     setSelectedStudent((prev) =>
       prev && prev.id === allocation.id ? { ...prev, isPresent: newStatus } : prev
@@ -279,24 +716,25 @@ export function RoomSeatingGrid({
         return next;
       });
     }, 1200);
-  };
+  }, [markRecentlyUpdated]);
 
   // Seat Click Handler: handles inspection & manual swap mode
-  const handleSeatClick = async (
+  const handleSeatClick = useCallback(async (
     bench: BenchAllocation,
     seatPos: "A" | "B",
     student?: StudentAllocation,
     partner?: StudentAllocation
   ) => {
-    if (!interactive) return;
+    if (!interactiveRef.current) return;
 
     // If manual override mode is enabled
-    if (allowManualOverride) {
+    if (allowManualOverrideRef.current) {
       const seatNumber = seatPos === "A" ? 1 : 2;
-      // Derive numeric seatId (fallback to bench.benchNumber * 2 - (seatNumber === 1 ? 1 : 0))
-      const seatNumericId = (bench.benchNumber - 1) * 2 + seatNumber;
+      // Use authentic DB seat_id from API data (C1)
+      const seatNumericId = resolveSeatIdRef.current(bench.benchNumber, seatNumber, student);
+      const currentSwapSource = swapSourceSeatRef.current;
 
-      if (!swapSourceSeat) {
+      if (!currentSwapSource) {
         // Step 1: Select source seat
         if (!student) {
           // Cannot initiate swap from an empty seat
@@ -313,7 +751,7 @@ export function RoomSeatingGrid({
         });
       } else {
         // Step 2: Selected second seat — trigger swap!
-        if (swapSourceSeat.seatId === seatNumericId) {
+        if (currentSwapSource.seatId === seatNumericId) {
           // Clicked same seat again — cancel selection
           setSwapSourceSeat(null);
           return;
@@ -321,11 +759,15 @@ export function RoomSeatingGrid({
 
         setIsSwapping(true);
         try {
-          if (onSwapSeats) {
-            await onSwapSeats(swapSourceSeat.seatId, seatNumericId);
+          if (onSwapSeatsRef.current) {
+            await onSwapSeatsRef.current(currentSwapSource.seatId, seatNumericId);
           }
+          markRecentlyUpdated([
+            `${currentSwapSource.benchNumber}-${currentSwapSource.seatPosition}`,
+            `${bench.benchNumber}-${seatPos}`,
+          ]);
           setSwapSuccessMessage(
-            `Swapped ${swapSourceSeat.studentRoll} (Bench ${swapSourceSeat.benchNumber}-${swapSourceSeat.seatPosition}) with ${
+            `Swapped ${currentSwapSource.studentRoll} (Bench ${currentSwapSource.benchNumber}-${currentSwapSource.seatPosition}) with ${
               student ? student.studentRoll : "Empty Seat"
             } (Bench ${bench.benchNumber}-${seatPos})`
           );
@@ -345,7 +787,7 @@ export function RoomSeatingGrid({
       setSelectedStudent(student);
       setSelectedBenchPartner(partner || null);
     }
-  };
+  }, [markRecentlyUpdated]);
 
   // Export CSV Roster
   const handleExportCSV = () => {
@@ -361,8 +803,8 @@ export function RoomSeatingGrid({
     matrix.benches.forEach((bench) => {
       if (bench.seat1) {
         rows.push([
-          matrix.roomNumber,
-          matrix.block,
+          sanitizeCsv(matrix.roomNumber),
+          sanitizeCsv(matrix.block),
           String(bench.benchNumber),
           "A (Left)",
           sanitizeCsv(bench.seat1.studentRoll),
@@ -373,8 +815,8 @@ export function RoomSeatingGrid({
       }
       if (bench.seat2 && !bench.isSemSingleSeater && !isSemExam) {
         rows.push([
-          matrix.roomNumber,
-          matrix.block,
+          sanitizeCsv(matrix.roomNumber),
+          sanitizeCsv(matrix.block),
           String(bench.benchNumber),
           "B (Right)",
           sanitizeCsv(bench.seat2.studentRoll),
@@ -439,7 +881,7 @@ export function RoomSeatingGrid({
           </div>
           <div className="text-right">
             <span className="font-bold text-slate-600 block text-[9.5px]">HALL STRUCTURE:</span>
-            <strong>32 Benches · 4×8 Grid</strong>
+            <strong>{totalBenches} Benches · {gridCols}×{gridRowCount} Grid</strong>
           </div>
         </div>
         {(subjectCode || subjectName || examDate) && (
@@ -470,8 +912,8 @@ export function RoomSeatingGrid({
                 )}
               >
                 {isSemExam
-                  ? "Semester Mode • 1 Student/Bench (32 Capacity)"
-                  : "Mid Exam Mode • 2 Students/Bench (64 Capacity)"}
+                  ? `Semester Mode • 1 Student/Bench (${maxCapacity} Capacity)`
+                  : `Mid Exam Mode • ${seatsPerBench} Students/Bench (${maxCapacity} Capacity)`}
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] flex items-center gap-1">
                 <CheckCircle2 className="h-3 w-3 text-[#86EFAC]" />
@@ -482,7 +924,7 @@ export function RoomSeatingGrid({
             <h2 className="text-xl font-bold mt-2 text-[#F3F4F6] tracking-tight flex items-center gap-2">
               <span>2D Seating Layout (BookMyShow Style Grid)</span>
               <span className="text-xs px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756] font-mono">
-                32 Benches · 4×8 Grid
+                {totalBenches} Benches · {gridCols}×{gridRowCount} Grid
               </span>
             </h2>
             <p className="text-xs text-[#9CA3AF] mt-0.5">
@@ -667,219 +1109,60 @@ export function RoomSeatingGrid({
             <div className="h-0.5 w-12 sm:w-20 bg-gradient-to-l from-transparent to-[#D4B483]/60 print:hidden" />
           </div>
           <p className="text-[10px] text-[#9CA3AF] mt-0.5 print:text-slate-600">
-            Students face forward • Benches 1–32 organized in 4 Columns × 8 Rows
+            Students face forward • Benches 1–{totalBenches} organized in {gridCols} Columns × {gridRowCount} Rows
           </p>
         </div>
 
-        {/* 4 Columns × 8 Rows Grid Container */}
+        {/* Dynamic Columns × Rows Grid Container */}
         <div className="overflow-x-auto pb-2 print:overflow-visible print:pb-0">
           <div className="min-w-[800px] space-y-3 print:min-w-0 print:w-full print:space-y-1.5">
             {/* Column Labels */}
-            <div className="grid grid-cols-4 gap-4 px-2 text-center text-[11px] font-mono font-bold text-[#9CA3AF] uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]">
-              <div>Column 1 (Desks 1, 5, 9, 13...)</div>
-              <div>Column 2 (Desks 2, 6, 10, 14...)</div>
-              <div>Column 3 (Desks 3, 7, 11, 15...)</div>
-              <div>Column 4 (Desks 4, 8, 12, 16...)</div>
+            <div
+              className="grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-[#9CA3AF] uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]"
+              style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
+            >
+              {Array.from({ length: gridCols }, (_, idx) => {
+                const col = idx + 1;
+                return (
+                  <div key={col}>
+                    Column {col} (Desks {col}, {col + gridCols}...)
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Rows 1 to 8 */}
-            {gridRows.map(({ rowNumber, benches }) => (
-              <div key={rowNumber} className="relative">
-                {/* Row Grid Container */}
-                <div className="grid grid-cols-4 gap-4 print:gap-1.5">
-                  {benches.map((bench) => {
-                    const seat1 = bench.seat1;
-                    const seat2 = bench.seat2;
-
-                    const seat1Theme = seat1
-                      ? BRANCH_THEMES[seat1.departmentCode] || DEFAULT_BRANCH_THEME
-                      : DEFAULT_BRANCH_THEME;
-                    const seat2Theme = seat2
-                      ? BRANCH_THEMES[seat2.departmentCode] || DEFAULT_BRANCH_THEME
-                      : DEFAULT_BRANCH_THEME;
-
-                    const isSeat1Highlight =
-                      Boolean(highlightRollNumber && seat1?.studentRoll === highlightRollNumber) ||
-                      Boolean(searchTerm && seat1?.studentRoll.toLowerCase().includes(searchTerm.toLowerCase()));
-
-                    const isSeat2Highlight =
-                      Boolean(highlightRollNumber && seat2?.studentRoll === highlightRollNumber) ||
-                      Boolean(searchTerm && seat2?.studentRoll.toLowerCase().includes(searchTerm.toLowerCase()));
-
-                    // Filter matching
-                    const seat1MatchesDept =
-                      selectedDeptFilter === "ALL" || seat1?.departmentCode === selectedDeptFilter;
-                    const seat2MatchesDept =
-                      selectedDeptFilter === "ALL" || seat2?.departmentCode === selectedDeptFilter;
-
-                    const seat1MatchesAtt =
-                      attendanceFilter === "ALL" ||
-                      (attendanceFilter === "PRESENT" && seat1?.isPresent !== false) ||
-                      (attendanceFilter === "ABSENT" && seat1?.isPresent === false);
-
-                    const seat2MatchesAtt =
-                      attendanceFilter === "ALL" ||
-                      (attendanceFilter === "PRESENT" && seat2?.isPresent !== false) ||
-                      (attendanceFilter === "ABSENT" && seat2?.isPresent === false);
-
-                    // Swap selections
-                    const seat1NumericId = (bench.benchNumber - 1) * 2 + 1;
-                    const seat2NumericId = (bench.benchNumber - 1) * 2 + 2;
-                    const isSeat1SelectedForSwap = swapSourceSeat?.seatId === seat1NumericId;
-                    const isSeat2SelectedForSwap = swapSourceSeat?.seatId === seat2NumericId;
-
-                    return (
-                      <div
-                        key={bench.benchNumber}
-                        className={cn(
-                          "rounded-xl bg-[#111318] border border-[#2E333D] p-2 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#3F4756] flex flex-col justify-between min-h-[92px] transform-gpu will-change-transform print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md",
-                          (isSeat1Highlight || isSeat2Highlight) && "border-[#D4B483] ring-1 ring-[#D4B483]/60 print:ring-0 print:border-slate-400"
-                        )}
-                      >
-                        {/* Bench Header */}
-                        <div className="flex items-center justify-between pb-1.5 border-b border-[#22252D] text-[10px] print:border-slate-300 print:pb-0.5">
-                          <span className="font-mono font-bold text-[#9CA3AF] print:text-slate-900">
-                            Bench {bench.benchNumber}
-                          </span>
-                          <span className="text-[9px] text-[#6B7280] print:text-slate-600 font-semibold">
-                            Row {rowNumber}
-                          </span>
-                        </div>
-
-                        {/* Two Seat Slots: Seat A (Left) & Seat B (Right) */}
-                        <div className="grid grid-cols-2 gap-1.5 mt-1.5 print:gap-1 print:mt-0.5">
-                          {/* ── Seat A (Left) ── */}
-                          {seat1 ? (
-                            <div
-                              onClick={() => handleSeatClick(bench, "A", seat1, seat2)}
-                              className={cn(
-                                "p-1.5 rounded-lg border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] transform-gpu will-change-transform print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
-                                seat1Theme.bg,
-                                seat1Theme.border,
-                                isSeat1Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
-                                isSeat1SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
-                                (!seat1MatchesDept || !seat1MatchesAtt) && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
-                              )}
-                              title={`${seat1.studentName} (${seat1.studentRoll}) - ${seat1.departmentCode}`}
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="text-[9px] font-mono text-[#9CA3AF] print:text-slate-700 print:font-bold">Seat A</span>
-                                <span className={cn("text-[8px] font-bold px-1 rounded print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat1Theme.badge)}>
-                                  {seat1.departmentCode}
-                                </span>
-                              </div>
-                              <div className="font-mono font-bold text-[11px] truncate text-[#F3F4F6] mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
-                                {seat1.studentRoll}
-                              </div>
-                              <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
-                                <span className="truncate text-[#9CA3AF] flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat1.studentName}>
-                                  {seat1.studentName.split(" ")[0]}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleToggleAttendance(e, seat1)}
-                                  className={cn(
-                                    "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 print:hidden",
-                                    seat1.isPresent !== false
-                                      ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
-                                      : "bg-[#2F1F21] text-[#FDA4AF] border border-[#6E4247]",
-                                    !interactive && "pointer-events-none"
-                                  )}
-                                  title="Toggle Attendance (Present/Absent)"
-                                >
-                                  {seat1.isPresent !== false ? "P" : "A"}
-                                </button>
-                                <span className="hidden print:inline-block h-3 w-3 border border-slate-400 rounded-xs text-[7px] font-mono text-center leading-2.5 text-slate-800" title="Attendance">
-                                  {seat1.isPresent === false ? "A" : ""}
-                                </span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div
-                              onClick={() => handleSeatClick(bench, "A")}
-                              className={cn(
-                                "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
-                                allowManualOverride && swapSourceSeat && "cursor-pointer hover:border-[#D4B483] hover:text-[#D4B483]"
-                              )}
-                            >
-                              A: Empty
-                            </div>
-                          )}
-
-                          {/* ── Seat B (Right) ── */}
-                          {bench.isSemSingleSeater || isSemExam ? (
-                            // Sem Exam: Seat B is Locked Buffer
-                            <div className="p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1.5">
-                              <span className="text-[9px] font-mono font-semibold text-[#4B5563] print:text-slate-600 print:text-[8px]">
-                                Seat B
-                              </span>
-                              <span className="text-[8px] text-[#4B5563] print:text-slate-400 print:text-[7.5px]">
-                                Buffer Locked
-                              </span>
-                            </div>
-                          ) : seat2 ? (
-                            <div
-                              onClick={() => handleSeatClick(bench, "B", seat2, seat1)}
-                              className={cn(
-                                "p-1.5 rounded-lg border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] transform-gpu will-change-transform print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
-                                seat2Theme.bg,
-                                seat2Theme.border,
-                                isSeat2Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
-                                isSeat2SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
-                                (!seat2MatchesDept || !seat2MatchesAtt) && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
-                              )}
-                              title={`${seat2.studentName} (${seat2.studentRoll}) - ${seat2.departmentCode}`}
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="text-[9px] font-mono text-[#9CA3AF] print:text-slate-700 print:font-bold">Seat B</span>
-                                <span className={cn("text-[8px] font-bold px-1 rounded print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat2Theme.badge)}>
-                                  {seat2.departmentCode}
-                                </span>
-                              </div>
-                              <div className="font-mono font-bold text-[11px] truncate text-[#F3F4F6] mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
-                                {seat2.studentRoll}
-                              </div>
-                              <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
-                                <span className="truncate text-[#9CA3AF] flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat2.studentName}>
-                                  {seat2.studentName.split(" ")[0]}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleToggleAttendance(e, seat2)}
-                                  className={cn(
-                                    "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 print:hidden",
-                                    seat2.isPresent !== false
-                                      ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
-                                      : "bg-[#2F1F21] text-[#FDA4AF] border border-[#6E4247]",
-                                    !interactive && "pointer-events-none"
-                                  )}
-                                  title="Toggle Attendance (Present/Absent)"
-                                >
-                                  {seat2.isPresent !== false ? "P" : "A"}
-                                </button>
-                                <span className="hidden print:inline-block h-3 w-3 border border-slate-400 rounded-xs text-[7px] font-mono text-center leading-2.5 text-slate-800" title="Attendance">
-                                  {seat2.isPresent === false ? "A" : ""}
-                                </span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div
-                              onClick={() => handleSeatClick(bench, "B")}
-                              className={cn(
-                                "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
-                                allowManualOverride && swapSourceSeat && "cursor-pointer hover:border-[#D4B483] hover:text-[#D4B483]"
-                              )}
-                            >
-                              B: Empty
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+            {/* Memoized Rows */}
+            {gridRows.map(({ rowNumber, items }) => {
+              const swapInRow = swapSourceSeat
+                ? items.some((it) => it.bench.benchNumber === swapSourceSeat.benchNumber)
+                : false;
+              const recentRowKeys =
+                recentUpdatedSeats.length === 0
+                  ? ""
+                  : recentUpdatedSeats
+                      .filter((key) => {
+                        const bNum = Number(key.split("-")[0]);
+                        return items.some((it) => it.bench.benchNumber === bNum);
+                      })
+                      .join(",");
+              return (
+                <BenchRow
+                  key={rowNumber}
+                  rowNumber={rowNumber}
+                  items={items}
+                  gridCols={gridCols}
+                  isSemExam={isSemExam}
+                  interactive={interactive}
+                  allowManualOverride={allowManualOverride}
+                  swapSelectedBench={swapInRow ? swapSourceSeat!.benchNumber : null}
+                  swapSelectedPos={swapInRow ? swapSourceSeat!.seatPosition : null}
+                  swapHasSource={Boolean(swapSourceSeat)}
+                  recentRowKeys={recentRowKeys}
+                  onSeatClick={handleSeatClick}
+                  onToggleAttendance={handleToggleAttendance}
+                />
+              );
+            })}
           </div>
         </div>
 
@@ -920,7 +1203,7 @@ export function RoomSeatingGrid({
             <div className="p-2 border border-slate-300 rounded bg-slate-50">
               <span className="font-bold block text-[10px] text-slate-600 uppercase">Room Allocation Summary</span>
               <div className="mt-1 space-y-0.5 text-[10.5px]">
-                <div>Total Benches: <strong>32 Benches (4×8)</strong></div>
+                <div>Total Benches: <strong>{totalBenches} Benches ({gridCols}×{gridRowCount})</strong></div>
                 <div>Allocated Candidates: <strong>{totalOccupied} / {maxCapacity}</strong></div>
                 <div>Vacant / Buffer Desks: <strong>{maxCapacity - totalOccupied}</strong></div>
               </div>

@@ -11,7 +11,7 @@ import os
 # Add backend directory to sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, or_
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models.user import User
@@ -58,12 +58,14 @@ def clear_all_fake_data(db: Session):
 
         # 6. Verify or ensure Root Administrator exists
         root_user = db.execute(select(User).where(or_(User.email == "root@gkce.edu.in", User.username == "root"))).scalars().first()
-        admin_pw = get_password_hash("gkce@1234")
         if not root_user:
+            # C3: Use a securely hashed password from env/settings; never hardcode plaintext
+            from app.core.config import settings
+            admin_pw = settings.INITIAL_ADMIN_PASSWORD or ""
             root_user = User(
                 email="root@gkce.edu.in",
                 username="root",
-                hashed_password=admin_pw,
+                hashed_password=get_password_hash(admin_pw) if admin_pw else "",
                 role="ROOT",
                 full_name="Root Administrator",
                 is_active=True
@@ -71,7 +73,7 @@ def clear_all_fake_data(db: Session):
             db.add(root_user)
             print("[PRESERVED] Created fresh Root Administrator: root@gkce.edu.in")
         else:
-            root_user.hashed_password = admin_pw
+            # C3: Do NOT reset the password — just ensure the account is active
             root_user.is_active = True
             print(f"[PRESERVED] Root Administrator verified: {root_user.email} (ID: {root_user.id})")
 

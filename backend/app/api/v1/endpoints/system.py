@@ -3,7 +3,7 @@ import time
 from typing import Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import create_engine, select, text, inspect
+from sqlalchemy import create_engine, select, text, inspect, func
 from sqlalchemy.orm import Session
 from app.db.session import get_db, engine
 from app.core.config import settings
@@ -26,7 +26,7 @@ class NeonMigratePayload(BaseModel):
 @router.get('/status')
 def get_system_database_status(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(['ROOT', 'INVIGILATOR']))
+    current_user: User = Depends(require_role(['ROOT']))
 ):
     raw_url = str(settings.DATABASE_URL)
     is_neon = 'neon.tech' in raw_url.lower()
@@ -55,16 +55,19 @@ def get_system_database_status(
         connected = False
         latency_ms = -1
 
-    records = {
-        'departments': db.query(Department).count(),
-        'rooms': db.query(Room).count(),
-        'benches': db.query(Bench).count(),
-        'students': db.query(Student).count(),
-        'invigilators': db.query(Invigilator).count(),
-        'exams': db.query(Exam).count(),
-        'student_allocations': db.query(StudentAllocation).count(),
-        'invigilator_allocations': db.query(InvigilatorAllocation).count(),
-    }
+    counts_row = db.execute(
+        select(
+            select(func.count(Department.id)).scalar_subquery().label('departments'),
+            select(func.count(Room.id)).scalar_subquery().label('rooms'),
+            select(func.count(Bench.id)).scalar_subquery().label('benches'),
+            select(func.count(Student.id)).scalar_subquery().label('students'),
+            select(func.count(Invigilator.id)).scalar_subquery().label('invigilators'),
+            select(func.count(Exam.id)).scalar_subquery().label('exams'),
+            select(func.count(StudentAllocation.id)).scalar_subquery().label('student_allocations'),
+            select(func.count(InvigilatorAllocation.id)).scalar_subquery().label('invigilator_allocations'),
+        )
+    ).mappings().one()
+    records = dict(counts_row)
 
     return {
         'database_type': db_type,

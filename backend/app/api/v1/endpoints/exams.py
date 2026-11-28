@@ -233,7 +233,13 @@ def launch_exam_session(
         inv = invs_map.get(ia.invigilator_id)
         dept_code = depts_map.get(inv.department_id, "N/A") if inv else "N/A"
         if rm and inv:
-            cand_count = summary.details_by_room.get(f"Room {rm.room_number}", 0)
+            cand_count = summary.details_by_room.get(
+                rm.id,
+                summary.details_by_room.get(
+                    str(rm.id),
+                    summary.details_by_room.get(f"Room {rm.room_number}", 0)
+                )
+            )
             duty_roster.append(
                 DutyRosterItem(
                     room_id=rm.id,
@@ -255,77 +261,56 @@ def launch_exam_session(
     def _send_launch_notifications(exam_ids: List[int], i_uids: List[int]):
         bg_db = SessionLocal()
         try:
-            # 1. Fetch allocated students with their exact room, bench, seat, and exam details
-            alloc_records = bg_db.execute(
-                select(
-                    Student.user_id,
-                    Student.name,
-                    Student.roll_number,
-                    Room.room_number,
-                    Room.block,
-                    StudentAllocation.bench_number,
-                    StudentAllocation.seat_number,
-                    Exam.subject_code,
-                    Exam.subject_name
-                )
+            # H5: Collect all recipient user_ids and batch-broadcast without N+1 DB calls
+            student_uid_rows = bg_db.execute(
+                select(Student.user_id, Exam.subject_code)
                 .join(StudentAllocation, StudentAllocation.student_id == Student.id)
-                .join(Room, Room.id == StudentAllocation.room_id)
                 .join(Exam, Exam.id == StudentAllocation.exam_id)
-                .where(StudentAllocation.exam_id.in_(exam_ids))
+                .where(StudentAllocation.exam_id.in_(exam_ids), Student.user_id.is_not(None))
             ).all()
 
-            for uid, name, roll, room_num, block, bench_num, seat_num, sub_code, sub_name in alloc_records:
-                if not uid:
-                    continue
-                block_str = f" ({block})" if block else ""
-                seat_str = f"Seat 0{seat_num}"
-                notif_payload = {
-                    "title": f"📋 Exam Seating Live • {sub_code}",
-                    "body": f"Hi {name}! Your exam is in Room {room_num}{block_str}, Bench {bench_num} ({seat_str}). Tap to view your Digital Desk Slip.",
+            student_uids = list(dict.fromkeys(uid for uid, _ in student_uid_rows if uid))
+            student_subjects = list(dict.fromkeys(sub for _, sub in student_uid_rows if sub))
+            subjects_str = ", ".join(student_subjects[:3]) if student_subjects else "Scheduled Exam"
+            if len(student_subjects) > 3:
+                subjects_str += f" +{len(student_subjects) - 3} more"
+
+            if student_uids:
+                broadcast_notification(bg_db, student_uids, {
+                    "title": f"📋 Exam Seating Live • {subjects_str}",
+                    "body": "Your examination seating arrangement is now live. Tap to view your room, bench, and Digital Desk Slip.",
                     "url": "/student/dashboard",
                     "vibrate": [300, 100, 300, 100, 300],
                     "data": {
-                        "room": room_num,
-                        "bench": bench_num,
-                        "seat": seat_num,
-                        "subject": sub_code,
-                        "roll": roll
+                        "exam_ids": exam_ids,
+                        "subjects": student_subjects,
+                        "type": "EXAM_LAUNCH"
                     }
-                }
-                broadcast_notification(bg_db, [uid], notif_payload)
+                })
 
-            # 2. Notify assigned faculty invigilators with exact Room, Block, Subject, and Time Slot
-            invig_records = bg_db.execute(
-                select(
-                    Invigilator.user_id,
-                    Invigilator.name,
-                    Room.room_number,
-                    Room.block,
-                    Exam.subject_code,
-                    Exam.start_time,
-                    Exam.end_time,
-                    Exam.session
-                )
+            # 2. Notify assigned faculty invigilators in a single batch call
+            invig_uid_rows = bg_db.execute(
+                select(Invigilator.user_id, Exam.subject_code)
                 .join(InvigilatorAllocation, InvigilatorAllocation.invigilator_id == Invigilator.id)
-                .join(Room, Room.id == InvigilatorAllocation.room_id)
                 .join(Exam, Exam.id == InvigilatorAllocation.exam_id)
-                .where(InvigilatorAllocation.exam_id.in_(exam_ids))
+                .where(InvigilatorAllocation.exam_id.in_(exam_ids), Invigilator.user_id.is_not(None))
             ).all()
 
-            for i_uid, i_name, r_num, r_block, sub_code, s_time, e_time, sess in invig_records:
-                if not i_uid:
-                    continue
-                block_info = f" ({r_block})" if r_block else ""
-                broadcast_notification(bg_db, [i_uid], {
-                    "title": f"🔔 Hall Duty: Room {r_num}{block_info}",
-                    "body": f"Hi {i_name}! You are appointed as Hall Superintendent in Room {r_num}{block_info} for {sub_code} ({s_time} - {e_time}). Tap to open your room roster.",
+            invig_uids_batch = list(dict.fromkeys(uid for uid, _ in invig_uid_rows if uid))
+            if not invig_uids_batch and i_uids:
+                invig_uids_batch = list(dict.fromkeys(uid for uid in i_uids if uid))
+
+            if invig_uids_batch:
+                inv_subjects = list(dict.fromkeys(sub for _, sub in invig_uid_rows if sub)) or student_subjects
+                inv_sub_str = ", ".join(inv_subjects[:3]) if inv_subjects else "Active Session"
+                broadcast_notification(bg_db, invig_uids_batch, {
+                    "title": f"🔔 Hall Duty Assigned • {inv_sub_str}",
+                    "body": "You are appointed as Hall Superintendent for the active exam session. Tap to open your room roster.",
                     "url": "/invigilator/dashboard",
                     "vibrate": [400, 150, 400, 150, 400],
                     "data": {
-                        "room": r_num,
-                        "block": r_block,
-                        "subject": sub_code,
-                        "session": sess,
+                        "exam_ids": exam_ids,
+                        "subjects": inv_subjects,
                         "type": "INVIGILATOR_DUTY"
                     }
                 })

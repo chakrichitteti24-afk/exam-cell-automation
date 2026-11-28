@@ -29,7 +29,7 @@ def create_admin_user(
     """
     existing_user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
     if existing_user:
-        existing_user.hashed_password = get_password_hash(password)
+        # C3: Only update role, full_name, is_active — never reset hashed_password on startup
         existing_user.role = "ROOT"
         existing_user.full_name = full_name
         existing_user.is_active = True

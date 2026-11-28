@@ -33,6 +33,7 @@ export default function RootStudentsPage() {
   const [departments, setDepartments] = useState<ApiDepartment[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -60,11 +61,24 @@ export default function RootStudentsPage() {
     academicYear: "2026-2027",
   });
 
+  const fetchAllStudents = async () => {
+    const all: ApiStudent[] = [];
+    let skip = 0;
+    const batchSize = 500;
+    while (true) {
+      const batch = await api.students.list({ skip, limit: batchSize });
+      all.push(...batch);
+      if (batch.length < batchSize) break;
+      skip += batchSize;
+    }
+    return all;
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
       const [stList, deptList] = await Promise.all([
-        api.students.list({ limit: 1000 }),
+        fetchAllStudents(),
         api.departments.list().catch(() => []),
       ]);
       setStudents(stList);
@@ -81,7 +95,7 @@ export default function RootStudentsPage() {
     async function init() {
       try {
         const [stList, deptList] = await Promise.all([
-          api.students.list({ limit: 1000 }),
+          fetchAllStudents(),
           api.departments.list().catch(() => []),
         ]);
         if (!ignore) {
@@ -101,11 +115,28 @@ export default function RootStudentsPage() {
   }, []);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     setCurrentPage(1);
-  }, [search, selectedBranch]);
+  }, [debouncedSearch, selectedBranch]);
+
+  const branchOptions = useMemo(() => {
+    if (departments.length > 0) {
+      return ["ALL", ...departments.map((d) => d.code)];
+    }
+    const fromStudents = Array.from(
+      new Set(students.map((s) => s.department_code).filter(Boolean) as string[])
+    );
+    return ["ALL", ...(fromStudents.length > 0 ? fromStudents : ["CSE", "ECE", "EEE", "MECH", "CIVIL"])];
+  }, [departments, students]);
 
   const filteredStudents = useMemo(() => {
-    const sLower = search.toLowerCase().trim();
+    const sLower = debouncedSearch.toLowerCase().trim();
     return students.filter((s) => {
       const sName = s.name || "";
       const sRoll = s.roll_number || "";
@@ -120,7 +151,7 @@ export default function RootStudentsPage() {
       const matchesBranch = selectedBranch === "ALL" || sDept === selectedBranch;
       return matchesSearch && matchesBranch;
     });
-  }, [students, search, selectedBranch]);
+  }, [students, debouncedSearch, selectedBranch]);
 
   const totalPages = Math.ceil(filteredStudents.length / itemsPerPage) || 1;
   const paginatedStudents = useMemo(() => {
@@ -174,20 +205,20 @@ export default function RootStudentsPage() {
     if (!file) return;
 
     setImportLoading(true);
-    setImportStatus("Uploading and parsing student batch file...");
+    setImportStatus(`Uploading and parsing ${file.name} (JSON, Excel & CSV supported)...`);
     setImportErrors([]);
     setImportCredentials([]);
     setImportResult(null);
 
     try {
-      const res = await api.students.importCSV(file);
+      const res = await api.students.importFile(file);
       setImportResult({ imported: res.imported_count, skipped: res.skipped_count, total: res.total_records });
       setImportErrors(res.errors || []);
       setImportCredentials(res.credentials || []);
       setImportStatus(
         res.imported_count > 0
-          ? `✅ Successfully imported ${res.imported_count} of ${res.total_records} students.`
-          : `⚠️ No new students imported. ${res.skipped_count} records skipped.`
+          ? `✅ Successfully imported ${res.imported_count} of ${res.total_records} candidates.`
+          : `⚠️ No new candidates imported. ${res.skipped_count} records skipped or already exist.`
       );
       await loadData();
     } catch (err: unknown) {
@@ -200,8 +231,15 @@ export default function RootStudentsPage() {
 
   const downloadCredentials = () => {
     if (!importCredentials.length) return;
+    const sanitizeCsv = (val: string) => {
+      const s = String(val ?? "");
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const header = "roll_number,email,temp_password\n";
-    const rows = importCredentials.map((c) => `${c.roll_number},${c.email},${c.temp_password}`).join("\n");
+    const rows = importCredentials
+      .map((c) => [c.roll_number, c.email, c.temp_password].map(sanitizeCsv).join(","))
+      .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -209,6 +247,66 @@ export default function RootStudentsPage() {
     a.download = `gkce_student_credentials_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const downloadTemplate = (format: "csv" | "json") => {
+    if (format === "csv") {
+      const csvContent =
+        "roll_number,name,department,semester,section,email,academic_year\n" +
+        "23GK1A0501,Chaitanya Kumar,CSE,5,A,23gk1a0501@gkce.edu.in,2026-2027\n" +
+        "23GK1A0401,Priya Sharma,ECE,5,A,23gk1a0401@gkce.edu.in,2026-2027\n" +
+        "23GK1A0201,Rajesh Varma,EEE,5,A,23gk1a0201@gkce.edu.in,2026-2027\n" +
+        "23GK1A0301,Anil Reddy,MECH,5,A,23gk1a0301@gkce.edu.in,2026-2027\n" +
+        "23GK1A0101,Sneha Latha,CIVIL,5,A,23gk1a0101@gkce.edu.in,2026-2027\n";
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "candidates_sample_template.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      const jsonContent = JSON.stringify(
+        [
+          {
+            roll_number: "23GK1A0501",
+            name: "Chaitanya Kumar",
+            department: "CSE",
+            semester: 5,
+            section: "A",
+            email: "23gk1a0501@gkce.edu.in",
+            academic_year: "2026-2027",
+          },
+          {
+            roll_number: "23GK1A0401",
+            name: "Priya Sharma",
+            department: "ECE",
+            semester: 5,
+            section: "A",
+            email: "23gk1a0401@gkce.edu.in",
+            academic_year: "2026-2027",
+          },
+          {
+            roll_number: "23GK1A0201",
+            name: "Rajesh Varma",
+            department: "EEE",
+            semester: 5,
+            section: "A",
+            email: "23gk1a0201@gkce.edu.in",
+            academic_year: "2026-2027",
+          },
+        ],
+        null,
+        2
+      );
+      const blob = new Blob([jsonContent], { type: "application/json;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "candidates_sample_template.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
   };
 
   const handleDeleteStudent = async (student: ApiStudent) => {
@@ -252,7 +350,10 @@ export default function RootStudentsPage() {
             className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
           >
             <UploadCloud className="h-4 w-4 text-[#D4B483]" />
-            <span>Import CSV</span>
+            <span>Import Candidates</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#111318] text-[#D4B483] border border-[#3F4756]">
+              JSON · Excel · CSV
+            </span>
           </button>
           <button
             onClick={() => {
@@ -286,7 +387,7 @@ export default function RootStudentsPage() {
         <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto no-scrollbar pb-1 sm:pb-0">
           <span className="text-xs text-[#6B7280] font-semibold tracking-tight whitespace-nowrap">Branch:</span>
           <div className="apple-segmented-group p-1 rounded-xl">
-            {["ALL", "CSE", "ECE", "EEE", "MECH", "CIVIL"].map((branch) => (
+            {branchOptions.map((branch) => (
               <button
                 key={branch}
                 onClick={() => {
@@ -486,11 +587,13 @@ export default function RootStudentsPage() {
                     }
                     className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                   >
-                    <option value="CSE">CSE</option>
-                    <option value="ECE">ECE</option>
-                    <option value="EEE">EEE</option>
-                    <option value="MECH">MECH</option>
-                    <option value="CIVIL">CIVIL</option>
+                    {branchOptions
+                      .filter((b) => b !== "ALL")
+                      .map((code) => (
+                        <option key={code} value={code}>
+                          {code}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
@@ -547,14 +650,16 @@ export default function RootStudentsPage() {
         </div>
       )}
 
-      {/* CSV Import Modal */}
+      {/* Multi-Format Import Modal (JSON, Excel, CSV) */}
       {isImportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
           <div className="apple-glass-card rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto border border-[#2E333D]">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">Bulk Import Students</h3>
-                <p className="text-[11px] text-[#6B7280] mt-0.5">ROOT only · Supported: .csv, .xlsx, .xls</p>
+                <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">Bulk Import Candidates</h3>
+                <p className="text-[11px] text-[#9CA3AF] mt-0.5">
+                  Supported formats: <strong>JSON (.json)</strong>, <strong>Excel (.xlsx, .xls)</strong>, and <strong>CSV (.csv)</strong>
+                </p>
               </div>
               <button
                 onClick={() => {
@@ -571,10 +676,37 @@ export default function RootStudentsPage() {
             </div>
 
             <div className="space-y-3 text-xs text-[#9CA3AF]">
-              {/* Column guide */}
-              <div className="p-3 rounded-xl bg-[#111318] border border-[#2E333D] text-[11px] font-mono">
-                <p className="font-bold text-[#9CA3AF] mb-1">Required CSV columns:</p>
-                <p className="text-[#9CA3AF]">roll_number, name, department, semester, section, email, academic_year</p>
+              {/* Format badges & sample download */}
+              <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-xs text-[#F3F4F6]">Accepted File Types</span>
+                  <div className="flex items-center gap-1.5 font-mono text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded bg-[#1E293B] text-[#93C5FD] border border-[#475569] font-bold">.JSON</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] font-bold">.XLSX</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] font-bold">.CSV</span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#9CA3AF]">
+                  Columns (auto-mapped): <span className="font-mono text-[#D4B483]">roll_number, name, department, semester, section, email, academic_year</span>
+                </p>
+                <div className="flex items-center gap-2 pt-1 border-t border-[#2E333D]/60 text-[11px]">
+                  <span className="text-[#6B7280]">Templates:</span>
+                  <button
+                    type="button"
+                    onClick={() => downloadTemplate("csv")}
+                    className="text-[#D4B483] hover:underline font-semibold"
+                  >
+                    Download CSV/Excel Template
+                  </button>
+                  <span className="text-slate-600">·</span>
+                  <button
+                    type="button"
+                    onClick={() => downloadTemplate("json")}
+                    className="text-[#93C5FD] hover:underline font-semibold"
+                  >
+                    Download JSON Template
+                  </button>
+                </div>
               </div>
 
               {/* File input */}
@@ -583,13 +715,13 @@ export default function RootStudentsPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".csv,.xlsx,.xls"
+                    accept=".csv,.xlsx,.xls,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                     onChange={handleFileUpload}
                     disabled={importLoading}
-                    className="block w-full text-xs text-[#9CA3AF] file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#232730] file:text-[#D4B483] hover:file:bg-[#232730] cursor-pointer border border-[#2E333D] rounded-xl p-2 disabled:opacity-60"
+                    className="block w-full text-xs text-[#9CA3AF] file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#232730] file:text-[#D4B483] hover:file:bg-[#2E333D] cursor-pointer border border-[#2E333D] rounded-xl p-2 disabled:opacity-60 bg-[#111318]"
                   />
                   {importLoading && (
-                    <div className="absolute right-3 top-2.5">
+                    <div className="absolute right-3 top-3">
                       <Loader2 className="h-4 w-4 animate-spin text-[#D4B483]" />
                     </div>
                   )}

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 
 from app.api.deps import get_db, get_current_user
+from app.db.session import SessionLocal
 from app.core.config import settings
 from app.models.user import User
 from app.models.push_subscription import PushSubscription
@@ -58,12 +59,17 @@ class PushSubscribeRequest(BaseModel):
         if hostname.lower() in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
             raise ValueError("Push endpoint cannot point to loopback addresses.")
 
-        # Prevent SSRF to internal/private IP ranges
+        # Prevent SSRF to internal/private IP ranges (H1: check outside except ValueError so it isn't swallowed)
+        ip = None
         try:
             ip = ipaddress.ip_address(hostname)
+        except ValueError:
+            ip = None
+
+        if ip is not None:
             if ip.is_private or ip.is_loopback or ip.is_reserved or ip.is_link_local:
                 raise ValueError("Push endpoint cannot point to private or internal network addresses.")
-        except ValueError as ex:
+        else:
             # If not an IP literal, it's a domain name - ensure it contains at least one dot
             if "." not in hostname:
                 raise ValueError("Push endpoint hostname must be a fully qualified domain name.")
@@ -113,8 +119,7 @@ from app.core.security import decode_access_token
 @router.get("/stream")
 async def sse_stream(
     token: Optional[str] = Query(None),
-    bearer_token: Optional[str] = Depends(reusable_oauth2),
-    db: Session = Depends(get_db)
+    bearer_token: Optional[str] = Depends(reusable_oauth2)
 ):
     """
     Server-Sent Events (SSE) endpoint for real-time foreground notifications.
@@ -143,20 +148,28 @@ async def sse_stream(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    current_user = db.execute(select(User).where(User.id == user_id_int)).scalar_one_or_none()
-    if not current_user or not current_user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    # C4: Auth and DB lookup with explicit short-lived session closed BEFORE StreamingResponse
+    # (Using Depends(get_db) on a StreamingResponse route keeps the DB session open for the SSE lifetime.)
+    db = SessionLocal()
+    try:
+        current_user = db.execute(select(User).where(User.id == user_id_int)).scalar_one_or_none()
+        if not current_user or not current_user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found or inactive.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        uid = current_user.id
+    finally:
+        db.close()
 
-    if current_user.id not in user_sse_queues:
-        user_sse_queues[current_user.id] = []
-    
+    if uid not in user_sse_queues:
+        user_sse_queues[uid] = []
+
     q = asyncio.Queue()
-    user_sse_queues[current_user.id].append(q)
+    user_sse_queues[uid].append(q)
 
+    # C4: Generator does NOT use or reference db or current_user
     async def event_generator():
         try:
             while True:
@@ -165,10 +178,10 @@ async def sse_stream(
         except asyncio.CancelledError:
             pass
         finally:
-            if current_user.id in user_sse_queues and q in user_sse_queues[current_user.id]:
-                user_sse_queues[current_user.id].remove(q)
-            if current_user.id in user_sse_queues and not user_sse_queues[current_user.id]:
-                del user_sse_queues[current_user.id]
+            if uid in user_sse_queues and q in user_sse_queues[uid]:
+                user_sse_queues[uid].remove(q)
+            if uid in user_sse_queues and not user_sse_queues[uid]:
+                del user_sse_queues[uid]
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

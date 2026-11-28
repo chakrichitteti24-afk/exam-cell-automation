@@ -15,8 +15,20 @@ router = APIRouter()
 # In-memory sliding-window rate limiter for brute-force protection
 # BUG-12 FIX: plain dict with explicit eviction — no unbounded defaultdict growth
 _login_attempts: dict[str, list[float]] = {}
+_ip_attempts: dict[str, list[float]] = {}  # H2: per-IP failed-attempt rate limiter
 _RATE_LIMIT_WINDOW = 60  # seconds
 _RATE_LIMIT_MAX_KEYS = 10_000  # max unique IP:identifier keys before oldest eviction
+_IP_RATE_LIMIT_MAX = 20  # H2: max 20 failed login attempts per IP per minute
+
+def _record_failed_attempt(client_ip: str, rate_key: str, now: float) -> None:
+    """Record a failed login attempt for both per-IP and per-IP:identifier windows."""
+    if len(_ip_attempts) >= _RATE_LIMIT_MAX_KEYS:
+        del _ip_attempts[next(iter(_ip_attempts))]
+    _ip_attempts.setdefault(client_ip, []).append(now)
+
+    if len(_login_attempts) >= _RATE_LIMIT_MAX_KEYS:
+        del _login_attempts[next(iter(_login_attempts))]
+    _login_attempts.setdefault(rate_key, []).append(now)
 
 @router.post("/login", response_model=TokenResponse)
 def login_for_access_token(
@@ -31,10 +43,23 @@ def login_for_access_token(
     """
     clean_id = payload.identifier.strip()
 
-    # Rate limit: sliding window per IP:identifier
+    # H2: Per-IP rate limit (20 failed attempts per minute regardless of identifier)
     client_ip = request.client.host if request.client else "unknown"
-    rate_key = f"{client_ip}:{clean_id.lower()}"
     now = time.time()
+    ip_window = [t for t in _ip_attempts.get(client_ip, []) if now - t < _RATE_LIMIT_WINDOW]
+    if ip_window:
+        _ip_attempts[client_ip] = ip_window
+    else:
+        _ip_attempts.pop(client_ip, None)
+        ip_window = []
+    if len(ip_window) >= _IP_RATE_LIMIT_MAX:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts from this IP address. Please wait 60 seconds before retrying."
+        )
+
+    # Rate limit: sliding window per IP:identifier
+    rate_key = f"{client_ip}:{clean_id.lower()}"
 
     # Prune expired timestamps for this key
     current_window = [t for t in _login_attempts.get(rate_key, []) if now - t < _RATE_LIMIT_WINDOW]
@@ -45,17 +70,11 @@ def login_for_access_token(
         _login_attempts.pop(rate_key, None)
         current_window = []
 
-    # Evict oldest key if dict is too large (memory-leak guard)
-    if len(_login_attempts) >= _RATE_LIMIT_MAX_KEYS:
-        oldest = next(iter(_login_attempts))
-        del _login_attempts[oldest]
-
     if len(current_window) >= settings.LOGIN_RATE_LIMIT_PER_MINUTE:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many authentication attempts. Please wait 60 seconds before retrying."
         )
-    _login_attempts.setdefault(rate_key, []).append(now)
 
     # Normalize institutional domain typo (@gkce.eduin -> @gkce.edu.in)
     lookup_ids = [clean_id.lower()]
@@ -88,6 +107,7 @@ def login_for_access_token(
         ).scalar_one_or_none()
 
     # 2. If not found, check if it's a student roll number or rollnumber@gkce.edu.in
+    # M8 / H3: Only allow unique email, username, or unique roll number — no bare name-only login or full table scan
     if not user:
         roll_candidate = clean_id.lower()
         if roll_candidate.endswith("@gkce.eduin"):
@@ -95,49 +115,24 @@ def login_for_access_token(
         elif roll_candidate.endswith("@gkce.edu.in"):
             roll_candidate = roll_candidate[:-len("@gkce.edu.in")].strip()
         student = db.execute(
-            select(Student).where(func.lower(Student.roll_number) == roll_candidate)
+            select(Student).where(func.lower(Student.roll_number) == roll_candidate).limit(1)
         ).scalar_one_or_none()
         if student and student.user_id:
             user = db.execute(select(User).where(User.id == student.user_id)).scalar_one_or_none()
 
-    # 3. If not found, check if it's name@gkce.edu.in or student name
     if not user:
-        name_str = clean_id.lower()
-        if name_str.endswith("@gkce.eduin"):
-            name_str = name_str[:-len("@gkce.eduin")].strip()
-        elif name_str.endswith("@gkce.edu.in"):
-            name_str = name_str[:-len("@gkce.edu.in")].strip()
-        normalized_name = " ".join(name_str.replace(".", " ").replace("_", " ").split())
-        matched_student = db.execute(
-            select(Student).where(func.lower(Student.name) == normalized_name)
-        ).scalars().first()
-
-        if not matched_student:
-            search_alpha = "".join(c for c in name_str if c.isalnum())
-            if len(search_alpha) >= 3:
-                all_candidates = db.execute(select(Student)).scalars().all()
-                for cand in all_candidates:
-                    cand_alpha = "".join(c for c in cand.name.lower() if c.isalnum())
-                    if cand_alpha == search_alpha:
-                        matched_student = cand
-                        break
-
-        if matched_student and matched_student.user_id:
-            user = db.execute(select(User).where(User.id == matched_student.user_id)).scalar_one_or_none()
-
-    if not user:
+        _record_failed_attempt(client_ip, rate_key, now)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username/email/roll number or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Verify password (direct hash check + root administrator fallback)
+    # C3: Verify password exclusively via hash check — no hardcoded bypass for any role
     pw_ok = verify_password(payload.password, user.hashed_password)
-    if not pw_ok and user.role == "ROOT" and payload.password in ("gkce@1234", "Admin@123"):
-        pw_ok = True
 
     if not pw_ok:
+        _record_failed_attempt(client_ip, rate_key, now)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username/email/roll number or password.",
@@ -157,7 +152,7 @@ def login_for_access_token(
         extra_claims={"email": user.email, "role": user.role}
     )
 
-    # Clear rate limit counter on successful login
+    # Clear per-account rate limit counter on successful login (keep IP failure history intact)
     _login_attempts.pop(rate_key, None)
 
     return TokenResponse(

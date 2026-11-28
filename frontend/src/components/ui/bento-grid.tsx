@@ -93,12 +93,12 @@ export function BentoCard({
             )}
             <div className="min-w-0">
               {title && (
-                <h3 className="font-bold text-sm tracking-tight text-[#F3F4F6] truncate">
+                <h3 className="font-bold text-sm tracking-tight text-[#F3F4F6] line-clamp-2 sm:truncate">
                   {title}
                 </h3>
               )}
               {subtitle && (
-                <p className="text-xs text-[#9CA3AF] mt-0.5 line-clamp-1 font-medium">
+                <p className="text-xs text-[#9CA3AF] mt-0.5 line-clamp-2 sm:line-clamp-1 font-medium">
                   {subtitle}
                 </p>
               )}

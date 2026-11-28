@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
+import { ToastProvider } from "@/components/ui/ToastProvider";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -36,9 +37,11 @@ export default function RootLayout({
         style={{ backgroundColor: "#111318", color: "#F3F4F6", colorScheme: "dark" }}
       >
         <AuthProvider>
-          <div className="flex-1 flex flex-col">
-            {children}
-          </div>
+          <ToastProvider>
+            <div className="flex-1 flex flex-col">
+              {children}
+            </div>
+          </ToastProvider>
         </AuthProvider>
       </body>
     </html>

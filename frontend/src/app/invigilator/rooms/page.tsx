@@ -8,13 +8,17 @@ import {
   ShieldAlert,
   Lock,
   CheckCircle2,
+  CheckCheck,
+  Loader2,
 } from "lucide-react";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
 import { api, ApiDutyAssignment, ApiRoom, mapApiMatrixToRoomMatrix } from "@/lib/api";
-import { RoomSeatingMatrix } from "@/types";
+import { RoomSeatingMatrix, StudentAllocation } from "@/types";
+import { useToast } from "@/components/ui/ToastProvider";
 
 function InvigilatorRoomsContent() {
   const searchParams = useSearchParams();
+  const { toast } = useToast();
   const queryRoomParam = searchParams.get("room_id");
   const queryRoomId = queryRoomParam ? Number(queryRoomParam) : null;
 
@@ -24,6 +28,7 @@ function InvigilatorRoomsContent() {
   const [matrix, setMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [isAccessDenied, setIsAccessDenied] = useState(false);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState("");
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
 
   useEffect(() => {
     async function init() {
@@ -43,11 +48,15 @@ function InvigilatorRoomsContent() {
           setSelectedRoomId(rmList[0].id);
         }
       } catch (err) {
-        console.error("Failed to load rooms or duties:", err);
+        toast({
+          title: "Failed to Load Duties",
+          description: err instanceof Error ? err.message : "Could not load rooms or assigned duties.",
+          variant: "error",
+        });
       }
     }
     init();
-  }, [queryRoomId]);
+  }, [queryRoomId, toast]);
 
   useEffect(() => {
     let active = true;
@@ -67,14 +76,18 @@ function InvigilatorRoomsContent() {
       } catch (err: unknown) {
         if (!active) return;
         const error = err instanceof Error ? (err as unknown as { status?: number; message?: string }) : null;
-        if (error && ((error as { status?: number }).status === 403 || (error.message && error.message.includes("Access Denied")))) {
-          setIsAccessDenied(true);
-          setAccessDeniedMessage(error.message || "403 Forbidden: Sandboxed strictly to your assigned examination room.");
-        } else {
-          setIsAccessDenied(true);
-          setAccessDeniedMessage(error?.message || "Access restricted.");
-        }
+        const msg =
+          error && ((error as { status?: number }).status === 403 || (error.message && error.message.includes("Access Denied")))
+            ? error.message || "403 Forbidden: Sandboxed strictly to your assigned examination room."
+            : error?.message || "Access restricted.";
+        setIsAccessDenied(true);
+        setAccessDeniedMessage(msg);
         setMatrix(null);
+        toast({
+          title: "Room Access Restricted",
+          description: msg,
+          variant: "warning",
+        });
       }
     }
 
@@ -82,7 +95,7 @@ function InvigilatorRoomsContent() {
     return () => {
       active = false;
     };
-  }, [selectedRoomId, duties]);
+  }, [selectedRoomId, duties, toast]);
 
   const handleUpdateAttendance = async (allocId: string, isPresent: boolean) => {
     setMatrix((prev) => {
@@ -117,8 +130,96 @@ function InvigilatorRoomsContent() {
           status: isPresent ? "PRESENT" : "ABSENT",
         });
       } catch (err) {
-        console.error("Failed to sync attendance with backend:", err);
+        // Rollback optimistic update on failure
+        setMatrix((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            benches: prev.benches.map((b) => {
+              let seat1 = b.seat1;
+              let seat2 = b.seat2;
+              if (seat1 && seat1.id === allocId) {
+                seat1 = { ...seat1, isPresent: !isPresent };
+              }
+              if (seat2 && seat2.id === allocId) {
+                seat2 = { ...seat2, isPresent: !isPresent };
+              }
+              return { ...b, seat1, seat2 };
+            }),
+          };
+        });
+        toast({
+          title: "Attendance Sync Failed",
+          description: err instanceof Error ? err.message : "Could not save attendance. Reverted.",
+          variant: "error",
+        });
       }
+    }
+  };
+
+  const handleMarkRemainingPresent = async () => {
+    if (!matrix) return;
+    const relevantDuty = duties.find((d) => d.room_id === selectedRoomId) ?? duties[0];
+    if (!relevantDuty) return;
+
+    const candidates: StudentAllocation[] = [];
+    matrix.benches.forEach((b) => {
+      if (b.seat1 && b.seat1.isPresent !== false) {
+        candidates.push(b.seat1);
+      }
+      if (b.seat2 && !b.isSemSingleSeater && matrix.examType !== "SEM" && b.seat2.isPresent !== false) {
+        candidates.push(b.seat2);
+      }
+    });
+
+    if (candidates.length === 0) {
+      toast({
+        title: "No Candidates to Mark",
+        description: "All allocated students are currently marked absent.",
+        variant: "info",
+      });
+      return;
+    }
+
+    setIsMarkingAll(true);
+    try {
+      const results = await Promise.allSettled(
+        candidates.map((st) => {
+          const parts = st.id.split("-");
+          const seatExamId = parts[1] ? Number(parts[1]) : relevantDuty.exam_id;
+          const studentId = Number(parts[2]) || Number(st.studentId);
+          return api.attendance.mark({
+            exam_id: seatExamId || relevantDuty.exam_id,
+            student_id: studentId,
+            room_id: selectedRoomId || relevantDuty.room_id,
+            status: "PRESENT",
+          });
+        })
+      );
+      const succeeded = results.filter((r) => r.status === "fulfilled").length;
+      const failed = results.length - succeeded;
+
+      if (failed > 0) {
+        toast({
+          title: "Partial Attendance Sync",
+          description: `Marked ${succeeded} present; ${failed} failed due to network or permission error.`,
+          variant: "warning",
+        });
+      } else {
+        toast({
+          title: "All Remaining Candidates Marked Present",
+          description: `Confirmed ${succeeded} candidate(s) PRESENT in Room ${matrix.roomNumber}.`,
+          variant: "success",
+        });
+      }
+    } catch (err) {
+      toast({
+        title: "Bulk Attendance Failed",
+        description: err instanceof Error ? err.message : "Network error while marking attendance.",
+        variant: "error",
+      });
+    } finally {
+      setIsMarkingAll(false);
     }
   };
 
@@ -179,11 +280,26 @@ function InvigilatorRoomsContent() {
       {/* Authorization Check Enforcement */}
       {!isAccessDenied && matrix ? (
         <div className="bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-5 sm:p-7 shadow-lg space-y-4">
-          <div className="flex items-start gap-2 mb-4 p-3.5 rounded-xl bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] text-xs">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#86EFAC] mt-0.5" />
-            <span>
-              <strong>Access Granted:</strong> You are the verified duty supervisor for <strong>Room {matrix.roomNumber} ({matrix.block})</strong>. 32-bench layout and candidate attendance register are active.
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-3.5 rounded-xl bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] text-xs">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#86EFAC] mt-0.5" />
+              <span>
+                <strong>Access Granted:</strong> You are the verified duty supervisor for <strong>Room {matrix.roomNumber} ({matrix.block})</strong>. {matrix.totalBenches || 32}-bench layout and candidate attendance register are active.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleMarkRemainingPresent}
+              disabled={isMarkingAll || matrix.allocatedCount === 0}
+              className="apple-btn-primary shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-50"
+            >
+              {isMarkingAll ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCheck className="h-3.5 w-3.5" />
+              )}
+              <span>{isMarkingAll ? "Marking..." : "Mark Remaining Present"}</span>
+            </button>
           </div>
 
           <RoomSeatingGrid matrix={matrix} interactive={true} onUpdateAttendance={handleUpdateAttendance} />

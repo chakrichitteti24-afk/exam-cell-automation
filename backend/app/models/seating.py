@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import String, Integer, ForeignKey, DateTime, UniqueConstraint
+from sqlalchemy import String, Integer, ForeignKey, DateTime, UniqueConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
@@ -18,6 +18,7 @@ class StudentAllocation(Base):
     __table_args__ = (
         UniqueConstraint("exam_id", "student_id", name="uq_exam_student_alloc"),
         UniqueConstraint("exam_id", "seat_id", name="uq_exam_seat_alloc"),
+        Index('ix_student_alloc_room_exam', 'room_id', 'exam_id'),
     )
 
     # Relationships
@@ -58,6 +59,7 @@ class AttendanceRecord(Base):
 
     __table_args__ = (
         UniqueConstraint("exam_id", "student_id", name="uq_exam_student_attendance"),
+        Index('ix_attendance_room_exam', 'room_id', 'exam_id'),
     )
 
     # Relationships

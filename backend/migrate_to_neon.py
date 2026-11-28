@@ -150,7 +150,8 @@ def migrate_to_neon(neon_url: str):
             updated_lines = [
                 f'PROJECT_NAME="Gokula Krishna College of Engineering - Exam Cell"\n',
                 f'API_V1_STR="/api/v1"\n',
-                f'SECRET_KEY="gkce_exam_cell_super_secret_jwt_key_2026_production"\n',
+                # H3: Never commit secrets — set SECRET_KEY env var
+                f'SECRET_KEY="{os.environ.get("SECRET_KEY", "")}"\n',
                 f'DATABASE_URL="{neon_url}"\n'
             ]
         

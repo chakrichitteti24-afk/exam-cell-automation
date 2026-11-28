@@ -16,13 +16,41 @@ import {
   Compass,
   Navigation,
   BookOpen,
+  CalendarPlus,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api, ApiStudentDeskSlip } from "@/lib/api";
+import { useToast } from "@/components/ui/ToastProvider";
 import QRCode from "qrcode";
 
-// 32 Benches arranged in 4 Columns × 8 Rows (Mid: 64 seats, Sem: 32 seats)
-const HALL_ROWS = [1, 2, 3, 4, 5, 6, 7, 8];
+function parseExamDateTime(dateStr?: string, timeSlot?: string): { start: Date | null; end: Date | null } {
+  if (!dateStr) return { start: null, end: null };
+  const parts = (timeSlot || "10:00 AM - 01:00 PM").split(/\s*[-–]\s*/);
+  const parsePart = (tStr: string) => {
+    const m = tStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!m) return null;
+    let h = Number(m[1]);
+    const min = Number(m[2]);
+    const mer = m[3]?.toUpperCase();
+    if (mer === "PM" && h < 12) h += 12;
+    if (mer === "AM" && h === 12) h = 0;
+    const d = new Date(`${dateStr}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00`);
+    return isNaN(d.getTime()) ? null : d;
+  };
+  const start = parsePart(parts[0] || "10:00 AM");
+  const end = parts[1] ? parsePart(parts[1]) : start ? new Date(start.getTime() + 3 * 60 * 60 * 1000) : null;
+  return { start, end };
+}
+
+function formatIcsUtc(date: Date): string {
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+const formatFloor = (floor?: number | string | null) => {
+  if (floor === undefined || floor === null || floor === "") return "Ground Floor";
+  const s = String(floor).trim();
+  return /floor|ground/i.test(s) ? s : `Floor ${s}`;
+};
 
 const BRANCH_STYLES: Record<string, { bg: string; border: string; text: string }> = {
   CSE: { bg: "#1E293B", border: "#475569", text: "#93C5FD" },
@@ -36,6 +64,7 @@ const DEFAULT_BRANCH_STYLE = { bg: "#1E293B", border: "#475569", text: "#93C5FD"
 
 export default function StudentDashboardPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [deskSlip, setDeskSlip] = useState<ApiStudentDeskSlip | null>(null);
   const [allSlips, setAllSlips] = useState<ApiStudentDeskSlip[]>([]);
   const [selectedSlipIdx, setSelectedSlipIdx] = useState<number>(0);
@@ -43,6 +72,12 @@ export default function StudentDashboardPage() {
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -96,13 +131,94 @@ export default function StudentDashboardPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleDownloadIcs = () => {
+    if (!deskSlip) return;
+    const { start, end } = parseExamDateTime(deskSlip.exam_date, deskSlip.time_slot);
+    if (!start || !end) {
+      toast({
+        title: "Calendar Export Unavailable",
+        description: "Exam date or session time is invalid.",
+        variant: "error",
+      });
+      return;
+    }
+    const uid = `${deskSlip.roll_number}-${deskSlip.exam_id}@gkce.edu.in`;
+    const seatSide = deskSlip.seat_number === 1 ? "Seat A (Left)" : "Seat B (Right)";
+    const summaryText = `${deskSlip.subject_code}: ${deskSlip.subject_name} (Room ${deskSlip.room_number})`;
+    const locationText = `Room ${deskSlip.room_number}, ${deskSlip.block}, ${formatFloor(deskSlip.floor)}, GKCE`;
+    const descText = `Candidate: ${deskSlip.student_name} (${deskSlip.roll_number}) | Bench ${String(deskSlip.bench_number).padStart(2, "0")} | ${seatSide}`;
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//GKCE Exam Cell//Candidate Hall Pass//EN",
+      "BEGIN:VEVENT",
+      `UID:${uid}`,
+      `DTSTAMP:${formatIcsUtc(new Date())}`,
+      `DTSTART:${formatIcsUtc(start)}`,
+      `DTEND:${formatIcsUtc(end)}`,
+      `SUMMARY:${summaryText}`,
+      `LOCATION:${locationText}`,
+      `DESCRIPTION:${descText}`,
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${deskSlip.subject_code}_Room_${deskSlip.room_number}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast({
+      title: "Calendar Invite Downloaded",
+      description: `Saved ${deskSlip.subject_code} exam reminder (.ics).`,
+      variant: "success",
+    });
+  };
+
+  const examCountdown = (() => {
+    if (!deskSlip) return null;
+    const { start, end } = parseExamDateTime(deskSlip.exam_date, deskSlip.time_slot);
+    if (!start) return null;
+    const diffMs = start.getTime() - nowMs;
+    const todayStr = new Date(nowMs).toISOString().slice(0, 10);
+    if (end && nowMs > end.getTime()) {
+      return { label: "Completed", tone: "neutral" as const };
+    }
+    if (diffMs <= 0) {
+      return { label: `In Progress • Room ${deskSlip.room_number}`, tone: "live" as const };
+    }
+    const totalMins = Math.floor(diffMs / 60_000);
+    const days = Math.floor(totalMins / (60 * 24));
+    const hours = Math.floor((totalMins % (60 * 24)) / 60);
+    const mins = totalMins % 60;
+    if (days >= 1) {
+      return {
+        label: `Starts in ${days}d ${hours}h • Room ${deskSlip.room_number}`,
+        tone: "upcoming" as const,
+      };
+    }
+    const prefix = deskSlip.exam_date === todayStr ? "Exam Day Today • " : "";
+    return {
+      label: `${prefix}Starts in ${hours}h ${mins}m • Report to Room ${deskSlip.room_number}`,
+      tone: "soon" as const,
+    };
+  })();
+
   const candidateRoll = deskSlip?.roll_number || user?.metadata?.rollNumber || "N/A";
   const candidateName = deskSlip?.student_name || user?.name || "Student";
   const candidateDept = deskSlip?.department_code || user?.metadata?.department || "N/A";
 
   const myBenchNum = deskSlip?.bench_number || 0;
-  const myRow = deskSlip?.row_index || Math.floor((myBenchNum - 1) / 4) + 1;
-  const myCol = deskSlip?.col_index || ((myBenchNum - 1) % 4) + 1;
+  const totalBenches = deskSlip?.total_benches || 32;
+  const totalCols = 4;
+  const totalRows = Math.max(1, Math.ceil(totalBenches / totalCols));
+  const hallRows = Array.from({ length: totalRows }, (_, i) => i + 1);
+  const myRow = deskSlip?.row_index || Math.floor((myBenchNum - 1) / totalCols) + 1;
+  const myCol = deskSlip?.col_index || ((myBenchNum - 1) % totalCols) + 1;
   const isSem = deskSlip?.exam_type === "SEM";
 
   const cardStyle = { backgroundColor: "#1A1D24", border: "1px solid #2E333D" };
@@ -113,7 +229,7 @@ export default function StudentDashboardPage() {
       {/* Top Action & Verification Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 print:hidden">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
               Candidate Examination Hall Pass
             </h1>
@@ -125,8 +241,26 @@ export default function StudentDashboardPage() {
                 color: champagneColor,
               }}
             >
-              {isSem ? "Semester Exam • Single Seater (32/Room)" : "Mid Exam • Dual Seater (64/Room)"}
+              {isSem
+                ? `Semester Exam • Single Seater (${totalBenches}/Room)`
+                : `Mid Exam • Dual Seater (${totalBenches * 2}/Room)`}
             </span>
+            {examCountdown && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                  examCountdown.tone === "live"
+                    ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
+                    : examCountdown.tone === "soon"
+                    ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
+                    : examCountdown.tone === "upcoming"
+                    ? "bg-[#1E293B] text-[#93C5FD] border-[#475569]"
+                    : "bg-[#232730] text-[#9CA3AF] border-[#3F4756]"
+                }`}
+              >
+                <Clock className="h-3 w-3" />
+                <span>{examCountdown.label}</span>
+              </span>
+            )}
           </div>
           <p className="text-xs text-[#9CA3AF] mt-0.5">
             Verified candidate hall allocation pass with interactive BookMyShow-style seat locator.
@@ -136,6 +270,14 @@ export default function StudentDashboardPage() {
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto">
           {deskSlip && (
             <>
+              <button
+                type="button"
+                onClick={handleDownloadIcs}
+                className="apple-btn-secondary flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold"
+              >
+                <CalendarPlus className="h-4 w-4 text-[#D4B483]" />
+                <span>Add to Calendar (.ics)</span>
+              </button>
               <button
                 onClick={handleCopyToken}
                 className="apple-btn-secondary flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold"
@@ -279,7 +421,7 @@ export default function StudentDashboardPage() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  { label: "ROOM", value: deskSlip.room_number, sub: `Floor ${deskSlip.floor}`, isYou: false },
+                  { label: "ROOM", value: deskSlip.room_number, sub: formatFloor(deskSlip.floor), isYou: false },
                   { label: "BLOCK", value: deskSlip.block, sub: "Main Campus", isYou: false },
                   { label: "BENCH", value: String(deskSlip.bench_number).padStart(2, "0"), sub: "Assigned Desk", isYou: true },
                   { label: "SEAT", value: deskSlip.seat_number === 1 ? "A (Left)" : "B (Right)", sub: deskSlip.seat_label || "Seat 01", isYou: true },
@@ -385,7 +527,7 @@ export default function StudentDashboardPage() {
                     2D Seating Layout — Room {deskSlip.room_number} ({deskSlip.block})
                   </h3>
                   <p className="text-xs text-[#9CA3AF]">
-                    32 Benches • 4 Columns × 8 Rows • Floor {deskSlip.floor}
+                    {totalBenches} Benches • {totalCols} Columns × {totalRows} Rows • {formatFloor(deskSlip.floor)}
                   </p>
                 </div>
               </div>
@@ -395,16 +537,18 @@ export default function StudentDashboardPage() {
                 <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#232730] border border-[#D4B483] text-[#D4B483] font-bold">
                   <span className="h-2 w-2 rounded-full bg-[#D4B483]" /> Your Seat
                 </span>
-                <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1E293B] border border-[#475569] text-[#93C5FD]">
-                  Occupied
-                </span>
+                {!isSem && deskSlip.partner_department && (
+                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC]">
+                    Bench Partner ({deskSlip.partner_department})
+                  </span>
+                )}
                 {isSem && (
-                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#15171C] border border-dashed border-[#22252D] text-[#4B5563]">
+                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#15171C] border border-dashed border-[#22252D] text-[#6B7280]">
                     Locked (Sem)
                   </span>
                 )}
                 <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1A1D24] border border-[#2E333D] text-[#9CA3AF]">
-                  Empty
+                  Other Desks
                 </span>
               </div>
             </div>
@@ -434,7 +578,7 @@ export default function StudentDashboardPage() {
                 </div>
 
                 {/* Rows Loop */}
-                {HALL_ROWS.map((rowNum) => (
+                {hallRows.map((rowNum) => (
                   <div key={rowNum} className="flex items-stretch gap-2">
                     <div className="w-8 shrink-0 flex items-center justify-center font-mono text-[10px] text-[#6B7280] font-bold">
                       R{rowNum}
@@ -442,7 +586,10 @@ export default function StudentDashboardPage() {
 
                     <div className="flex-1 grid grid-cols-4 gap-3">
                       {[1, 2, 3, 4].map((colNum) => {
-                        const benchNum = (rowNum - 1) * 4 + colNum;
+                        const benchNum = (rowNum - 1) * totalCols + colNum;
+                        if (benchNum > totalBenches) {
+                          return <div key={`empty-${rowNum}-${colNum}`} className="min-h-[68px]" />;
+                        }
                         const isMyBench = benchNum === (deskSlip?.bench_number ?? -1);
                         const isMySeatA = isMyBench && deskSlip?.seat_number === 1;
                         const isMySeatB = isMyBench && deskSlip?.seat_number === 2;

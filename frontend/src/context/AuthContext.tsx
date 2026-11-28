@@ -30,27 +30,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function restoreSession() {
       const storedToken = tokenStorage.get();
       const storedUser = localStorage.getItem(STORAGE_KEY);
 
       if (storedToken && storedUser) {
         try {
-          // Optimistically hydrate state from localStorage immediately
           const parsed = JSON.parse(storedUser) as User;
-          setUser(parsed);
-          setIsLoading(false);
 
-          // Verify JWT with backend in background
+          // M6: Verify JWT with backend BEFORE hydrating user state to avoid
+          // premature optimistic rendering of protected routes with stale/invalid tokens.
           const me = await api.auth.getMe();
-          setUser((prev) => ({
-            ...(prev || parsed),
+          if (cancelled) return;
+
+          let department = me.department ?? parsed.metadata?.department;
+          if (!department && me.role === "STUDENT") {
+            try {
+              const slips = await api.allocation.getMyDeskSlip();
+              if (Array.isArray(slips) && slips.length > 0 && slips[0].department_code) {
+                department = slips[0].department_code;
+              }
+            } catch {
+              // Desk slip unavailable if student has no allocations yet
+            }
+          }
+          if (cancelled) return;
+
+          const verifiedUser: User = {
+            ...parsed,
             id: String(me.id),
             name: me.full_name,
             email: me.email,
             role: me.role,
-          }));
+            metadata: {
+              ...parsed.metadata,
+              rollNumber:
+                me.role === "STUDENT"
+                  ? parsed.metadata?.rollNumber || me.username
+                  : parsed.metadata?.rollNumber,
+              employeeId:
+                me.role === "INVIGILATOR"
+                  ? parsed.metadata?.employeeId || me.username
+                  : parsed.metadata?.employeeId,
+              designation:
+                me.role === "ROOT"
+                  ? parsed.metadata?.designation || "Controller of Examinations"
+                  : parsed.metadata?.designation,
+              department: department || undefined,
+            },
+          };
+
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(verifiedUser));
+          setUser(verifiedUser);
+          setIsLoading(false);
         } catch {
+          if (cancelled) return;
           // Token invalid or expired
           console.warn("Session token expired or unreachable, clearing auth.");
           tokenStorage.clear();
@@ -65,6 +101,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     restoreSession();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const loginWithCredentials = async (
@@ -78,6 +118,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       tokenStorage.set(res.access_token);
 
+      let department = res.department ?? undefined;
+      if (!department) {
+        const me = await api.auth.getMe().catch(() => null);
+        if (me?.department) {
+          department = me.department;
+        }
+      }
+      if (!department && res.role === "STUDENT") {
+        const slips = await api.allocation.getMyDeskSlip().catch(() => []);
+        if (Array.isArray(slips) && slips.length > 0 && slips[0].department_code) {
+          department = slips[0].department_code;
+        }
+      }
+
       const authenticatedUser: User = {
         id: String(res.user_id),
         name: res.full_name,
@@ -87,6 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           rollNumber: res.role === "STUDENT" ? res.identifier : undefined,
           employeeId: res.role === "INVIGILATOR" ? res.identifier : undefined,
           designation: res.role === "ROOT" ? "Controller of Examinations" : undefined,
+          department,
         },
       };
 
