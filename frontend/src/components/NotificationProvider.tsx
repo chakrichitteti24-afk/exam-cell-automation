@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { registerServiceWorker, subscribeToPush, API_BASE } from "@/lib/notifications";
+import { registerServiceWorker, subscribeToPush } from "@/lib/notifications";
+import { api, getApiBaseUrl, tokenStorage } from "@/lib/api";
 import { BellRing, X } from "lucide-react";
 
 const PROMPT_DISMISSED_KEY = "gkce_notif_prompt_dismissed";
@@ -28,65 +29,67 @@ export default function NotificationProvider({ children }: { children: React.Rea
   };
 
   useEffect(() => {
+    let cancelled = false;
     let eventSource: EventSource | null = null;
     let swMessageHandler: ((event: MessageEvent) => void) | null = null;
 
-    const init = async () => {
-      // 1. Check Service Worker for background Web Push
+    const setupPush = async () => {
       const registration = await registerServiceWorker();
-      if (registration) {
-        // 2. Check Push Permission (mobile lock screen & system status bar)
-        if ("Notification" in window) {
-          const dismissed = typeof window !== "undefined" && sessionStorage.getItem(PROMPT_DISMISSED_KEY) === "1";
-          if (Notification.permission === "default" && !dismissed) {
-            setShowPrompt(true);
-          } else if (Notification.permission === "granted") {
-            await subscribeToPush(registration);
-          }
-        }
-      }
-
-      // 3. Connect real-time SSE stream for instant foreground mobile alerts
-      // Security Note (M6): Browser EventSource does not support custom Authorization headers natively,
-      // so the token is passed via query string. Prefer migrating to HttpOnly cookies (sent automatically
-      // by EventSource with { withCredentials: true }) or exchanging the JWT for a short-lived
-      // SSE-specific ticket so long-lived bearer tokens are not exposed in URLs/access logs.
-      const token = localStorage.getItem("gkce_exam_cell_auth_token");
-      if (token) {
-        try {
-          const sseUrl = `${API_BASE}/notifications/stream?token=${encodeURIComponent(token)}`;
-          eventSource = new EventSource(sseUrl);
-          eventSource.onmessage = (event) => {
-            if (event.data) {
-              try {
-                const payload = JSON.parse(event.data);
-                triggerForegroundAlert(payload);
-                window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: payload }));
-              } catch (e) {
-                console.error("Failed to parse SSE payload", e);
-              }
-            }
-          };
-        } catch (e) {
-          console.warn("Could not establish EventSource connection:", e);
-        }
-
-        // Also listen to Service Worker push events
-        if ("serviceWorker" in navigator) {
-          swMessageHandler = (event: MessageEvent) => {
-            if (event.data && event.data.type === "PUSH_RECEIVED") {
-              triggerForegroundAlert(event.data.payload);
-              window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: event.data.payload }));
-            }
-          };
-          navigator.serviceWorker.addEventListener("message", swMessageHandler);
+      if (cancelled || !registration) return;
+      if ("Notification" in window) {
+        const dismissed = typeof window !== "undefined" && sessionStorage.getItem(PROMPT_DISMISSED_KEY) === "1";
+        if (Notification.permission === "default" && !dismissed) {
+          setShowPrompt(true);
+        } else if (Notification.permission === "granted") {
+          await subscribeToPush(registration);
         }
       }
     };
 
-    init();
+    const setupSse = async () => {
+      const token = tokenStorage.get();
+      if (!token) return;
+
+      // Listen to Service Worker push events immediately without waiting for SSE ticket
+      if ("serviceWorker" in navigator) {
+        swMessageHandler = (event: MessageEvent) => {
+          if (event.data && event.data.type === "PUSH_RECEIVED") {
+            triggerForegroundAlert(event.data.payload);
+            window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: event.data.payload }));
+          }
+        };
+        navigator.serviceWorker.addEventListener("message", swMessageHandler);
+      }
+
+      // Connect real-time SSE stream using a short-lived single-use SSE ticket
+      // so the long-lived bearer JWT is never placed in URLs or server access logs.
+      try {
+        const { ticket } = await api.notifications.createSseTicket();
+        if (cancelled) return;
+        const sseUrl = `${getApiBaseUrl()}/notifications/stream?ticket=${encodeURIComponent(ticket)}`;
+        eventSource = new EventSource(sseUrl);
+        eventSource.onmessage = (event) => {
+          if (event.data) {
+            try {
+              const payload = JSON.parse(event.data);
+              triggerForegroundAlert(payload);
+              window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: payload }));
+            } catch (e) {
+              console.error("Failed to parse SSE payload", e);
+            }
+          }
+        };
+      } catch (e) {
+        if (!cancelled) {
+          console.warn("Could not establish EventSource connection:", e);
+        }
+      }
+    };
+
+    void Promise.allSettled([setupPush(), setupSse()]);
 
     return () => {
+      cancelled = true;
       if (eventSource) {
         eventSource.close();
       }

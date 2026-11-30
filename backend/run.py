@@ -13,6 +13,10 @@ if __name__ == "__main__":
 
     # Use 1 worker for local development on Windows to prevent WinError 10022 crashes.
     workers = 1
+    reload_enabled = os.getenv("UVICORN_RELOAD", "false").strip().lower() in {"1", "true", "yes", "on"}
 
-    print(f"Starting GKCE Exam Cell Backend on http://0.0.0.0:8000 with {workers} worker(s)...")
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, workers=workers, reload=(workers == 1))
+    print(
+        f"Starting GKCE Exam Cell Backend on http://0.0.0.0:8000 "
+        f"with {workers} worker(s) (reload={reload_enabled})..."
+    )
+    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, workers=workers, reload=reload_enabled)

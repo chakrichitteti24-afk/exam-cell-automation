@@ -1,25 +1,30 @@
-from typing import Optional
-from pydantic import BaseModel, ConfigDict
+from typing import List, Optional
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class InvigilatorBase(BaseModel):
-    faculty_id: str
-    name: str
-    department_id: int
-    designation: str = "Assistant Professor"
-    email: str
-    phone: str = "+91 98765 43211"
-    subjects_handled: Optional[str] = ""
+    faculty_id: str = Field(..., min_length=1, max_length=50)
+    name: str = Field(..., min_length=1, max_length=255)
+    department_id: int = Field(..., gt=0)
+    designation: str = Field("Assistant Professor", min_length=1, max_length=100)
+    email: str = Field(..., min_length=3, max_length=255)
+    phone: str = Field("+91 98765 43211", max_length=50)
+    subjects_handled: Optional[str] = Field("", max_length=255)
+
 
 class InvigilatorCreate(InvigilatorBase):
-    password: Optional[str] = None
+    password: Optional[str] = Field(None, max_length=72)
+
 
 class InvigilatorResponse(InvigilatorBase):
     id: int
     user_id: Optional[int] = None
     department_code: Optional[str] = None
     assigned_room: Optional[str] = None
+    temp_password: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
 
 class DutyAssignmentResponse(BaseModel):
     id: int
@@ -35,6 +40,7 @@ class DutyAssignmentResponse(BaseModel):
     present_count: int
     absent_count: int
 
+
 class DutyAssignRequest(BaseModel):
     invigilator_id: Optional[int] = None
     room_id: Optional[int] = None
@@ -42,6 +48,7 @@ class DutyAssignRequest(BaseModel):
     auto_distribute: Optional[bool] = False
     selected_invigilator_ids: Optional[list[int]] = None
     selected_room_ids: Optional[list[int]] = None
+
 
 class DutyAssignResult(BaseModel):
     message: str
@@ -53,5 +60,24 @@ class DutyAssignResult(BaseModel):
     assignments: Optional[list] = []
     shortage_count: Optional[int] = 0
     unassigned_rooms: Optional[list[str]] = []
+
+
+class InvigilatorImportedCredential(BaseModel):
+    faculty_id: str
+    email: str
+    temp_password: str
+
+
+class InvigilatorCredentialsExportRequest(BaseModel):
+    credentials: List[InvigilatorImportedCredential] = Field(..., min_length=1, max_length=5000)
+
+
+class InvigilatorImportSummary(BaseModel):
+    total_records: int
+    imported_count: int
+    skipped_count: int
+    errors: list[str] = []
+    total_errors: int = 0
+    credentials: List[InvigilatorImportedCredential] = []
 
 

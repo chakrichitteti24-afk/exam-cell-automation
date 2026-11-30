@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import List, Dict
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.db.session import get_db
 from app.api.deps import require_role, get_current_user
 from app.models.user import User
@@ -40,20 +40,24 @@ def mark_student_attendance(
 
     inv_id = None
     if current_user.role == "INVIGILATOR":
-        inv = db.execute(select(Invigilator).where(Invigilator.user_id == current_user.id)).scalar_one_or_none()
-        if not inv:
-            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
-        inv_id = inv.id
-
-        # Verify duty assignment in this room for this examination session
-        assignment = db.execute(
-            select(InvigilatorAllocation).where(
-                InvigilatorAllocation.invigilator_id == inv.id,
-                InvigilatorAllocation.room_id == payload.room_id,
-                InvigilatorAllocation.exam_id.in_(concurrent_exam_ids)
-            )
+        inv_row = db.execute(
+            select(
+                Invigilator.id,
+                select(InvigilatorAllocation.id)
+                .where(
+                    InvigilatorAllocation.invigilator_id == Invigilator.id,
+                    InvigilatorAllocation.room_id == payload.room_id,
+                    InvigilatorAllocation.exam_id.in_(concurrent_exam_ids),
+                )
+                .limit(1)
+                .scalar_subquery()
+                .label("alloc_id"),
+            ).where(Invigilator.user_id == current_user.id)
         ).first()
-        if not assignment:
+        if not inv_row:
+            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
+        inv_id, alloc_id = inv_row
+        if not alloc_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access Denied: You are not authorized to mark attendance for this room."
@@ -137,43 +141,55 @@ def get_room_attendance_summary(
             concurrent_exam_ids = list(session_exams)
 
     if current_user.role == "INVIGILATOR":
-        inv = db.execute(select(Invigilator).where(Invigilator.user_id == current_user.id)).scalar_one_or_none()
-        if not inv:
-            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
-        assignment = db.execute(
-            select(InvigilatorAllocation).where(
-                InvigilatorAllocation.invigilator_id == inv.id,
-                InvigilatorAllocation.room_id == room_id,
-                InvigilatorAllocation.exam_id.in_(concurrent_exam_ids)
-            )
+        inv_row = db.execute(
+            select(
+                Invigilator.id,
+                select(InvigilatorAllocation.id)
+                .where(
+                    InvigilatorAllocation.invigilator_id == Invigilator.id,
+                    InvigilatorAllocation.room_id == room_id,
+                    InvigilatorAllocation.exam_id.in_(concurrent_exam_ids),
+                )
+                .limit(1)
+                .scalar_subquery()
+                .label("alloc_id"),
+            ).where(Invigilator.user_id == current_user.id)
         ).first()
-        if not assignment:
+        if not inv_row:
+            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
+        if not inv_row[1]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access Denied: You are not authorized to view attendance for unassigned rooms."
             )
 
-    allocs = db.execute(
-        select(StudentAllocation).where(
+    total_allocated = db.execute(
+        select(func.count(StudentAllocation.id)).where(
             StudentAllocation.room_id == room_id,
-            StudentAllocation.exam_id.in_(concurrent_exam_ids)
+            StudentAllocation.exam_id.in_(concurrent_exam_ids),
         )
-    ).scalars().all()
+    ).scalar() or 0
 
-    student_ids = [a.student_id for a in allocs]
-    total_allocated = len(student_ids)
-
-    records = db.execute(
-        select(AttendanceRecord).where(
-            AttendanceRecord.room_id == room_id,
-            AttendanceRecord.exam_id.in_(concurrent_exam_ids)
+    att_counts = (
+        dict(
+            db.execute(
+                select(AttendanceRecord.status, func.count(AttendanceRecord.id))
+                .where(
+                    AttendanceRecord.room_id == room_id,
+                    AttendanceRecord.exam_id.in_(concurrent_exam_ids),
+                )
+                .group_by(AttendanceRecord.status)
+            ).all()
         )
-    ).scalars().all() if student_ids else []
+        if total_allocated > 0
+        else {}
+    )
 
-    present_count = sum(1 for r in records if r.status == "PRESENT")
-    absent_count = sum(1 for r in records if r.status == "ABSENT")
-    malpractice_count = sum(1 for r in records if r.status == "MALPRACTICE")
-    unmarked_count = max(0, total_allocated - len(records))
+    present_count = int(att_counts.get("PRESENT", 0))
+    absent_count = int(att_counts.get("ABSENT", 0))
+    malpractice_count = int(att_counts.get("MALPRACTICE", 0))
+    marked_total = sum(int(v) for v in att_counts.values())
+    unmarked_count = max(0, int(total_allocated) - marked_total)
 
     return {
         "room_id": room_id,

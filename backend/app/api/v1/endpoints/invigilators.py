@@ -1,19 +1,39 @@
-from typing import List
-import io
-import json
-import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, List, Literal, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, func
 from app.db.session import get_db
 from app.api.deps import require_role, get_current_user
-from app.core.security import get_password_hash
+from app.core.security import get_password_hash, generate_temp_password, validate_password_policy
+from app.core.upload_utils import (
+    build_template_response,
+    build_xlsx_bytes,
+    build_xlsx_download_response,
+    chunked,
+    clean_cell_str,
+    clean_password_cell,
+    coalesce_renamed_columns,
+    has_formula_prefix,
+    parse_tabular_upload,
+    resolve_department_id,
+    sanitize_csv_field,
+)
 from app.models.user import User
 from app.models.academic import Invigilator, Department, Student
 from app.models.seating import InvigilatorAllocation, AttendanceRecord, StudentAllocation
 from app.models.exam import Exam
 from app.models.infrastructure import Room
-from app.schemas.invigilator import InvigilatorCreate, InvigilatorResponse, DutyAssignmentResponse, DutyAssignRequest, DutyAssignResult
+from app.schemas.invigilator import (
+    DutyAssignmentResponse,
+    DutyAssignRequest,
+    DutyAssignResult,
+    InvigilatorCreate,
+    InvigilatorCredentialsExportRequest,
+    InvigilatorImportSummary,
+    InvigilatorResponse,
+)
 
 router = APIRouter()
 
@@ -26,55 +46,40 @@ def list_invigilators(
     List faculty invigilators with their assigned duties.
     Restricted to ROOT administrators.
     """
-    invigilators = db.execute(select(Invigilator)).scalars().all()
-    
-    from sqlalchemy import func
-    # Bulk fetch departments
-    all_depts = db.execute(select(Department)).scalars().all()
-    dept_map = {d.id: d.code for d in all_depts}
-    
-    # Bulk fetch latest allocations per invigilator (first one)
-    inv_ids = [inv.id for inv in invigilators]
-    all_allocs = db.execute(
-        select(InvigilatorAllocation).where(InvigilatorAllocation.invigilator_id.in_(inv_ids))
-    ).scalars().all() if inv_ids else []
-    # Map invigilator_id -> first allocation
-    alloc_map = {}
-    for a in all_allocs:
-        if a.invigilator_id not in alloc_map:
-            alloc_map[a.invigilator_id] = a
+    inv_rows = db.execute(
+        select(Invigilator, Department.code.label("department_code"))
+        .outerjoin(Department, Department.id == Invigilator.department_id)
+        .order_by(Invigilator.name)
+    ).all()
 
-    # Bulk fetch rooms for the allocations
-    room_ids = list({a.room_id for a in alloc_map.values()})
-    rooms = db.execute(select(Room).where(Room.id.in_(room_ids))).scalars().all() if room_ids else []
-    room_map = {r.id: r for r in rooms}
+    inv_ids = [inv.id for inv, _ in inv_rows]
+    alloc_room_map = {}
+    if inv_ids:
+        alloc_rows = db.execute(
+            select(InvigilatorAllocation.invigilator_id, Room.room_number, Room.block)
+            .join(Room, Room.id == InvigilatorAllocation.room_id)
+            .where(InvigilatorAllocation.invigilator_id.in_(inv_ids))
+        ).all()
+        for inv_id, r_num, block in alloc_rows:
+            if inv_id not in alloc_room_map:
+                alloc_room_map[inv_id] = f"Room {r_num} ({block})"
 
-    results = []
-    for inv in invigilators:
-        dept_code = dept_map.get(inv.department_id)
-        alloc = alloc_map.get(inv.id)
-        room_str = None
-        if alloc:
-            room = room_map.get(alloc.room_id)
-            if room:
-                room_str = f"Room {room.room_number} ({room.block})"
-
-        results.append(
-            InvigilatorResponse(
-                id=inv.id,
-                user_id=inv.user_id,
-                faculty_id=inv.faculty_id,
-                name=inv.name,
-                department_id=inv.department_id,
-                department_code=dept_code,
-                designation=inv.designation,
-                email=inv.email,
-                phone=inv.phone,
-                assigned_room=room_str,
-                subjects_handled=getattr(inv, "subjects_handled", "") or ""
-            )
+    return [
+        InvigilatorResponse(
+            id=inv.id,
+            user_id=inv.user_id,
+            faculty_id=inv.faculty_id,
+            name=inv.name,
+            department_id=inv.department_id,
+            department_code=dept_code,
+            designation=inv.designation,
+            email=inv.email,
+            phone=inv.phone,
+            assigned_room=alloc_room_map.get(inv.id),
+            subjects_handled=getattr(inv, "subjects_handled", "") or "",
         )
-    return results
+        for inv, dept_code in inv_rows
+    ]
 
 @router.post("/", response_model=InvigilatorResponse, status_code=status.HTTP_201_CREATED)
 def create_invigilator(
@@ -86,48 +91,86 @@ def create_invigilator(
     Register a faculty invigilator and generate login credentials.
     Restricted to ROOT administrators.
     """
-    existing = db.execute(select(Invigilator).where(Invigilator.faculty_id == payload.faculty_id)).scalar_one_or_none()
-    if existing:
-        raise HTTPException(status_code=400, detail=f"Faculty with ID '{payload.faculty_id}' already exists.")
+    clean_fid = payload.faculty_id.strip().upper()
+    clean_email = payload.email.strip().lower()
+    clean_name = payload.name.strip()
 
-    pwd = payload.password or "Faculty@123"
+    if not clean_fid or not clean_name or not clean_email:
+        raise HTTPException(status_code=400, detail="Faculty ID, name, and email are required.")
+    if has_formula_prefix(clean_fid) or has_formula_prefix(clean_email):
+        raise HTTPException(status_code=400, detail="Invalid characters in faculty ID or email.")
+
+    dept = db.execute(select(Department).where(Department.id == payload.department_id)).scalar_one_or_none()
+    if not dept:
+        raise HTTPException(status_code=400, detail=f"Department with ID {payload.department_id} does not exist.")
+
+    existing = db.execute(
+        select(Invigilator).where(func.lower(Invigilator.faculty_id) == clean_fid.lower())
+    ).scalar_one_or_none()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Faculty with ID '{clean_fid}' already exists.")
+
+    from sqlalchemy import or_
+    existing_user = db.execute(
+        select(User.email, User.username).where(
+            or_(
+                func.lower(User.email) == clean_email,
+                func.lower(User.username) == clean_fid.lower(),
+            )
+        )
+    ).first()
+    if existing_user:
+        if (existing_user[0] or "").lower() == clean_email:
+            raise HTTPException(status_code=400, detail=f"Email '{clean_email}' is already in use by another account.")
+        raise HTTPException(status_code=400, detail=f"Username '{clean_fid}' is already in use by another account.")
+
+    generated_temp_pw: Optional[str] = None
+    if payload.password:
+        pw_err = validate_password_policy(payload.password)
+        if pw_err:
+            raise HTTPException(status_code=400, detail=pw_err)
+        pwd = payload.password
+    else:
+        pwd = generate_temp_password()
+        generated_temp_pw = pwd
 
     # Create User account
     user = User(
-        email=payload.email,
-        username=payload.faculty_id,
+        email=clean_email,
+        username=clean_fid,
         hashed_password=get_password_hash(pwd),
         role="INVIGILATOR",
-        full_name=payload.name
+        full_name=clean_name
     )
     db.add(user)
     db.flush()
 
     inv = Invigilator(
         user_id=user.id,
-        faculty_id=payload.faculty_id,
-        name=payload.name,
+        faculty_id=clean_fid,
+        name=clean_name,
         department_id=payload.department_id,
-        designation=payload.designation,
-        email=payload.email,
-        phone=payload.phone
+        designation=payload.designation.strip(),
+        email=clean_email,
+        phone=payload.phone.strip(),
+        subjects_handled=(payload.subjects_handled or "").strip()
     )
     db.add(inv)
     db.commit()
     db.refresh(inv)
 
-    dept = db.execute(select(Department).where(Department.id == inv.department_id)).scalar_one_or_none()
     return InvigilatorResponse(
         id=inv.id,
         user_id=inv.user_id,
         faculty_id=inv.faculty_id,
         name=inv.name,
         department_id=inv.department_id,
-        department_code=dept.code if dept else None,
+        department_code=dept.code,
         designation=inv.designation,
         email=inv.email,
         phone=inv.phone,
-        subjects_handled=getattr(inv, "subjects_handled", "") or ""
+        subjects_handled=getattr(inv, "subjects_handled", "") or "",
+        temp_password=generated_temp_pw,
     )
 
 @router.post("/assign", response_model=DutyAssignResult)
@@ -237,39 +280,37 @@ def assign_invigilator_duty(
             for e in db.execute(select(Exam).where(Exam.id.in_(all_relevant_eids))).scalars().all()
         } if all_relevant_eids else {}
 
-        def faculty_teaches_subjects(f: Invigilator, codes: set) -> bool:
-            sub_str = getattr(f, "subjects_handled", "") or ""
-            if not sub_str or not codes:
-                return False
-            handled = {s.strip().upper() for s in sub_str.split(",") if s.strip()}
-            return bool(handled.intersection({c.strip().upper() for c in codes if c}))
+        inv_subjects_map = {
+            f.id: {s.strip().upper() for s in (getattr(f, "subjects_handled", "") or "").split(",") if s.strip()}
+            for f in shuffled_candidates
+        }
 
+        def faculty_teaches_subjects(f: Invigilator, codes: set) -> bool:
+            handled = inv_subjects_map.get(f.id)
+            return bool(handled and codes and handled.intersection(codes))
+
+        allocs_to_add = []
         for room in target_rooms:
             seated_dept_ids = room_seated_depts_map.get(room.id, set())
             room_eids = room_exam_ids_map.get(room.id) or set(target_exam_ids)
             room_exams = [exams_by_id[eid] for eid in room_eids if eid in exams_by_id]
             is_sem_exam = any(getattr(e, "exam_type", "") == "SEM" for e in room_exams)
-            room_sub_codes = {e.subject_code for e in room_exams if e.subject_code}
-
-            # Preference 1: Unassigned candidate from shuffled pool whose department is NOT in seated_dept_ids and does not teach subject
-            eligible_non_subject = [
-                inv for inv in shuffled_candidates
-                if inv.id not in assigned_invig_ids
-                and inv.department_id not in seated_dept_ids
-                and not faculty_teaches_subjects(inv, room_sub_codes)
-            ]
-            # Preference 2: Fallback unassigned candidate (in Sem mode, strictly exclude if they teach subject)
-            fallback_pool = [
-                inv for inv in shuffled_candidates
-                if inv.id not in assigned_invig_ids
-                and (not is_sem_exam or not faculty_teaches_subjects(inv, room_sub_codes))
-            ]
+            room_sub_codes = {e.subject_code.strip().upper() for e in room_exams if e.subject_code}
 
             chosen = None
-            if eligible_non_subject:
-                chosen = eligible_non_subject[0]
-            elif fallback_pool:
-                chosen = fallback_pool[0]
+            fallback = None
+            for inv in shuffled_candidates:
+                if inv.id in assigned_invig_ids:
+                    continue
+                teaches = faculty_teaches_subjects(inv, room_sub_codes)
+                if inv.department_id not in seated_dept_ids and not teaches:
+                    chosen = inv
+                    break
+                if fallback is None and (not is_sem_exam or not teaches):
+                    fallback = inv
+
+            if chosen is None:
+                chosen = fallback
 
             if chosen:
                 assigned_invig_ids.add(chosen.id)
@@ -280,16 +321,19 @@ def assign_invigilator_duty(
                     "room_number": room.room_number
                 })
                 for eid in (room_eids or target_exam_ids):
-                    alloc = InvigilatorAllocation(
-                        exam_id=eid,
-                        invigilator_id=chosen.id,
-                        room_id=room.id
+                    allocs_to_add.append(
+                        InvigilatorAllocation(
+                            exam_id=eid,
+                            invigilator_id=chosen.id,
+                            room_id=room.id
+                        )
                     )
-                    db.add(alloc)
             else:
                 # Shortage: Room placed on Hold (unassigned)
                 unassigned_rooms.append(room)
 
+        if allocs_to_add:
+            db.add_all(allocs_to_add)
         db.commit()
 
         unassigned_room_numbers = [r.room_number for r in unassigned_rooms]
@@ -423,20 +467,17 @@ def get_my_duties(
     if not inv:
         raise HTTPException(status_code=404, detail="Invigilator profile not linked to user account.")
 
-    allocations = db.execute(
-        select(InvigilatorAllocation).where(InvigilatorAllocation.invigilator_id == inv.id)
-    ).scalars().all()
-    if not allocations:
+    alloc_rows = db.execute(
+        select(InvigilatorAllocation, Exam, Room)
+        .join(Exam, Exam.id == InvigilatorAllocation.exam_id)
+        .join(Room, Room.id == InvigilatorAllocation.room_id)
+        .where(InvigilatorAllocation.invigilator_id == inv.id)
+    ).all()
+    if not alloc_rows:
         return []
 
-    # Bulk fetch referenced exams and rooms
-    exam_ids = list({a.exam_id for a in allocations})
-    room_ids = list({a.room_id for a in allocations})
-    exams_map = {e.id: e for e in db.execute(select(Exam).where(Exam.id.in_(exam_ids))).scalars().all()}
-    rooms_map = {r.id: r for r in db.execute(select(Room).where(Room.id.in_(room_ids))).scalars().all()}
-
-    # Group concurrent sessions
-    sessions = list({(e.exam_date, e.session) for e in exams_map.values()})
+    room_ids = list({room.id for _, _, room in alloc_rows})
+    sessions = list({(exam.exam_date, exam.session) for _, exam, _ in alloc_rows})
     session_conditions = [and_(Exam.exam_date == d, Exam.session == s) for d, s in sessions]
     session_exams_list = db.execute(select(Exam).where(or_(*session_conditions))).scalars().all() if session_conditions else []
     session_exams_by_key = defaultdict(list)
@@ -469,11 +510,7 @@ def get_my_duties(
 
     seen_room_exams = set()
     duties = []
-    for alloc in allocations:
-        exam = exams_map.get(alloc.exam_id)
-        room = rooms_map.get(alloc.room_id)
-        if not exam or not room:
-            continue
+    for alloc, exam, room in alloc_rows:
 
         room_key = (room.id, exam.exam_date, exam.session)
         if room_key in seen_room_exams:
@@ -537,16 +574,100 @@ def delete_invigilator(
     db.commit()
     return {"message": f"Invigilator '{inv.name}' ({inv.faculty_id}) and all duty assignments have been permanently removed."}
 
-def _sanitize_csv_field(val: str) -> str:
-    """OWASP A03: Neutralize formula injection characters (=, +, -, @, tab, CR)."""
-    if not val:
-        return val
-    s = str(val)
-    if s.startswith(('=', '+', '-', '@', '\t', '\r')):
-        return f"'{s}"
-    return s
+_INVIGILATOR_TEMPLATE_SAMPLE_ROWS = [
+    {
+        "faculty_id": "FAC001",
+        "name": "Dr. Srinivas Rao",
+        "department": "CSE",
+        "designation": "Professor",
+        "email": "fac001@gkce.edu.in",
+        "phone": "+91 98765 43210",
+        "subjects_handled": "CS501, CS502",
+        "password": "",
+    },
+    {
+        "faculty_id": "FAC002",
+        "name": "Prof. Lakshmi Devi",
+        "department": "ECE",
+        "designation": "Associate Professor",
+        "email": "fac002@gkce.edu.in",
+        "phone": "+91 98765 43211",
+        "subjects_handled": "EC501",
+        "password": "",
+    },
+]
 
-@router.post("/import")
+
+@router.get("/import/template")
+def download_invigilator_import_template(
+    format: Literal["csv", "json", "xlsx"] = Query("csv"),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Download a ready-to-fill invigilator import template in CSV, JSON, or Excel (.xlsx) format.
+    Restricted to ROOT administrators.
+    """
+    return build_template_response(
+        fmt=format,
+        sample_rows=_INVIGILATOR_TEMPLATE_SAMPLE_ROWS,
+        sheet_name="Invigilators",
+        filename_prefix="invigilators_sample_template",
+    )
+
+
+@router.post("/import/credentials-xlsx")
+def export_invigilator_credentials_xlsx(
+    payload: InvigilatorCredentialsExportRequest,
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Download a one-time Excel (.xlsx) credentials sheet for newly imported invigilators.
+    Restricted to ROOT administrators. Responses disable caching.
+    """
+    xlsx_bytes = build_xlsx_bytes(
+        sheet_name="Invigilator Credentials",
+        headers=["faculty_id", "email", "temp_password"],
+        rows=[[c.faculty_id, c.email, c.temp_password] for c in payload.credentials],
+        raw_text_col_indices={2},
+    )
+    return build_xlsx_download_response(xlsx_bytes, "gkce_invigilator_credentials.xlsx")
+
+
+@router.get("/export")
+def export_invigilators_xlsx(
+    format: Literal["xlsx"] = Query("xlsx"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Export the faculty invigilator roster as an Excel (.xlsx) spreadsheet (never includes passwords).
+    Restricted to ROOT administrators.
+    """
+    rows = db.execute(
+        select(Invigilator, Department.code.label("department_code"))
+        .outerjoin(Department, Department.id == Invigilator.department_id)
+        .order_by(Invigilator.faculty_id, Invigilator.id)
+    ).all()
+    xlsx_bytes = build_xlsx_bytes(
+        sheet_name="Invigilators",
+        headers=["faculty_id", "name", "department", "designation", "email", "phone", "subjects_handled"],
+        rows=[
+            [
+                inv.faculty_id,
+                inv.name,
+                dept_code or "",
+                inv.designation,
+                inv.email or "",
+                inv.phone or "",
+                inv.subjects_handled or "",
+            ]
+            for inv, dept_code in rows
+        ],
+    )
+    return build_xlsx_download_response(xlsx_bytes, "gkce_invigilators_export.xlsx")
+
+
+@router.post("/import", response_model=InvigilatorImportSummary)
 def import_invigilators_from_file(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -554,175 +675,229 @@ def import_invigilators_from_file(
 ):
     """
     Bulk import faculty invigilators from JSON, Excel (.xlsx, .xls), or CSV (.csv).
-    Automatically creates user accounts and faculty profiles.
+    Supports optional 'password' values (validated against password policy) or generates
+    unique random temporary passwords per invigilator.
+    Restricted to ROOT administrators.
     """
-    filename = file.filename.lower() if file.filename else ""
-    is_csv = filename.endswith(".csv")
-    is_excel = filename.endswith(".xlsx") or filename.endswith(".xls")
-    is_json = filename.endswith(".json")
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=["faculty", "invigilators", "teachers", "records", "data", "items", "results"],
+        entity_label="faculty records",
+    )
 
-    if not (is_csv or is_excel or is_json):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file format. Supported file types: JSON (.json), Excel (.xlsx, .xls), and CSV (.csv)."
-        )
-
-    max_bytes = 5 * 1024 * 1024
-    contents = file.file.read(max_bytes + 1)
-    if len(contents) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File exceeds maximum allowed size of 5MB."
-        )
-    try:
-        if is_json:
-            parsed = json.loads(contents.decode("utf-8-sig"))
-            if isinstance(parsed, dict):
-                for key in ["faculty", "invigilators", "teachers", "records", "data", "items"]:
-                    if key in parsed and isinstance(parsed[key], list):
-                        parsed = parsed[key]
-                        break
-                else:
-                    for val in parsed.values():
-                        if isinstance(val, list):
-                            parsed = val
-                            break
-            if not isinstance(parsed, list):
-                raise ValueError("JSON file must contain an array of faculty records.")
-            df = pd.DataFrame(parsed)
-        elif is_excel:
-            df = pd.read_excel(io.BytesIO(contents))
-        else:
-            df = pd.read_csv(io.BytesIO(contents))
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to parse file: {str(e)}"
+    if df.empty:
+        return InvigilatorImportSummary(
+            total_records=0,
+            imported_count=0,
+            skipped_count=0,
+            errors=[],
+            total_errors=0,
+            credentials=[],
         )
 
     col_mapping = {
         "faculty_id": "faculty_id",
         "facultyid": "faculty_id",
+        "fac_id": "faculty_id",
         "emp_id": "faculty_id",
+        "empid": "faculty_id",
         "employee_id": "faculty_id",
+        "employeeid": "faculty_id",
+        "staff_id": "faculty_id",
         "id": "faculty_id",
         "name": "name",
         "faculty_name": "name",
+        "facultyname": "name",
+        "invigilator_name": "name",
         "fullname": "name",
         "full_name": "name",
         "department": "department",
         "dept": "department",
+        "dept_code": "department",
+        "deptcode": "department",
+        "dept_name": "department",
+        "department_code": "department",
         "branch": "department",
+        "branch_code": "department",
         "designation": "designation",
+        "desig": "designation",
         "role": "designation",
         "title": "designation",
+        "position": "designation",
         "email": "email",
         "email_id": "email",
+        "emailid": "email",
+        "email_address": "email",
         "mail": "email",
         "phone": "phone",
+        "phone_no": "phone",
+        "phone_number": "phone",
         "mobile": "phone",
+        "mobile_no": "phone",
         "contact": "phone",
+        "subjects_handled": "subjects_handled",
+        "subjectshandled": "subjects_handled",
+        "subjects": "subjects_handled",
+        "subject": "subjects_handled",
+        "courses": "subjects_handled",
+        "papers": "subjects_handled",
+        "password": "password",
+        "temp_password": "password",
+        "temppassword": "password",
+        "initial_password": "password",
+        "initialpassword": "password",
+        "default_password": "password",
+        "pass": "password",
     }
-    cleaned_cols = {}
-    for col in df.columns:
-        norm = str(col).strip().lower().replace(" ", "_").replace("-", "_")
-        cleaned_cols[col] = col_mapping.get(norm, norm)
-    df = df.rename(columns=cleaned_cols)
+    df = coalesce_renamed_columns(df, col_mapping)
 
     depts = db.execute(select(Department)).scalars().all()
-    dept_map = {d.code.upper(): d.id for d in depts}
+    dept_map: Dict[str, int] = {}
+    for d in depts:
+        dept_map[d.code.strip().upper()] = d.id
+        dept_map[d.name.strip().upper()] = d.id
 
     total_records = len(df)
     imported = 0
     skipped = 0
-    errors = []
+    errors: List[str] = []
+    credentials = []
 
-    # H4: Hash default password once outside the loop
-    hashed_default_pw = get_password_hash("Password@123")
+    candidate_fids_lower: List[str] = []
+    candidate_emails_lower: List[str] = []
+    seen_cand_fids = set()
+    seen_cand_emails = set()
 
-    # Pre-fetch existing faculty_ids, usernames, and emails in bulk
-    candidate_fids = set()
-    candidate_emails = set()
     for _, row in df.iterrows():
-        fid_raw = str(row.get("faculty_id", "")).strip().upper()
-        if fid_raw and fid_raw != "NAN":
-            fid = _sanitize_csv_field(fid_raw)
-            candidate_fids.add(fid)
-            em_raw = str(row.get("email", "")).strip().lower()
-            em = _sanitize_csv_field(em_raw) if (em_raw and em_raw != "nan") else f"{fid.lower()}@gkce.edu.in"
-            candidate_emails.add(em)
+        fid_raw = clean_cell_str(row.get("faculty_id", "")).upper()
+        if fid_raw and not has_formula_prefix(fid_raw):
+            fid_low = fid_raw.lower()
+            if fid_low not in seen_cand_fids:
+                seen_cand_fids.add(fid_low)
+                candidate_fids_lower.append(fid_low)
+            em = clean_cell_str(row.get("email", "")).lower()
+            if not em:
+                em = f"{fid_low}@gkce.edu.in"
+            if not has_formula_prefix(em) and em not in seen_cand_emails:
+                seen_cand_emails.add(em)
+                candidate_emails_lower.append(em)
 
-    existing_fac_ids = set(
-        db.execute(select(Invigilator.faculty_id).where(Invigilator.faculty_id.in_(candidate_fids))).scalars().all()
-    ) if candidate_fids else set()
-    existing_usernames = set(
-        db.execute(select(User.username).where(User.username.in_(candidate_fids))).scalars().all()
-    ) if candidate_fids else set()
-    existing_emails = set(
-        db.execute(select(User.email).where(User.email.in_(candidate_emails))).scalars().all()
-    ) if candidate_emails else set()
+    existing_fac_ids = set()
+    existing_usernames = set()
+    for batch in chunked(candidate_fids_lower):
+        existing_fac_ids.update(
+            f.lower()
+            for f in db.execute(
+                select(Invigilator.faculty_id).where(func.lower(Invigilator.faculty_id).in_(batch))
+            ).scalars().all()
+        )
+        existing_usernames.update(
+            u.lower()
+            for u in db.execute(
+                select(User.username).where(func.lower(User.username).in_(batch))
+            ).scalars().all()
+        )
+
+    existing_emails = set()
+    for batch in chunked(candidate_emails_lower):
+        existing_emails.update(
+            e.lower()
+            for e in db.execute(
+                select(User.email).where(func.lower(User.email).in_(batch))
+            ).scalars().all()
+        )
 
     seen_fids = set()
     seen_emails = set()
-    pending_users = []
     pending_inv_data = []
+    pending_raw_passwords = []
+    is_json_input = (file.filename or "").lower().endswith(".json")
+    row_offset = 1 if is_json_input else 2
 
     for idx, row in df.iterrows():
+        row_num = int(idx) + row_offset
         try:
-            f_id_raw = str(row.get("faculty_id", "")).strip().upper()
-            f_name_raw = str(row.get("name", "")).strip()
-            if not f_id_raw or not f_name_raw or f_id_raw == "NAN" or f_name_raw == "NAN":
+            f_id_raw = clean_cell_str(row.get("faculty_id", "")).upper()
+            f_name_raw = clean_cell_str(row.get("name", ""))
+            if not f_id_raw or not f_name_raw:
                 skipped += 1
+                errors.append(f"Row {row_num}: Missing required 'faculty_id' or 'name' — skipped.")
                 continue
 
-            f_id = _sanitize_csv_field(f_id_raw)
-            f_name = _sanitize_csv_field(f_name_raw)
+            if has_formula_prefix(f_id_raw):
+                skipped += 1
+                errors.append(f"Row {row_num}: Faculty ID '{f_id_raw}' contains disallowed prefix — skipped.")
+                continue
 
-            dept_code = str(row.get("department", "CSE")).strip().upper()
-            dept_id = dept_map.get(dept_code, dept_map.get("CSE", 1))
+            f_id = f_id_raw
+            f_id_lower = f_id.lower()
+            f_name = sanitize_csv_field(f_name_raw)
 
-            desig_raw = str(row.get("designation", "Assistant Professor")).strip()
-            if not desig_raw or desig_raw.lower() == "nan":
-                desig_raw = "Assistant Professor"
-            desig = _sanitize_csv_field(desig_raw)
-
-            em_raw = str(row.get("email", "")).strip().lower()
-            if not em_raw or em_raw == "nan":
-                em = f"{f_id.lower()}@gkce.edu.in"
+            dept_raw = clean_cell_str(row.get("department", "")).upper()
+            if not dept_raw:
+                dept_id = dept_map.get("CSE")
+                if not dept_id and depts:
+                    dept_id = depts[0].id
             else:
-                em = _sanitize_csv_field(em_raw)
+                dept_id = resolve_department_id(dept_raw, dept_map)
+                if not dept_id:
+                    skipped += 1
+                    errors.append(f"Row {row_num}: Unknown department '{dept_raw}' — skipped.")
+                    continue
 
-            ph_raw = str(row.get("phone", "+91 98765 43210")).strip()
-            if not ph_raw or ph_raw.lower() == "nan":
-                ph_raw = "+91 98765 43210"
-            ph = _sanitize_csv_field(ph_raw)
-
-            if f_id in existing_fac_ids or f_id in seen_fids:
+            if not dept_id:
                 skipped += 1
-                errors.append(f"Row {idx+2}: Faculty ID '{f_id}' already exists — skipped.")
+                errors.append(f"Row {row_num}: No target department configured — skipped.")
                 continue
 
-            if f_id in existing_usernames:
+            desig = sanitize_csv_field(
+                clean_cell_str(row.get("designation", "Assistant Professor"), default="Assistant Professor")
+            )[:100]
+
+            em = clean_cell_str(row.get("email", "")).lower()
+            if not em:
+                em = f"{f_id_lower}@gkce.edu.in"
+            if has_formula_prefix(em) or "@" not in em or " " in em:
                 skipped += 1
-                errors.append(f"Row {idx+2}: User '{f_id}' already registered — skipped.")
+                errors.append(f"Row {row_num}: Invalid email '{em}' — skipped.")
+                continue
+
+            ph = sanitize_csv_field(
+                clean_cell_str(row.get("phone", "+91 98765 43210"), default="+91 98765 43210")
+            )[:50]
+            subjects_handled = sanitize_csv_field(
+                clean_cell_str(row.get("subjects_handled", ""), default="")
+            )[:255]
+
+            if f_id_lower in existing_fac_ids or f_id_lower in seen_fids:
+                skipped += 1
+                errors.append(f"Row {row_num}: Faculty ID '{f_id}' already exists — skipped.")
+                continue
+
+            if f_id_lower in existing_usernames:
+                skipped += 1
+                errors.append(f"Row {row_num}: User '{f_id}' already registered — skipped.")
                 continue
 
             if em in existing_emails or em in seen_emails:
                 skipped += 1
-                errors.append(f"Row {idx+2}: Email '{em}' already registered — skipped.")
+                errors.append(f"Row {row_num}: Email '{em}' already registered — skipped.")
                 continue
 
-            seen_fids.add(f_id)
+            explicit_pw = clean_password_cell(row.get("password"))
+            if explicit_pw:
+                pw_err = validate_password_policy(explicit_pw)
+                if pw_err:
+                    skipped += 1
+                    errors.append(f"Row {row_num}: Invalid password — {pw_err} — skipped.")
+                    continue
+                temp_pw = explicit_pw
+            else:
+                temp_pw = generate_temp_password(12)
+
+            seen_fids.add(f_id_lower)
             seen_emails.add(em)
-            pending_users.append(
-                User(
-                    email=em,
-                    username=f_id,
-                    hashed_password=hashed_default_pw,
-                    role="INVIGILATOR",
-                    full_name=f_name
-                )
-            )
+            pending_raw_passwords.append(temp_pw)
             pending_inv_data.append({
                 "faculty_id": f_id,
                 "name": f_name,
@@ -730,36 +905,65 @@ def import_invigilators_from_file(
                 "designation": desig,
                 "email": em,
                 "phone": ph,
+                "subjects_handled": subjects_handled or None,
             })
+            credentials.append({"faculty_id": f_id, "email": em, "temp_password": temp_pw})
             imported += 1
-        except Exception as e:
-            errors.append(f"Row {idx+2}: {str(e)}")
+        except Exception:
+            errors.append(f"Row {row_num}: Invalid row data.")
             skipped += 1
 
-    # H4: Bulk insert Users, flush once to get IDs, then bulk insert Invigilators
-    if pending_users:
-        db.add_all(pending_users)
-        db.flush()
-        inv_objs = [
-            Invigilator(
-                user_id=user_obj.id,
-                faculty_id=data["faculty_id"],
-                name=data["name"],
-                department_id=data["department_id"],
-                designation=data["designation"],
-                email=data["email"],
-                phone=data["phone"]
-            )
-            for user_obj, data in zip(pending_users, pending_inv_data)
-        ]
-        db.add_all(inv_objs)
+    if pending_inv_data:
+        try:
+            if len(pending_raw_passwords) > 1:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    hashed_pws = list(pool.map(lambda pw: get_password_hash(pw, rounds=10), pending_raw_passwords))
+            else:
+                hashed_pws = [get_password_hash(pending_raw_passwords[0], rounds=12)]
 
-    db.commit()
-    return {
-        "total_records": total_records,
-        "imported_count": imported,
-        "skipped_count": skipped,
-        "errors": errors[:20]
-    }
+            pending_users = [
+                User(
+                    email=data["email"],
+                    username=data["faculty_id"],
+                    hashed_password=pw_hash,
+                    role="INVIGILATOR",
+                    full_name=data["name"],
+                )
+                for data, pw_hash in zip(pending_inv_data, hashed_pws)
+            ]
+            db.add_all(pending_users)
+            db.flush()
+            inv_objs = [
+                Invigilator(
+                    user_id=user_obj.id,
+                    faculty_id=data["faculty_id"],
+                    name=data["name"],
+                    department_id=data["department_id"],
+                    designation=data["designation"],
+                    email=data["email"],
+                    phone=data["phone"],
+                    subjects_handled=data["subjects_handled"],
+                )
+                for user_obj, data in zip(pending_users, pending_inv_data)
+            ]
+            db.add_all(inv_objs)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Bulk import conflicted with existing invigilator or user records. No records were saved.",
+            )
+    else:
+        db.commit()
+
+    return InvigilatorImportSummary(
+        total_records=total_records,
+        imported_count=imported,
+        skipped_count=skipped,
+        errors=errors[:50],
+        total_errors=len(errors),
+        credentials=credentials,
+    )
 
 

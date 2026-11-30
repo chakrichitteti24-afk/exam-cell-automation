@@ -25,7 +25,7 @@ export default function StudentLayout({
           <Navbar />
 
           {/* Candidate Sub-Header Navigation */}
-          <div className="bg-[#1A1D24] border-b border-[#2E333D] print:hidden transition-all duration-300">
+          <div className="bg-[#1A1D24] border-b border-[#2E333D] print:hidden transition-colors duration-200">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div className="h-10 w-10 shrink-0 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] flex items-center justify-center font-bold text-xs font-mono">
@@ -56,7 +56,7 @@ export default function StudentLayout({
                 <Link
                   href="/student/dashboard"
                   className={cn(
-                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-all touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
+                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-colors touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
                     pathname === "/student/dashboard"
                       ? "apple-segmented-item-active"
                       : "apple-segmented-item-inactive"
@@ -67,7 +67,7 @@ export default function StudentLayout({
                 <Link
                   href="/student/exam"
                   className={cn(
-                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-all touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
+                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-colors touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
                     pathname === "/student/exam"
                       ? "apple-segmented-item-active"
                       : "apple-segmented-item-inactive"

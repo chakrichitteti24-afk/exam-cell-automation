@@ -75,7 +75,7 @@ export function BentoCard({
     <div
       className={cn(
         "group relative flex flex-col rounded-2xl bg-[#1A1D24] border border-[#2E333D] p-5 md:p-6",
-        "transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#3F4756] hover:shadow-xl hover:shadow-black/30 transform-gpu will-change-transform",
+        "transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#3F4756] hover:shadow-xl hover:shadow-black/30",
         colSpanClass,
         rowSpanClass,
         className
@@ -87,7 +87,7 @@ export function BentoCard({
         <div className="flex items-start justify-between gap-3 mb-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             {icon && (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] transition-transform duration-250 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-110">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-105">
                 {icon}
               </div>
             )}

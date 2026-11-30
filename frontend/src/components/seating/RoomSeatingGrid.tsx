@@ -181,7 +181,7 @@ const BenchRow = React.memo(function BenchRow({
   };
 
   return (
-    <div className="relative">
+    <div className="relative cv-auto">
       {/* Row Grid Container */}
       <div
         className="grid gap-4 print:gap-1.5"
@@ -242,7 +242,7 @@ const BenchRow = React.memo(function BenchRow({
                     onClick={() => onSeatClick(bench, "A", seat1, seat2)}
                     onKeyDown={(e) => handleSeatKeyDown(e, bench, "A", seat1, seat2)}
                     className={cn(
-                      "p-1.5 rounded-lg border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
+                      "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
                       seat1Theme.bg,
                       seat1Theme.border,
                       filter.isSeat1Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
@@ -324,7 +324,7 @@ const BenchRow = React.memo(function BenchRow({
                     onClick={() => onSeatClick(bench, "B", seat2, seat1)}
                     onKeyDown={(e) => handleSeatKeyDown(e, bench, "B", seat2, seat1)}
                     className={cn(
-                      "p-1.5 rounded-lg border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
+                      "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
                       seat2Theme.bg,
                       seat2Theme.border,
                       filter.isSeat2Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
@@ -392,7 +392,16 @@ const BenchRow = React.memo(function BenchRow({
   );
 });
 
-export function RoomSeatingGrid({
+export function RoomSeatingGrid(props: RoomSeatingGridProps) {
+  return (
+    <RoomSeatingGridInner
+      key={`${props.matrix.roomNumber}-${props.matrix.examId}`}
+      {...props}
+    />
+  );
+}
+
+function RoomSeatingGridInner({
   matrix: rawMatrix,
   onUpdateAttendance,
   interactive = true,
@@ -438,16 +447,11 @@ export function RoomSeatingGrid({
   }, []);
 
   useEffect(() => {
+    const timers = recentTimersRef.current;
     return () => {
-      recentTimersRef.current.forEach(clearTimeout);
+      timers.forEach(clearTimeout);
     };
   }, []);
-
-  useEffect(() => {
-    setAttendanceOverrides({});
-    setSwapSourceSeat(null);
-    setRecentUpdatedSeats([]);
-  }, [rawMatrix.roomNumber, rawMatrix.examId]);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -671,21 +675,24 @@ export function RoomSeatingGrid({
 
   // Refs to keep BenchRow callbacks referentially stable across state updates (L8)
   const interactiveRef = useRef(interactive);
-  interactiveRef.current = interactive;
   const onUpdateAttendanceRef = useRef(onUpdateAttendance);
-  onUpdateAttendanceRef.current = onUpdateAttendance;
   const markingInFlightRef = useRef(markingInFlight);
-  markingInFlightRef.current = markingInFlight;
   const attendanceOverridesRef = useRef(attendanceOverrides);
-  attendanceOverridesRef.current = attendanceOverrides;
   const allowManualOverrideRef = useRef(allowManualOverride);
-  allowManualOverrideRef.current = allowManualOverride;
   const swapSourceSeatRef = useRef(swapSourceSeat);
-  swapSourceSeatRef.current = swapSourceSeat;
   const onSwapSeatsRef = useRef(onSwapSeats);
-  onSwapSeatsRef.current = onSwapSeats;
   const resolveSeatIdRef = useRef(resolveSeatId);
-  resolveSeatIdRef.current = resolveSeatId;
+
+  useEffect(() => {
+    interactiveRef.current = interactive;
+    onUpdateAttendanceRef.current = onUpdateAttendance;
+    markingInFlightRef.current = markingInFlight;
+    attendanceOverridesRef.current = attendanceOverrides;
+    allowManualOverrideRef.current = allowManualOverride;
+    swapSourceSeatRef.current = swapSourceSeat;
+    onSwapSeatsRef.current = onSwapSeats;
+    resolveSeatIdRef.current = resolveSeatId;
+  });
 
   // Attendance Toggle
   const handleToggleAttendance = useCallback((e: React.MouseEvent, allocation: StudentAllocation) => {

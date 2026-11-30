@@ -103,6 +103,17 @@ body {
   }
 }
 
+@keyframes drawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes shimmer {
   0% {
     background-position: -200% 0;
@@ -113,29 +124,40 @@ body {
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.22s var(--ease-apple) forwards;
+  animation: fadeIn 0.2s var(--ease-apple) both;
+  will-change: transform, opacity;
 }
 
 .animate-scale-in {
-  animation: scaleIn 0.26s var(--ease-apple) forwards;
+  animation: scaleIn 0.24s var(--ease-apple) both;
+  will-change: transform, opacity;
 }
 
 .animate-slide-up {
-  animation: slideUp 0.28s var(--ease-apple) forwards;
+  animation: slideUp 0.24s var(--ease-apple) both;
+  will-change: transform, opacity;
+}
+
+.animate-drawer-in {
+  animation: drawerIn 0.24s var(--ease-apple) both;
+  will-change: transform, opacity;
+}
+
+/* ─── Content-Visibility for Large Lists / Tables ──────────────────────────── */
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 /* ─── Butter-Smooth Utilities ──────────────────────────────────────────────── */
 
 .butter-smooth {
-  transition: all 0.24s var(--ease-apple);
-  will-change: transform, opacity;
-  transform: translateZ(0);
+  transition: transform 0.24s var(--ease-apple), opacity 0.24s var(--ease-apple);
 }
 
 .butter-hover {
-  transition: transform 0.24s var(--ease-apple), box-shadow 0.24s var(--ease-apple), border-color 0.24s var(--ease-apple);
-  will-change: transform;
-  transform: translateZ(0);
+  transition: transform 0.22s var(--ease-apple), box-shadow 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple);
 }
 
 .butter-hover:hover {
@@ -168,9 +190,7 @@ body {
   border: 1px solid #2E333D;
   border-radius: 14px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  transition: transform 0.24s var(--ease-apple), border-color 0.24s var(--ease-apple), box-shadow 0.24s var(--ease-apple);
-  will-change: transform;
-  transform: translateZ(0);
+  transition: transform 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple), box-shadow 0.22s var(--ease-apple);
 }
 
 .matte-card:hover {
@@ -196,9 +216,7 @@ body {
   border: 1px solid #2E333D;
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  transition: transform 0.24s var(--ease-apple), border-color 0.24s var(--ease-apple), box-shadow 0.24s var(--ease-apple);
-  will-change: transform;
-  transform: translateZ(0);
+  transition: transform 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple), box-shadow 0.22s var(--ease-apple);
 }
 
 .apple-glass-card:hover {
@@ -218,9 +236,8 @@ body {
   border: 1px solid #2E333D;
   border-radius: 20px;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
-  animation: scaleIn 0.24s var(--ease-apple) forwards;
+  animation: scaleIn 0.24s var(--ease-apple) both;
   will-change: transform, opacity;
-  transform: translateZ(0);
 }
 
 .obsidian-card {
@@ -228,9 +245,7 @@ body {
   border: 1px solid #2E333D;
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  transition: transform 0.24s var(--ease-apple), border-color 0.24s var(--ease-apple);
-  will-change: transform;
-  transform: translateZ(0);
+  transition: transform 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple);
 }
 
 .obsidian-card:hover {
@@ -242,9 +257,7 @@ body {
   border: 1px solid #2E333D;
   border-radius: 16px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
-  transition: transform 0.24s var(--ease-apple), border-color 0.24s var(--ease-apple), box-shadow 0.24s var(--ease-apple);
-  will-change: transform;
-  transform: translateZ(0);
+  transition: transform 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple), box-shadow 0.22s var(--ease-apple);
 }
 
 .harmony-card:hover {
@@ -261,9 +274,7 @@ body {
   border-radius: 10px;
   font-weight: 700;
   box-shadow: 0 2px 8px rgba(212, 180, 131, 0.22);
-  transition: transform 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
-  will-change: transform;
-  transform: translateZ(0);
+  transition: transform 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple);
 }
 
 .apple-btn-primary:hover {
@@ -290,9 +301,7 @@ body {
   color: #F3F4F6;
   border-radius: 10px;
   font-weight: 600;
-  transition: transform 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple), border-color 0.2s var(--ease-apple);
-  will-change: transform;
-  transform: translateZ(0);
+  transition: transform 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple);
 }
 
 .apple-btn-secondary:hover {
@@ -309,7 +318,7 @@ body {
 /* ─── Form Inputs: Butter Smooth Transitions ───────────────────────────────── */
 
 input, select, textarea {
-  transition: border-color 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple);
+  transition: border-color 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple);
 }
 
 /* ─── Segmented Controls ───────────────────────────────────────────────────── */
@@ -330,14 +339,14 @@ input, select, textarea {
   border: 1px solid #3F4756;
   border-radius: 8px;
   font-weight: 600;
-  transition: all 0.2s var(--ease-apple);
+  transition: background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple);
 }
 
 .apple-segmented-item-inactive {
   color: #9CA3AF;
   border-radius: 8px;
   font-weight: 500;
-  transition: all 0.2s var(--ease-apple);
+  transition: background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple);
 }
 
 .apple-segmented-item-inactive:hover {
@@ -362,6 +371,20 @@ input, select, textarea {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #475569;
+}
+
+/* ─── Reduced Motion Support ──────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ─── Academic Print Engine ───────────────────────────────────────────────── */

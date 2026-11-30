@@ -1,19 +1,38 @@
-from typing import List, Optional
-import io
-import json
-import pandas as pd
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, func
 from app.db.session import get_db
 from app.api.deps import require_role
-from app.core.config import settings
-from app.core.security import get_password_hash
+from app.core.security import get_password_hash, generate_temp_password, validate_password_policy
+from app.core.upload_utils import (
+    build_template_response,
+    build_xlsx_bytes,
+    build_xlsx_download_response,
+    chunked,
+    clean_cell_str,
+    clean_password_cell,
+    coalesce_renamed_columns,
+    escape_like_pattern,
+    has_formula_prefix,
+    parse_semester_value,
+    parse_tabular_upload,
+    resolve_department_id,
+    sanitize_csv_field,
+)
 from app.models.user import User
 from app.models.academic import Student, Department
-from app.schemas.student import StudentCreate, StudentResponse, StudentImportSummary
+from app.schemas.student import (
+    StudentCreate,
+    StudentCredentialsExportRequest,
+    StudentImportSummary,
+    StudentResponse,
+)
 
 router = APIRouter()
+
 
 @router.get("/", response_model=List[StudentResponse])
 def list_students(
@@ -29,46 +48,44 @@ def list_students(
     List all students with optional filters for branch, semester, and search.
     Restricted to ROOT administrators.
     """
-    stmt = select(Student)
+    stmt = (
+        select(Student, Department.code.label("department_code"))
+        .outerjoin(Department, Department.id == Student.department_id)
+    )
     if department_id:
         stmt = stmt.where(Student.department_id == department_id)
     if semester:
         stmt = stmt.where(Student.semester == semester)
     if search:
-        search_term = f"%{search.strip()}%"
+        escaped = escape_like_pattern(search.strip())
+        search_term = f"%{escaped}%"
         stmt = stmt.where(
             or_(
-                Student.roll_number.ilike(search_term),
-                Student.name.ilike(search_term),
-                Student.email.ilike(search_term)
+                Student.roll_number.ilike(search_term, escape="\\"),
+                Student.name.ilike(search_term, escape="\\"),
+                Student.email.ilike(search_term, escape="\\"),
             )
         )
-    stmt = stmt.offset(skip).limit(limit)
-    students = db.execute(stmt).scalars().all()
+    stmt = stmt.order_by(Student.roll_number, Student.id).offset(skip).limit(limit)
+    rows = db.execute(stmt).all()
 
-    # Pre-fetch all departments to avoid N+1 query over the network
-    all_depts = db.execute(select(Department)).scalars().all()
-    dept_map = {d.id: d.code for d in all_depts}
-
-    # Enrich with department code
-    results = []
-    for s in students:
-        results.append(
-            StudentResponse(
-                id=s.id,
-                roll_number=s.roll_number,
-                name=s.name,
-                department_id=s.department_id,
-                department_code=dept_map.get(s.department_id),
-                semester=s.semester,
-                section=s.section,
-                academic_year=s.academic_year,
-                email=s.email,
-                phone=s.phone,
-                user_id=s.user_id
-            )
+    return [
+        StudentResponse(
+            id=s.id,
+            roll_number=s.roll_number,
+            name=s.name,
+            department_id=s.department_id,
+            department_code=dept_code,
+            semester=s.semester,
+            section=s.section,
+            academic_year=s.academic_year,
+            email=s.email,
+            phone=s.phone,
+            user_id=s.user_id,
         )
-    return results
+        for s, dept_code in rows
+    ]
+
 
 @router.post("/", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
 def create_student(
@@ -80,87 +97,195 @@ def create_student(
     Add an individual student and generate credentials.
     Restricted to ROOT administrators.
     """
-    existing = db.execute(select(Student).where(Student.roll_number == payload.roll_number)).scalar_one_or_none()
-    if existing:
-        raise HTTPException(status_code=400, detail=f"Student with roll number '{payload.roll_number}' already exists.")
+    clean_roll = payload.roll_number.strip().upper()
+    clean_email = payload.email.strip().lower()
+    clean_name = payload.name.strip()
 
-    raw_password = payload.password if payload.password else "gkce@1234"
+    if not clean_roll or not clean_name or not clean_email:
+        raise HTTPException(status_code=400, detail="Roll number, name, and email are required.")
+    if has_formula_prefix(clean_roll) or has_formula_prefix(clean_email):
+        raise HTTPException(status_code=400, detail="Invalid characters in roll number or email.")
+
+    dept = db.execute(select(Department).where(Department.id == payload.department_id)).scalar_one_or_none()
+    if not dept:
+        raise HTTPException(status_code=400, detail=f"Department with ID {payload.department_id} does not exist.")
+
+    existing = db.execute(
+        select(Student).where(func.lower(Student.roll_number) == clean_roll.lower())
+    ).scalar_one_or_none()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Student with roll number '{clean_roll}' already exists.")
+
+    generated_temp_pw: Optional[str] = None
+    if payload.password:
+        pw_err = validate_password_policy(payload.password)
+        if pw_err:
+            raise HTTPException(status_code=400, detail=pw_err)
+        raw_password = payload.password
+    else:
+        raw_password = generate_temp_password()
+        generated_temp_pw = raw_password
+
     hashed = get_password_hash(raw_password)
 
-    # Check if user email or username already exists
-    existing_user_email = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
-    if existing_user_email:
-        raise HTTPException(status_code=400, detail=f"Email '{payload.email}' is already in use by another account.")
-        
-    existing_username = db.execute(select(User).where(User.username == payload.roll_number)).scalar_one_or_none()
-    if existing_username:
-        raise HTTPException(status_code=400, detail=f"Username '{payload.roll_number}' is already in use by another account.")
+    existing_user = db.execute(
+        select(User.email, User.username).where(
+            or_(
+                func.lower(User.email) == clean_email,
+                func.lower(User.username) == clean_roll.lower(),
+            )
+        )
+    ).first()
+    if existing_user:
+        if (existing_user[0] or "").lower() == clean_email:
+            raise HTTPException(status_code=400, detail=f"Email '{clean_email}' is already in use by another account.")
+        raise HTTPException(status_code=400, detail=f"Username '{clean_roll}' is already in use by another account.")
 
     # Create User account
     user = User(
-        email=payload.email,
-        username=payload.roll_number,
+        email=clean_email,
+        username=clean_roll,
         hashed_password=hashed,
         role="STUDENT",
-        full_name=payload.name
+        full_name=clean_name
     )
     db.add(user)
     db.flush()
 
     student = Student(
         user_id=user.id,
-        roll_number=payload.roll_number,
-        name=payload.name,
+        roll_number=clean_roll,
+        name=clean_name,
         department_id=payload.department_id,
         semester=payload.semester,
-        section=payload.section,
-        academic_year=payload.academic_year,
-        email=payload.email,
-        phone=payload.phone or "+91 98765 43210"
+        section=payload.section.strip(),
+        academic_year=payload.academic_year.strip(),
+        email=clean_email,
+        phone=(payload.phone or "").strip() or "+91 98765 43210"
     )
     db.add(student)
     db.commit()
     db.refresh(student)
 
-    dept = db.execute(select(Department).where(Department.id == student.department_id)).scalar_one_or_none()
     return StudentResponse(
         id=student.id,
         roll_number=student.roll_number,
         name=student.name,
         department_id=student.department_id,
-        department_code=dept.code if dept else None,
+        department_code=dept.code,
         semester=student.semester,
         section=student.section,
         academic_year=student.academic_year,
         email=student.email,
         phone=student.phone,
-        user_id=student.user_id
+        user_id=student.user_id,
+        temp_password=generated_temp_pw,
     )
 
-def _clean_str(val, default: str = "") -> str:
-    """Helper to safely clean string data from pandas DataFrames, neutralizing NaNs."""
-    if val is None or pd.isna(val):
-        return default
-    s = str(val).strip()
-    return default if s.lower() == "nan" else s
 
-def _clean_int(val, default: int = 1) -> int:
-    """Helper to safely parse integer fields from pandas DataFrames."""
-    if val is None or pd.isna(val):
-        return default
-    try:
-        return int(float(val))
-    except (ValueError, TypeError):
-        return default
+_TEMPLATE_SAMPLE_ROWS = [
+    {
+        "roll_number": "23GK1A0501",
+        "name": "Chaitanya Kumar",
+        "department": "CSE",
+        "semester": 5,
+        "section": "A",
+        "email": "23gk1a0501@gkce.edu.in",
+        "academic_year": "2026-2027",
+        "password": "",
+    },
+    {
+        "roll_number": "23GK1A0401",
+        "name": "Priya Sharma",
+        "department": "ECE",
+        "semester": 5,
+        "section": "A",
+        "email": "23gk1a0401@gkce.edu.in",
+        "academic_year": "2026-2027",
+        "password": "",
+    },
+    {
+        "roll_number": "23GK1A0201",
+        "name": "Rajesh Varma",
+        "department": "EEE",
+        "semester": 5,
+        "section": "A",
+        "email": "23gk1a0201@gkce.edu.in",
+        "academic_year": "2026-2027",
+        "password": "",
+    },
+]
 
-def sanitize_csv_field(val: str) -> str:
-    """OWASP A03: Neutralize formula injection characters (=, +, -, @, tab, CR)."""
-    if not val:
-        return val
-    s = str(val)
-    if s.startswith(('=', '+', '-', '@', '\t', '\r')):
-        return f"'{s}"
-    return s
+
+@router.get("/import/template")
+def download_student_import_template(
+    format: Literal["csv", "json", "xlsx"] = Query("csv"),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Download a ready-to-fill student import template in CSV, JSON, or Excel (.xlsx) format.
+    Restricted to ROOT administrators.
+    """
+    return build_template_response(
+        fmt=format,
+        sample_rows=_TEMPLATE_SAMPLE_ROWS,
+        sheet_name="Students",
+        filename_prefix="candidates_sample_template",
+    )
+
+
+@router.post("/import/credentials-xlsx")
+def export_student_credentials_xlsx(
+    payload: StudentCredentialsExportRequest,
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Download a one-time Excel (.xlsx) credentials sheet for newly imported students.
+    Restricted to ROOT administrators. Responses disable caching.
+    """
+    xlsx_bytes = build_xlsx_bytes(
+        sheet_name="Student Credentials",
+        headers=["roll_number", "email", "temp_password"],
+        rows=[[c.roll_number, c.email, c.temp_password] for c in payload.credentials],
+        raw_text_col_indices={2},
+    )
+    return build_xlsx_download_response(xlsx_bytes, "gkce_student_credentials.xlsx")
+
+
+@router.get("/export")
+def export_students_xlsx(
+    format: Literal["xlsx"] = Query("xlsx"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Export the student roster as an Excel (.xlsx) spreadsheet (never includes passwords).
+    Restricted to ROOT administrators.
+    """
+    rows = db.execute(
+        select(Student, Department.code.label("department_code"))
+        .outerjoin(Department, Department.id == Student.department_id)
+        .order_by(Student.roll_number, Student.id)
+    ).all()
+    xlsx_bytes = build_xlsx_bytes(
+        sheet_name="Students",
+        headers=["roll_number", "name", "department", "semester", "section", "academic_year", "email", "phone"],
+        rows=[
+            [
+                s.roll_number,
+                s.name,
+                dept_code or "",
+                s.semester,
+                s.section,
+                s.academic_year,
+                s.email or "",
+                s.phone or "",
+            ]
+            for s, dept_code in rows
+        ],
+    )
+    return build_xlsx_download_response(xlsx_bytes, "gkce_students_export.xlsx")
+
 
 @router.post("/import", response_model=StudentImportSummary)
 @router.post("/import-csv", response_model=StudentImportSummary)
@@ -171,58 +296,26 @@ def import_students_from_file(
 ):
     """
     Bulk import students from CSV, Excel (.xlsx, .xls), or JSON file.
-    Returns imported count, skipped count, errors, and temporary credentials.
+    Generates unique random temporary passwords per student and returns credentials.
     Restricted to ROOT administrators.
     """
-    filename = file.filename.lower() if file.filename else ""
-    is_csv = filename.endswith(".csv")
-    is_excel = filename.endswith(".xlsx") or filename.endswith(".xls")
-    is_json = filename.endswith(".json")
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=["students", "candidates", "records", "data", "items", "results"],
+        entity_label="candidate records",
+    )
 
-    if not (is_csv or is_excel or is_json):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file format. Supported file types: JSON (.json), Excel (.xlsx, .xls), and CSV (.csv)."
+    if df.empty:
+        return StudentImportSummary(
+            total_records=0,
+            imported_count=0,
+            skipped_count=0,
+            errors=[],
+            total_errors=0,
+            credentials=[],
         )
 
-    # Enforce maximum upload size to mitigate memory exhaustion DoS
-    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    contents = file.file.read(max_bytes + 1)
-    if len(contents) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB}MB."
-        )
-
-    try:
-        if is_json:
-            raw_text = contents.decode("utf-8-sig")
-            parsed_json = json.loads(raw_text)
-            if isinstance(parsed_json, dict):
-                # Check standard wrapper keys
-                for key in ["students", "candidates", "records", "data", "items", "results"]:
-                    if key in parsed_json and isinstance(parsed_json[key], list):
-                        parsed_json = parsed_json[key]
-                        break
-                else:
-                    for val in parsed_json.values():
-                        if isinstance(val, list):
-                            parsed_json = val
-                            break
-            if not isinstance(parsed_json, list):
-                raise ValueError("JSON file must contain an array of candidate records.")
-            df = pd.DataFrame(parsed_json)
-        elif is_excel:
-            df = pd.read_excel(io.BytesIO(contents))
-        else:
-            df = pd.read_csv(io.BytesIO(contents))
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to parse file: {str(e)}. Please ensure it is a valid JSON, Excel, or CSV file."
-        )
-
-    # Normalize varied column headers across CSV, Excel, and JSON
+    # Normalize varied column headers across CSV, Excel, and JSON and coalesce duplicate aliases
     col_mapping = {
         "roll": "roll_number",
         "roll_no": "roll_number",
@@ -230,170 +323,287 @@ def import_students_from_file(
         "roll_number": "roll_number",
         "rollnumber": "roll_number",
         "reg_no": "roll_number",
+        "regno": "roll_number",
+        "regd_no": "roll_number",
+        "registration_no": "roll_number",
         "registration_number": "roll_number",
+        "registrationnumber": "roll_number",
         "htno": "roll_number",
+        "ht_no": "roll_number",
         "hall_ticket": "roll_number",
         "hallticket": "roll_number",
+        "hall_ticket_no": "roll_number",
+        "hall_ticket_number": "roll_number",
         "name": "name",
         "student_name": "name",
         "studentname": "name",
         "fullname": "name",
         "full_name": "name",
         "candidate_name": "name",
+        "candidatename": "name",
         "dept": "department",
+        "dept_code": "department",
+        "deptcode": "department",
+        "dept_name": "department",
         "department": "department",
         "department_code": "department",
+        "departmentcode": "department",
         "branch": "department",
         "branch_code": "department",
+        "branchcode": "department",
+        "branch_name": "department",
         "sem": "semester",
         "semester": "semester",
         "sec": "section",
         "section": "section",
         "email": "email",
         "email_id": "email",
+        "emailid": "email",
+        "email_address": "email",
+        "student_email": "email",
         "mail": "email",
+        "phone": "phone",
+        "phone_no": "phone",
+        "phone_number": "phone",
+        "phonenumber": "phone",
+        "mobile": "phone",
+        "mobile_no": "phone",
+        "contact": "phone",
         "academic_year": "academic_year",
         "academicyear": "academic_year",
+        "acad_year": "academic_year",
         "ay": "academic_year",
+        "batch": "academic_year",
         "year": "academic_year",
+        "password": "password",
+        "temp_password": "password",
+        "temppassword": "password",
+        "initial_password": "password",
+        "initialpassword": "password",
+        "default_password": "password",
+        "pass": "password",
     }
-    cleaned_cols = {}
-    for col in df.columns:
-        norm = str(col).strip().lower().replace(" ", "_").replace("-", "_")
-        cleaned_cols[col] = col_mapping.get(norm, norm)
-    df = df.rename(columns=cleaned_cols)
+    df = coalesce_renamed_columns(df, col_mapping)
 
     total_records = len(df)
     imported = 0
     skipped = 0
-    errors = []
+    errors: List[str] = []
     credentials = []
 
-    # Map department codes
     departments = db.execute(select(Department)).scalars().all()
-    dept_map = {d.code.upper(): d.id for d in departments}
+    dept_map: Dict[str, int] = {}
+    for d in departments:
+        dept_map[d.code.strip().upper()] = d.id
+        dept_map[d.name.strip().upper()] = d.id
 
-    # Pre-extract candidate roll numbers and emails to bulk fetch existing records
-    candidate_rolls = set()
-    candidate_emails = set()
+    # Pre-extract candidate roll numbers and emails (lowercased) for chunked case-insensitive DB lookup
+    candidate_rolls_lower: List[str] = []
+    candidate_emails_lower: List[str] = []
+    seen_cand_rolls = set()
+    seen_cand_emails = set()
+
     for _, row in df.iterrows():
-        r_raw = _clean_str(row.get("roll_number", "")).upper()
-        if r_raw:
-            r = sanitize_csv_field(r_raw)
-            candidate_rolls.add(r)
-            em = sanitize_csv_field(_clean_str(row.get("email", "")))
+        r_raw = clean_cell_str(row.get("roll_number", "")).upper()
+        if r_raw and not has_formula_prefix(r_raw):
+            r_low = r_raw.lower()
+            if r_low not in seen_cand_rolls:
+                seen_cand_rolls.add(r_low)
+                candidate_rolls_lower.append(r_low)
+            em = clean_cell_str(row.get("email", "")).lower()
             if not em:
-                em = f"{r.lower()}@gkce.edu.in"
-            candidate_emails.add(em)
+                em = f"{r_low}@gkce.edu.in"
+            if not has_formula_prefix(em) and em not in seen_cand_emails:
+                seen_cand_emails.add(em)
+                candidate_emails_lower.append(em)
 
-    # Bulk fetch existing records in 3 fast indexed queries
-    existing_rolls = set(
-        db.execute(select(Student.roll_number).where(Student.roll_number.in_(candidate_rolls))).scalars().all()
-    ) if candidate_rolls else set()
+    existing_rolls = set()
+    existing_user_names = set()
+    for chunk in chunked(candidate_rolls_lower):
+        existing_rolls.update(
+            r.lower()
+            for r in db.execute(
+                select(Student.roll_number).where(func.lower(Student.roll_number).in_(chunk))
+            ).scalars().all()
+        )
+        existing_user_names.update(
+            u.lower()
+            for u in db.execute(
+                select(User.username).where(func.lower(User.username).in_(chunk))
+            ).scalars().all()
+        )
 
-    existing_user_names = set(
-        db.execute(select(User.username).where(User.username.in_(candidate_rolls))).scalars().all()
-    ) if candidate_rolls else set()
-
-    existing_user_emails = set(
-        db.execute(select(User.email).where(User.email.in_(candidate_emails))).scalars().all()
-    ) if candidate_emails else set()
+    existing_user_emails = set()
+    for chunk in chunked(candidate_emails_lower):
+        existing_user_emails.update(
+            e.lower()
+            for e in db.execute(
+                select(User.email).where(func.lower(User.email).in_(chunk))
+            ).scalars().all()
+        )
 
     seen_rolls = set()
     seen_emails = set()
-
-    # H4: Hash the shared temp password once outside the loop
-    temp_pw = "gkce@1234"
-    hashed_temp_pw = get_password_hash(temp_pw)
-
-    pending_users = []
     pending_students_data = []
+    pending_raw_passwords = []
+    is_json_input = (file.filename or "").lower().endswith(".json")
+    row_offset = 1 if is_json_input else 2
 
     for idx, row in df.iterrows():
+        row_num = int(idx) + row_offset
         try:
-            roll_raw = _clean_str(row.get("roll_number", "")).upper()
-            name_raw = _clean_str(row.get("name", ""))
+            roll_raw = clean_cell_str(row.get("roll_number", "")).upper()
+            name_raw = clean_cell_str(row.get("name", ""))
 
             if not roll_raw or not name_raw:
                 skipped += 1
+                errors.append(f"Row {row_num}: Missing required 'roll_number' or 'name' — skipped.")
                 continue
 
-            roll = sanitize_csv_field(roll_raw)
-            name = sanitize_csv_field(name_raw)
-            dept_code = _clean_str(row.get("department", "CSE")).upper()
-            sem = _clean_int(row.get("semester", 5), default=5)
-            sec = sanitize_csv_field(_clean_str(row.get("section", "A"), default="A"))
-            email_val = sanitize_csv_field(_clean_str(row.get("email", "")))
-            if not email_val:
-                email_val = f"{roll.lower()}@gkce.edu.in"
-            acad_year = sanitize_csv_field(_clean_str(row.get("academic_year", "2026-2027"), default="2026-2027"))
-
-            # Skip if roll number already exists in DB or current import batch
-            if roll in existing_rolls or roll in seen_rolls:
+            if has_formula_prefix(roll_raw):
                 skipped += 1
-                errors.append(f"Row {idx+2}: Roll number '{roll}' already exists — skipped.")
+                errors.append(f"Row {row_num}: Roll number '{roll_raw}' contains disallowed prefix — skipped.")
                 continue
 
-            # Skip if email or username already exists in users table or current batch
+            roll = roll_raw
+            roll_lower = roll.lower()
+            name = sanitize_csv_field(name_raw)
+
+            dept_raw = clean_cell_str(row.get("department", "")).upper()
+            if not dept_raw:
+                dept_id = dept_map.get("CSE")
+                if not dept_id and departments:
+                    dept_id = departments[0].id
+            else:
+                dept_id = resolve_department_id(dept_raw, dept_map)
+                if not dept_id:
+                    skipped += 1
+                    errors.append(f"Row {row_num}: Unknown department '{dept_raw}' — skipped.")
+                    continue
+
+            if not dept_id:
+                skipped += 1
+                errors.append(f"Row {row_num}: No target department configured — skipped.")
+                continue
+
+            sem, sem_err = parse_semester_value(row.get("semester"))
+            if sem_err or sem is None:
+                skipped += 1
+                errors.append(f"Row {row_num}: {sem_err} — skipped.")
+                continue
+
+            sec = sanitize_csv_field(clean_cell_str(row.get("section", "A"), default="A"))[:10]
+            email_val = clean_cell_str(row.get("email", "")).lower()
+            if not email_val:
+                email_val = f"{roll_lower}@gkce.edu.in"
+            if has_formula_prefix(email_val) or "@" not in email_val or " " in email_val:
+                skipped += 1
+                errors.append(f"Row {row_num}: Invalid email '{email_val}' — skipped.")
+                continue
+
+            acad_year = sanitize_csv_field(
+                clean_cell_str(row.get("academic_year", "2026-2027"), default="2026-2027")
+            )[:50]
+            phone_val = sanitize_csv_field(clean_cell_str(row.get("phone", ""), default=""))[:50]
+
+            if roll_lower in existing_rolls or roll_lower in seen_rolls:
+                skipped += 1
+                errors.append(f"Row {row_num}: Roll number '{roll}' already exists — skipped.")
+                continue
+
             if email_val in existing_user_emails or email_val in seen_emails:
                 skipped += 1
-                errors.append(f"Row {idx+2}: Email '{email_val}' already registered — skipped.")
+                errors.append(f"Row {row_num}: Email '{email_val}' already registered — skipped.")
                 continue
 
-            if roll in existing_user_names:
+            if roll_lower in existing_user_names:
                 skipped += 1
-                errors.append(f"Row {idx+2}: Username '{roll}' already registered — skipped.")
+                errors.append(f"Row {row_num}: Username '{roll}' already registered — skipped.")
                 continue
 
-            dept_id = dept_map.get(dept_code)
-            if not dept_id:
-                dept_id = dept_map.get("CSE", 1)
+            explicit_pw = clean_password_cell(row.get("password"))
+            if explicit_pw:
+                pw_err = validate_password_policy(explicit_pw)
+                if pw_err:
+                    skipped += 1
+                    errors.append(f"Row {row_num}: Invalid password — {pw_err} — skipped.")
+                    continue
+                temp_pw = explicit_pw
+            else:
+                temp_pw = generate_temp_password(12)
 
-            seen_rolls.add(roll)
+            seen_rolls.add(roll_lower)
             seen_emails.add(email_val)
-            pending_users.append(User(
-                email=email_val,
-                username=roll,
-                hashed_password=hashed_temp_pw,
-                role="STUDENT",
-                full_name=name
-            ))
+            pending_raw_passwords.append(temp_pw)
             pending_students_data.append({
-                "roll": roll, "name": name, "dept_id": dept_id,
-                "sem": sem, "sec": sec, "acad_year": acad_year,
-                "email": email_val, "temp_pw": temp_pw
+                "roll": roll,
+                "name": name,
+                "dept_id": dept_id,
+                "sem": sem,
+                "sec": sec,
+                "acad_year": acad_year,
+                "email": email_val,
+                "phone": phone_val,
             })
             credentials.append({"roll_number": roll, "email": email_val, "temp_password": temp_pw})
             imported += 1
-        except Exception as row_err:
-            errors.append(f"Row {idx+2}: {str(row_err)}")
+        except Exception:
+            errors.append(f"Row {row_num}: Invalid row data.")
             skipped += 1
 
-    # H4: Bulk insert all Users at once, then flush to get IDs, then bulk insert Students
-    if pending_users:
-        db.add_all(pending_users)
-        db.flush()
-        student_objs = []
-        for user_obj, s_data in zip(pending_users, pending_students_data):
-            student_objs.append(Student(
-                user_id=user_obj.id,
-                roll_number=s_data["roll"],
-                name=s_data["name"],
-                department_id=s_data["dept_id"],
-                semester=s_data["sem"],
-                section=s_data["sec"],
-                academic_year=s_data["acad_year"],
-                email=s_data["email"]
-            ))
-        db.add_all(student_objs)
+    if pending_students_data:
+        try:
+            # Hash unique per-student temporary passwords in parallel (rounds=10 keeps bulk import fast and strong)
+            if len(pending_raw_passwords) > 1:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    hashed_pws = list(pool.map(lambda pw: get_password_hash(pw, rounds=10), pending_raw_passwords))
+            else:
+                hashed_pws = [get_password_hash(pending_raw_passwords[0], rounds=12)]
 
-    db.commit()
+            pending_users = [
+                User(
+                    email=s_data["email"],
+                    username=s_data["roll"],
+                    hashed_password=pw_hash,
+                    role="STUDENT",
+                    full_name=s_data["name"],
+                )
+                for s_data, pw_hash in zip(pending_students_data, hashed_pws)
+            ]
+            db.add_all(pending_users)
+            db.flush()
+            student_objs = [
+                Student(
+                    user_id=user_obj.id,
+                    roll_number=s_data["roll"],
+                    name=s_data["name"],
+                    department_id=s_data["dept_id"],
+                    semester=s_data["sem"],
+                    section=s_data["sec"],
+                    academic_year=s_data["acad_year"],
+                    email=s_data["email"],
+                    phone=s_data["phone"],
+                )
+                for user_obj, s_data in zip(pending_users, pending_students_data)
+            ]
+            db.add_all(student_objs)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Bulk import conflicted with existing student or user records. No records were saved.",
+            )
+    else:
+        db.commit()
+
     return StudentImportSummary(
         total_records=total_records,
         imported_count=imported,
         skipped_count=skipped,
-        errors=errors[:20],
-        credentials=credentials
+        errors=errors[:50],
+        total_errors=len(errors),
+        credentials=credentials,
     )
 
 @router.delete("/{student_id}", status_code=status.HTTP_200_OK)

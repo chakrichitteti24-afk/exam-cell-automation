@@ -34,6 +34,7 @@ import {
   ApiAllocationSummary,
   ApiInvigilator,
   ApiDepartment,
+  isAbortError,
   mapApiMatrixToRoomMatrix,
 } from "@/lib/api";
 import { RoomSeatingMatrix } from "@/types";
@@ -65,6 +66,7 @@ function RootAllocationContent() {
     departmentCode: "CSE",
     designation: "Assistant Professor",
     phone: "",
+    password: "",
   });
   const [targetMode, setTargetMode] = useState<"MULTI_SESSION" | "SINGLE_EXAM">("MULTI_SESSION");
   const [examType, setExamType] = useState<"MID" | "SEM">("MID");
@@ -91,21 +93,27 @@ function RootAllocationContent() {
 
   // Initial load
   useEffect(() => {
+    const controller = new AbortController();
     async function initData() {
       try {
-        const [exList, rmList, invList, deptList, sysStatus, firstStudentsBatch] = await Promise.all([
+        const [exList, rmList, invList, deptList, sysStatus, firstStudentsBatch, sumRes] = await Promise.all([
           api.exams.list(),
           api.rooms.list(),
           api.invigilators.list().catch(() => [] as ApiInvigilator[]),
           api.departments.list().catch(() => [] as ApiDepartment[]),
           api.system.getStatus().catch(() => null),
-          api.students.list({ limit: 500 }).catch(() => []),
+          api.students.list({ limit: 500 }, controller.signal).catch(() => []),
+          api.allocation.getSummary(controller.signal).catch(() => null),
         ]);
+        if (controller.signal.aborted) return;
         setExams(exList);
         setRooms(rmList);
         setSelectedRoomIds(rmList.map((r) => r.id));
         setInvigilators(invList);
         setDepartments(deptList);
+        if (sumRes) {
+          setSummary(sumRes);
+        }
         if (deptList.length > 0) {
           setSelectedBranches(deptList.map((d) => d.code));
         }
@@ -134,6 +142,7 @@ function RootAllocationContent() {
           setActiveRoomId(rmList[0].id);
         }
       } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
         toast({
           title: "Failed to Load Allocation Data",
           description: err instanceof Error ? err.message : "Could not load exams or rooms.",
@@ -142,6 +151,7 @@ function RootAllocationContent() {
       }
     }
     initData();
+    return () => controller.abort();
   }, [toast]);
 
   // Pre-select room from URL search params (?room=id or ?roomNumber=code)
@@ -155,10 +165,12 @@ function RootAllocationContent() {
       : rooms.find(
           (r) => r.room_number.toLowerCase() === (paramRoomNumber || "").trim().toLowerCase()
         );
-    if (matched) {
+    if (!matched) return;
+    const rafId = requestAnimationFrame(() => {
       setSelectedRoomIds((prev) => (prev.includes(matched.id) ? prev : [...prev, matched.id]));
       setActiveRoomId(matched.id);
-    }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [rooms, paramRoomId, paramRoomNumber]);
 
   // Strictly filter only the rooms that have been explicitly selected
@@ -182,20 +194,24 @@ function RootAllocationContent() {
     : null;
 
   // Include all rooms that either have active allocations or are currently selected by admin
-  const occupiedRoomIds = React.useMemo(() => {
-    return Object.keys(summary?.room_occupancy || {}).map(Number);
+  const occupiedRoomIdSet = React.useMemo(() => {
+    return new Set(Object.keys(summary?.room_occupancy || {}).map(Number));
   }, [summary?.room_occupancy]);
 
+  const selectedRoomIdSet = React.useMemo(() => {
+    return new Set(selectedRoomIds);
+  }, [selectedRoomIds]);
+
   const visibleRooms = React.useMemo(() => {
-    return rooms.filter((r) => selectedRoomIds.includes(r.id) || occupiedRoomIds.includes(r.id));
-  }, [rooms, selectedRoomIds, occupiedRoomIds]);
+    return rooms.filter((r) => selectedRoomIdSet.has(r.id) || occupiedRoomIdSet.has(r.id));
+  }, [rooms, selectedRoomIdSet, occupiedRoomIdSet]);
 
   const effectiveSelectedRooms = visibleRooms;
   const activeRoom = visibleRooms.find((r) => r.id === activeRoomId) || (visibleRooms.length > 0 ? visibleRooms[0] : null);
-  const activeRoomInvigilator = invigilators.find((inv) => {
-    if (!activeRoom) return false;
-    return inv.assigned_room?.includes(activeRoom.room_number);
-  });
+  const activeRoomInvigilator = React.useMemo(() => {
+    if (!activeRoom) return undefined;
+    return invigilators.find((inv) => inv.assigned_room?.includes(activeRoom.room_number));
+  }, [invigilators, activeRoom]);
 
   const openInvigModal = () => {
     setSelectedInvigId(activeRoomInvigilator?.id || 0);
@@ -327,6 +343,7 @@ function RootAllocationContent() {
         designation: quickInv.designation,
         email: quickInv.email.trim() || `${quickInv.facultyId.trim().toLowerCase()}@gkce.edu.in`,
         phone: quickInv.phone.trim() || "+91 98765 43210",
+        ...(quickInv.password.trim() ? { password: quickInv.password } : {}),
       });
 
       await api.invigilators.assign({
@@ -344,9 +361,17 @@ function RootAllocationContent() {
         departmentCode: "CSE",
         designation: "Assistant Professor",
         phone: "",
+        password: "",
       });
       setIsInvigModalOpen(false);
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Successfully registered ${created.name} and assigned to Room ${activeRoom?.room_number}!` } }));
+      window.dispatchEvent(new CustomEvent('gkce-notification-received', {
+        detail: {
+          title: 'Notice',
+          body: created.temp_password
+            ? `Registered ${created.name} (Temp Password: ${created.temp_password}) and assigned to Room ${activeRoom?.room_number}!`
+            : `Successfully registered ${created.name} and assigned to Room ${activeRoom?.room_number}!`,
+        },
+      }));
     } catch (err: unknown) {
       window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Registration failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
     } finally {
@@ -354,34 +379,29 @@ function RootAllocationContent() {
     }
   };
 
-  // Fetch seating matrix when activeRoomId or selectedExamId changes
+  // Fetch seating matrix when activeRoomId or selectedExamId changes (cancels stale requests)
   useEffect(() => {
+    if (!selectedExamId || !activeRoomId) return;
+    const controller = new AbortController();
     async function loadMatrix() {
-      if (!selectedExamId || !activeRoomId) return;
       try {
-        const apiMatrix = await api.allocation.getRoomMatrix(activeRoomId, selectedExamId);
-        const mapped = mapApiMatrixToRoomMatrix(apiMatrix, selectedExamId);
-        setCurrentMatrix(mapped);
+        const apiMatrix = await api.allocation.getRoomMatrix(
+          activeRoomId!,
+          selectedExamId!,
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setCurrentMatrix(mapApiMatrixToRoomMatrix(apiMatrix, selectedExamId!));
+        }
       } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
         console.warn("No active allocation found for selected room/exam:", err);
         setCurrentMatrix(null);
       }
     }
     loadMatrix();
+    return () => controller.abort();
   }, [selectedExamId, activeRoomId]);
-
-  // Load global summary
-  useEffect(() => {
-    async function loadSummary() {
-      try {
-        const sum = await api.allocation.getSummary();
-        setSummary(sum);
-      } catch {
-        // Summary optional
-      }
-    }
-    loadSummary();
-  }, [selectedExamId]);
 
   const handleGenerate = async () => {
     if (rooms.length === 0) return;
@@ -1490,7 +1510,6 @@ function RootAllocationContent() {
               >
                 <div className="font-bold text-[#F3F4F6] text-xs flex items-center justify-between">
                   <span>Register &amp; Assign Immediately to Room {activeRoom?.room_number}</span>
-                  <span className="text-[10px] text-[#D4B483] font-normal">Default pwd: Faculty@123</span>
                 </div>
 
                 <div>
@@ -1554,6 +1573,18 @@ function RootAllocationContent() {
                       className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-[#9CA3AF] block mb-1">Temporary Password (Optional)</label>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Enter initial password (or leave blank if auto-generated)"
+                    value={quickInv.password}
+                    onChange={(e) => setQuickInv({ ...quickInv, password: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
+                  />
                 </div>
 
                 <button

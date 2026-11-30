@@ -1,26 +1,26 @@
-from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import sessionmaker, Session
+import time
 from typing import Generator
+from sqlalchemy import create_engine, event, exc
+from sqlalchemy.orm import sessionmaker, Session
 from app.core.config import settings
 
-from sqlalchemy.pool import NullPool
+_PRE_PING_IDLE_SECONDS = 45.0
 
 # Common engine kwargs
 engine_kwargs = {
-    "pool_pre_ping": True,
     "echo": False,
 }
 
 if settings.DATABASE_URL.startswith("sqlite"):
-    connect_args = {"check_same_thread": False, "timeout": 15}
-    engine_kwargs["connect_args"] = connect_args
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15}
 elif "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL:
-    # Neon Serverless PgBouncer: Bounded warm pool + pre-ping avoids 1-10s TLS+SCRAM handshake per request
-    engine_kwargs["pool_size"] = 5
-    engine_kwargs["max_overflow"] = 10
+    # Neon Serverless PgBouncer: larger warm pool avoids TLS+SCRAM cold connects on parallel requests,
+    # and idle-age pre-ping skips redundant WAN SELECT 1 round-trips on active connections.
+    engine_kwargs["pool_size"] = 10
+    engine_kwargs["max_overflow"] = 15
     engine_kwargs["pool_timeout"] = 30
-    engine_kwargs["pool_recycle"] = 240
+    engine_kwargs["pool_recycle"] = 180
     engine_kwargs["connect_args"] = {
         "connect_timeout": 15,
         "keepalives": 1,
@@ -30,6 +30,7 @@ elif "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL:
     }
 else:
     # High concurrency pooling for standard PostgreSQL
+    engine_kwargs["pool_pre_ping"] = True
     engine_kwargs["pool_size"] = 15
     engine_kwargs["max_overflow"] = 30
     engine_kwargs["pool_timeout"] = 30
@@ -48,6 +49,27 @@ engine = create_engine(
     **engine_kwargs
 )
 
+if not settings.DATABASE_URL.startswith("sqlite") and (
+    "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL
+):
+    @event.listens_for(engine, "checkin")
+    def _mark_pool_checkin(dbapi_connection, connection_record):
+        connection_record.info["last_used"] = time.monotonic()
+
+    @event.listens_for(engine, "checkout")
+    def _smart_idle_pre_ping(dbapi_connection, connection_record, connection_proxy):
+        last_used = connection_record.info.get("last_used")
+        if last_used is not None and (time.monotonic() - last_used) < _PRE_PING_IDLE_SECONDS:
+            return
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("SELECT 1")
+        except Exception as err:
+            raise exc.DisconnectionError("Stale remote PostgreSQL connection detected") from err
+        finally:
+            cursor.close()
+        connection_record.info["last_used"] = time.monotonic()
+
 # Enable SQLite Write-Ahead Logging (WAL) for 500+ concurrent users
 if settings.DATABASE_URL.startswith("sqlite"):
     @event.listens_for(engine, "connect")
@@ -56,7 +78,8 @@ if settings.DATABASE_URL.startswith("sqlite"):
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute("PRAGMA temp_store=MEMORY")
-        cursor.execute("PRAGMA mmap_size=3000000000")
+        cursor.execute("PRAGMA cache_size=-64000")
+        cursor.execute("PRAGMA mmap_size=268435456")
         cursor.execute("PRAGMA foreign_keys=ON")   # H8: enforce FK integrity
         cursor.execute("PRAGMA busy_timeout=15000") # H8: 15s busy wait instead of immediate error
         cursor.close()

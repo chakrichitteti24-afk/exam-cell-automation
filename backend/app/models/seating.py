@@ -39,6 +39,8 @@ class InvigilatorAllocation(Base):
 
     __table_args__ = (
         UniqueConstraint("exam_id", "room_id", "invigilator_id", name="uq_exam_room_invig"),
+        Index('ix_invig_alloc_room_exam', 'room_id', 'exam_id'),
+        Index('ix_invig_alloc_invig_exam', 'invigilator_id', 'exam_id'),
     )
 
     # Relationships

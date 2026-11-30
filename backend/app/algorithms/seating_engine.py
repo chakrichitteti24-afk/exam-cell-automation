@@ -1,3 +1,4 @@
+from collections import deque
 from typing import List, Dict, Optional, Tuple, Set
 from sqlalchemy.orm import Session
 from sqlalchemy import select, delete, and_, or_
@@ -171,29 +172,30 @@ class SeatingEngine:
 
         # Deduplicate students so each candidate only appears once in this session
         seen_student_ids = set()
-        branch_pools: Dict[str, List[Tuple[Student, int, str]]] = {}
+        raw_pools: Dict[str, List[Tuple[Student, int, str]]] = {}
         for student, dept_code, st_exam_id, st_sub_code in registered_records:
             if student.id in seen_student_ids:
                 continue
             seen_student_ids.add(student.id)
-            if dept_code not in branch_pools:
-                branch_pools[dept_code] = []
-            branch_pools[dept_code].append((student, st_exam_id, st_sub_code))
-
-        # Sort or randomly shuffle candidate rosters per branch pool
-        import random
-        if shuffle_students:
-            for d in branch_pools:
-                random.shuffle(branch_pools[d])
-        else:
-            for d in branch_pools:
-                branch_pools[d].sort(key=lambda item: item[0].roll_number)
+            if dept_code not in raw_pools:
+                raw_pools[dept_code] = []
+            raw_pools[dept_code].append((student, st_exam_id, st_sub_code))
 
         # Filter by selected department codes if provided
         if department_codes:
             norm_codes = {c.strip().upper() for c in department_codes if c and c.strip()}
             if norm_codes:
-                branch_pools = {d: pool for d, pool in branch_pools.items() if d.upper() in norm_codes}
+                raw_pools = {d: pool for d, pool in raw_pools.items() if d.upper() in norm_codes}
+
+        # Sort or randomly shuffle candidate rosters per branch pool, then convert to O(1) deques
+        import random
+        branch_pools: Dict[str, deque] = {}
+        for d, pool in raw_pools.items():
+            if shuffle_students:
+                random.shuffle(pool)
+            else:
+                pool.sort(key=lambda item: item[0].roll_number)
+            branch_pools[d] = deque(pool)
 
         if sum(len(pool) for pool in branch_pools.values()) == 0:
             raise ValueError("No eligible registered students found for the selected department(s).")
@@ -294,7 +296,7 @@ class SeatingEngine:
             ]
             if candidates_lvl1:
                 best_d = max(candidates_lvl1, key=lambda d: len(branch_pools[d]))
-                return branch_pools[best_d].pop(0)
+                return branch_pools[best_d].popleft()
 
             # Level 2: Relax preferred exams, but maintain preferred & mandatory departments
             candidates_lvl2 = [
@@ -306,7 +308,7 @@ class SeatingEngine:
             ]
             if candidates_lvl2:
                 best_d = max(candidates_lvl2, key=lambda d: len(branch_pools[d]))
-                return branch_pools[best_d].pop(0)
+                return branch_pools[best_d].popleft()
 
             # Level 3: Relax preferred departments, but strictly maintain mandatory exclusions
             candidates_lvl3 = [
@@ -317,7 +319,7 @@ class SeatingEngine:
             ]
             if candidates_lvl3:
                 best_d = max(candidates_lvl3, key=lambda d: len(branch_pools[d]))
-                return branch_pools[best_d].pop(0)
+                return branch_pools[best_d].popleft()
 
             # Level 4: If mandatory exam exclusion was set (e.g. multi-exam pairing), relax exam exclusion if different dept still holds
             if mandatory_exclude_dept_id is not None:
@@ -327,7 +329,7 @@ class SeatingEngine:
                 ]
                 if candidates_lvl4:
                     best_d = max(candidates_lvl4, key=lambda d: len(branch_pools[d]))
-                    return branch_pools[best_d].pop(0)
+                    return branch_pools[best_d].popleft()
 
             # Level 5: If mandatory dept exclusion was set, check if different exam exists
             if mandatory_exclude_exam_id is not None:
@@ -337,14 +339,14 @@ class SeatingEngine:
                 ]
                 if candidates_lvl5:
                     best_d = max(candidates_lvl5, key=lambda d: len(branch_pools[d]))
-                    return branch_pools[best_d].pop(0)
+                    return branch_pools[best_d].popleft()
 
             # Level 6: Absolute fallback (only when no mandatory exclusions are active)
             if mandatory_exclude_dept_id is None and mandatory_exclude_exam_id is None:
                 remaining_depts = [d for d, pool in branch_pools.items() if len(pool) > 0]
                 if remaining_depts:
                     best_d = max(remaining_depts, key=lambda d: len(branch_pools[d]))
-                    return branch_pools[best_d].pop(0)
+                    return branch_pools[best_d].popleft()
 
             return None
 
@@ -660,19 +662,21 @@ class SeatingEngine:
                     room_seated_depts_map[a.room_id].add(st_dept)
                 room_exam_ids_map[a.room_id].add(a.exam_id)
 
-            exam_subject_map = {ex.id: ex.subject_code for ex in exams if ex.subject_code}
+            exam_subject_map = {ex.id: ex.subject_code.strip().upper() for ex in exams if ex.subject_code}
+            inv_subjects_map = {
+                f.id: {s.strip().upper() for s in (getattr(f, "subjects_handled", "") or "").split(",") if s.strip()}
+                for f in all_invigilators
+            }
 
             def faculty_teaches_subjects(f: Invigilator, codes: Set[str]) -> bool:
-                sub_str = getattr(f, "subjects_handled", "") or ""
-                if not sub_str or not codes:
-                    return False
-                handled = {s.strip().upper() for s in sub_str.split(",") if s.strip()}
-                return bool(handled.intersection({c.strip().upper() for c in codes if c}))
+                handled = inv_subjects_map.get(f.id)
+                return bool(handled and codes and handled.intersection(codes))
 
             explicit_inv = None
             if invigilator_id:
                 explicit_inv = next((i for i in all_invigilators if i.id == invigilator_id), None)
 
+            inv_allocs_to_add = []
             for room in rooms:
                 room_cnt = room_allocation_counts.get(str(room.id), 0)
                 if room_cnt == 0:
@@ -686,42 +690,37 @@ class SeatingEngine:
                     room_exam_ids_for_check = room_exam_ids_map.get(room.id) or set(target_exam_ids)
                     room_sub_codes = {exam_subject_map[eid] for eid in room_exam_ids_for_check if eid in exam_subject_map}
 
-                    # 1. Primary Pool: Non-Subject Dealing Faculty (their department is NOT writing in this room and does not teach subject)
-                    eligible_non_subject = [
-                        inv for inv in all_invigilators
-                        if inv.id not in assigned_invig_ids
-                        and inv.department_id not in room_seated_dept_ids
-                        and not faculty_teaches_subjects(inv, room_sub_codes)
-                    ]
-
-                    # 2. Alternative Fallback Pool:
-                    # In Sem mode: STRICTLY EXCLUDE faculty who teach the subject
-                    fallback_pool = [
-                        inv for inv in all_invigilators
-                        if inv.id not in assigned_invig_ids
-                        and (not is_sem or not faculty_teaches_subjects(inv, room_sub_codes))
-                    ]
-
-                    if eligible_non_subject:
-                        chosen_inv = eligible_non_subject[0]
-                    elif fallback_pool:
-                        chosen_inv = fallback_pool[0]
+                    fallback_inv = None
+                    for inv in all_invigilators:
+                        if inv.id in assigned_invig_ids:
+                            continue
+                        teaches = faculty_teaches_subjects(inv, room_sub_codes)
+                        if inv.department_id not in room_seated_dept_ids and not teaches:
+                            chosen_inv = inv
+                            break
+                        if fallback_inv is None and (not is_sem or not teaches):
+                            fallback_inv = inv
+                    if chosen_inv is None:
+                        chosen_inv = fallback_inv
 
                 if chosen_inv:
                     assigned_invig_ids.add(chosen_inv.id)
                     room_exam_ids = room_exam_ids_map.get(room.id) or set(target_exam_ids)
 
                     for eid in room_exam_ids:
-                        inv_alloc = InvigilatorAllocation(
-                            exam_id=eid,
-                            invigilator_id=chosen_inv.id,
-                            room_id=room.id
+                        inv_allocs_to_add.append(
+                            InvigilatorAllocation(
+                                exam_id=eid,
+                                invigilator_id=chosen_inv.id,
+                                room_id=room.id
+                            )
                         )
-                        self.db.add(inv_alloc)
                 else:
                     warnings.append(
                         f"Invigilator Shortage: Room {room.room_number} (Block {room.block}) has {room_cnt} candidates seated, but no faculty supervisor was available. Please assign staff manually."
                     )
+            if inv_allocs_to_add:
+                self.db.add_all(inv_allocs_to_add)
 
         # 7. Update exams status to ACTIVE and persist exam_type, exam_subdivision & arrangement_direction
         if not dry_run:

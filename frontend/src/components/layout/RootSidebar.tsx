@@ -112,7 +112,7 @@ export function RootSidebar({
       {/* Sidebar Container */}
       <aside
         className={cn(
-          "fixed top-0 md:top-16 bottom-0 left-0 z-50 md:z-40 flex flex-col border-r border-[#2E333D] bg-[#111318] transition-all duration-300 shadow-xl md:shadow-none print:hidden",
+          "fixed top-0 md:top-16 bottom-0 left-0 z-50 md:z-40 flex flex-col border-r border-[#2E333D] bg-[#111318] transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-xl md:shadow-none print:hidden",
           collapsed ? "w-64 md:w-20" : "w-64",
           isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         )}
@@ -182,11 +182,11 @@ export function RootSidebar({
                     href={item.href}
                     onClick={() => setIsMobileOpen(false)}
                     className={cn(
-                      "flex items-center rounded-xl text-xs font-semibold transition-all duration-200 group relative",
+                      "flex items-center rounded-xl text-xs font-semibold transition-[background-color,color,border-color,transform] duration-200 group relative",
                       collapsed ? "md:justify-center md:px-0 px-3 py-2.5 gap-3" : "gap-3 px-3 py-2.5",
                       isActive
                         ? "bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-xs"
-                        : "text-[#9CA3AF] hover:bg-[#1A1D24] hover:text-[#F3F4F6] active:scale-98",
+                        : "text-[#9CA3AF] hover:bg-[#1A1D24] hover:text-[#F3F4F6] active:scale-[0.98]",
                       item.highlight && !isActive && "border border-[#3F4756]/60 bg-[#1A1D24] text-[#D4B483]"
                     )}
                     title={item.label}

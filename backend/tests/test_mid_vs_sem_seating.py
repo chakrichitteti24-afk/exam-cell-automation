@@ -29,7 +29,7 @@ def test_mid_examination_two_students_per_bench():
 
         assert summary.exam_type == 'MID'
         assert summary.seats_per_bench == 2
-        assert summary.details_by_room.get('Room 101') == 64
+        assert summary.details_by_room.get(str(room_101.id), summary.details_by_room.get('Room 101')) == 64
 
         benches = db.execute(
             select(Bench).where(Bench.room_id == room_101.id).order_by(Bench.bench_number)

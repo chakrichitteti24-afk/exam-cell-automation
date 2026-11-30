@@ -27,7 +27,8 @@ NEW_ROOM_DATA = {
     ]
 }
 
-DEFAULT_NEON_URL = "postgresql://neondb_owner:npg_IEKRF96VrMCs@ep-dawn-cloud-ay1pgwb4.c-5.us-east-2.aws.neon.tech/neondb?sslmode=require"
+# Set via --neon-url CLI arg or NEON_DATABASE_URL environment variable
+DEFAULT_NEON_URL = os.environ.get("NEON_DATABASE_URL", "")
 
 def determine_floor(room_number: str) -> str:
     r = room_number.strip().upper()

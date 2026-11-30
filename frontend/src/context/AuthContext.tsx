@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { User, UserRole } from "@/types";
-import { api, tokenStorage, ApiTokenResponse } from "@/lib/api";
+import { api, tokenStorage, ApiTokenResponse, AUTH_SESSION_KEY, TOKEN_KEY } from "@/lib/api";
 
 interface AuthResult {
   success: boolean;
@@ -23,7 +23,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const STORAGE_KEY = "gkce_exam_cell_auth_session";
+const STORAGE_KEY = AUTH_SESSION_KEY;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -36,30 +36,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const storedToken = tokenStorage.get();
       const storedUser = localStorage.getItem(STORAGE_KEY);
 
-      if (storedToken && storedUser) {
+      if (storedToken) {
         try {
-          const parsed = JSON.parse(storedUser) as User;
+          let parsed: Partial<User> = {};
+          if (storedUser) {
+            try {
+              parsed = JSON.parse(storedUser) as Partial<User>;
+            } catch {
+              parsed = {};
+            }
+          }
 
           // M6: Verify JWT with backend BEFORE hydrating user state to avoid
           // premature optimistic rendering of protected routes with stale/invalid tokens.
-          const me = await api.auth.getMe();
+          const shouldPrefetchDeskSlip =
+            !parsed.metadata?.department && parsed.role === "STUDENT";
+          const [me, prefetchedSlips] = await Promise.all([
+            api.auth.getMe(),
+            shouldPrefetchDeskSlip
+              ? api.allocation.getMyDeskSlip().catch(() => [])
+              : Promise.resolve([]),
+          ]);
           if (cancelled) return;
 
           let department = me.department ?? parsed.metadata?.department;
           if (!department && me.role === "STUDENT") {
-            try {
-              const slips = await api.allocation.getMyDeskSlip();
-              if (Array.isArray(slips) && slips.length > 0 && slips[0].department_code) {
-                department = slips[0].department_code;
-              }
-            } catch {
-              // Desk slip unavailable if student has no allocations yet
+            const slips = shouldPrefetchDeskSlip
+              ? prefetchedSlips
+              : await api.allocation.getMyDeskSlip().catch(() => []);
+            if (Array.isArray(slips) && slips.length > 0 && slips[0].department_code) {
+              department = slips[0].department_code;
             }
           }
           if (cancelled) return;
 
           const verifiedUser: User = {
-            ...parsed,
             id: String(me.id),
             name: me.full_name,
             email: me.email,
@@ -95,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setIsLoading(false);
         }
       } else {
+        localStorage.removeItem(STORAGE_KEY);
         setUser(null);
         setIsLoading(false);
       }
@@ -102,8 +114,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     restoreSession();
 
+    const handleStorageChange = (e: StorageEvent) => {
+      if ((e.key === TOKEN_KEY || e.key === STORAGE_KEY) && !e.newValue) {
+        tokenStorage.clear();
+        localStorage.removeItem(STORAGE_KEY);
+        setUser(null);
+      }
+    };
+    window.addEventListener("storage", handleStorageChange);
+
     return () => {
       cancelled = true;
+      window.removeEventListener("storage", handleStorageChange);
     };
   }, []);
 
@@ -119,12 +141,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tokenStorage.set(res.access_token);
 
       let department = res.department ?? undefined;
-      if (!department) {
-        const me = await api.auth.getMe().catch(() => null);
-        if (me?.department) {
-          department = me.department;
-        }
-      }
       if (!department && res.role === "STUDENT") {
         const slips = await api.allocation.getMyDeskSlip().catch(() => []);
         if (Array.isArray(slips) && slips.length > 0 && slips[0].department_code) {
@@ -165,9 +181,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const activeToken = tokenStorage.get();
     tokenStorage.clear();
-    localStorage.removeItem(STORAGE_KEY);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem("gkce_notif_prompt_dismissed");
+    }
     setUser(null);
+    if (activeToken) {
+      void api.auth.logout(activeToken);
+    }
   };
 
   const switchRole = (_newRole?: UserRole) => {

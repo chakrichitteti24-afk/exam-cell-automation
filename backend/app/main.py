@@ -1,10 +1,18 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+import logging
+from typing import Optional
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.init_db import init_db
 from app.api.v1.api import api_router
+
+logger = logging.getLogger("audit")
+is_production = (settings.ENVIRONMENT or "development").strip().lower() == "production"
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -16,38 +24,67 @@ async def lifespan(app: FastAPI):
         db.close()
     yield
 
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    lifespan=lifespan
+    openapi_url=None if is_production else f"{settings.API_V1_STR}/openapi.json",
+    docs_url=None if is_production else "/docs",
+    redoc_url=None if is_production else "/redoc",
+    lifespan=lifespan,
 )
 
-# Set strictly validated CORS enabled origins
-cors_origins = settings.BACKEND_CORS_ORIGINS if isinstance(settings.BACKEND_CORS_ORIGINS, list) else [settings.BACKEND_CORS_ORIGINS]
+_DEV_LAN_CORS_ORIGIN_REGEX = (
+    r"^http://("
+    r"localhost|"
+    r"127\.0\.0\.1|"
+    r"192\.168\.\d{1,3}\.\d{1,3}|"
+    r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
+    r"172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}"
+    r"):3000$"
+)
+
+
+def get_cors_origin_regex(environment: Optional[str]) -> Optional[str]:
+    """Allow private RFC-1918 LAN port-3000 origins only outside production."""
+    if (environment or "development").strip().lower() == "production":
+        return None
+    return _DEV_LAN_CORS_ORIGIN_REGEX
+
+
+# Set strictly validated CORS enabled origins and explicit allowed headers
+cors_origins = (
+    settings.BACKEND_CORS_ORIGINS
+    if isinstance(settings.BACKEND_CORS_ORIGINS, list)
+    else [settings.BACKEND_CORS_ORIGINS]
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
+    allow_origin_regex=get_cors_origin_regex(settings.ENVIRONMENT),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
 )
+# Compress JSON responses >= 1KB (Starlette automatically excludes text/event-stream SSE)
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
-# OWASP A05 Security Headers & Audit Logging Middleware
-from fastapi import Request
-import time
-import logging
 
-logger = logging.getLogger("audit")
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error processing %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error."},
+    )
+
 
 @app.middleware("http")
 async def add_security_headers_and_audit(request: Request, call_next):
-    # 1. Audit Logging for State-Changing Operations (OWASP A09)
+    # 1. Audit Logging for State-Changing Operations (OWASP A09) — path only, never query params
     if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
         client_ip = request.client.host if request.client else "unknown"
-        path = request.url.path
-        logger.info(f"[AUDIT] {request.method} {path} initiated from {client_ip}")
+        logger.info("[AUDIT] %s %s initiated from %s", request.method, request.url.path, client_ip)
 
-    # Process request
     response = await call_next(request)
 
     # 2. OWASP A05 Security Response Headers
@@ -58,19 +95,31 @@ async def add_security_headers_and_audit(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
 
+    if not request.url.path.startswith(("/docs", "/redoc")):
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+
+    if request.url.path.startswith((f"{settings.API_V1_STR}/auth", f"{settings.API_V1_STR}/allocation/student")):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+
     return response
+
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
+
 @app.get("/")
 def root():
-    return {
+    payload = {
         "institution": "Gokula Krishna College of Engineering",
         "service": "Exam Cell Automation System API",
         "version": "1.0.0",
-        "docs_url": "/docs",
-        "status": "OPERATIONAL"
+        "status": "OPERATIONAL",
     }
+    if not is_production:
+        payload["docs_url"] = "/docs"
+    return payload
+
 
 @app.get("/health")
 def health_check():

@@ -1,26 +1,38 @@
 import asyncio
 import ipaddress
 import json
+import logging
 import os
+import secrets
+import socket
+import time
 import urllib.parse
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional, Tuple
 import pywebpush
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, authenticate_token_payload, reusable_oauth2
 from app.db.session import SessionLocal
 from app.core.config import settings
 from app.models.user import User
 from app.models.push_subscription import PushSubscription
 
+logger = logging.getLogger("security")
 router = APIRouter()
 
-# In-memory queues for SSE broadcasting per user
+# In-memory queues for SSE broadcasting per user (bounded per user to prevent FD/memory DoS)
 user_sse_queues: Dict[int, List[asyncio.Queue]] = {}
+_MAX_SSE_QUEUES_PER_USER = 5
+
+# Short-lived single-use SSE tickets so JWT bearer tokens need not appear in query URLs
+_sse_tickets: Dict[str, Tuple[int, float]] = {}
+_SSE_TICKET_TTL_SECONDS = 60
+_SSE_TICKET_MAX_ENTRIES = 10_000
+
 
 def _resolve_vapid_key_path() -> str:
     path = settings.VAPID_PRIVATE_KEY_PATH
@@ -30,18 +42,32 @@ def _resolve_vapid_key_path() -> str:
     resolved = os.path.join(backend_dir, path)
     if os.path.exists(resolved):
         return resolved
-    # Fallback to app directory if present
     app_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
     return os.path.join(app_dir, path)
 
+
 VAPID_CLAIMS = {"sub": settings.VAPID_CLAIMS_SUB}
 
+
+def _is_disallowed_ip(ip: ipaddress._BaseAddress) -> bool:
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_reserved
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or not ip.is_global
+    )
+
+
 class PushKeys(BaseModel):
-    p256dh: str
-    auth: str
+    p256dh: str = Field(..., min_length=10, max_length=512)
+    auth: str = Field(..., min_length=8, max_length=256)
+
 
 class PushSubscribeRequest(BaseModel):
-    endpoint: str
+    endpoint: str = Field(..., min_length=10, max_length=2048)
     keys: PushKeys
 
     @field_validator("endpoint")
@@ -50,16 +76,14 @@ class PushSubscribeRequest(BaseModel):
         parsed = urllib.parse.urlparse(v.strip())
         if parsed.scheme.lower() != "https":
             raise ValueError("Push endpoint must use secure HTTPS protocol.")
-        
+
         hostname = parsed.hostname
         if not hostname:
             raise ValueError("Push endpoint must contain a valid hostname.")
 
-        # Reject loopback hostnames
-        if hostname.lower() in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
-            raise ValueError("Push endpoint cannot point to loopback addresses.")
+        if hostname.lower() in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "metadata.google.internal"):
+            raise ValueError("Push endpoint cannot point to loopback or internal metadata addresses.")
 
-        # Prevent SSRF to internal/private IP ranges (H1: check outside except ValueError so it isn't swallowed)
         ip = None
         try:
             ip = ipaddress.ip_address(hostname)
@@ -67,14 +91,26 @@ class PushSubscribeRequest(BaseModel):
             ip = None
 
         if ip is not None:
-            if ip.is_private or ip.is_loopback or ip.is_reserved or ip.is_link_local:
+            if _is_disallowed_ip(ip):
                 raise ValueError("Push endpoint cannot point to private or internal network addresses.")
         else:
-            # If not an IP literal, it's a domain name - ensure it contains at least one dot
             if "." not in hostname:
                 raise ValueError("Push endpoint hostname must be a fully qualified domain name.")
-        
+            try:
+                resolved = socket.getaddrinfo(hostname, None)
+                for item in resolved:
+                    res_ip = ipaddress.ip_address(item[4][0])
+                    if _is_disallowed_ip(res_ip):
+                        raise ValueError("Push endpoint hostname resolves to a restricted internal network address.")
+            except ValueError:
+                raise
+            except Exception:
+                # Allow offline/test environments where DNS is unavailable, while still blocking known local suffixes
+                if hostname.lower().endswith((".local", ".internal", ".localhost")):
+                    raise ValueError("Push endpoint hostname cannot target internal network domains.")
+
         return v.strip()
+
 
 @router.post("/subscribe", status_code=status.HTTP_200_OK)
 def subscribe(
@@ -87,7 +123,7 @@ def subscribe(
     Validates push endpoint to prevent Server-Side Request Forgery (SSRF).
     """
     existing = db.execute(select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint)).scalar_one_or_none()
-    
+
     if existing:
         existing.user_id = current_user.id
         existing.p256dh = payload.keys.p256dh
@@ -100,9 +136,10 @@ def subscribe(
             auth=payload.keys.auth
         )
         db.add(new_sub)
-    
+
     db.commit()
     return {"status": "subscribed"}
+
 
 @router.get("/vapid-public-key")
 def get_vapid_public_key():
@@ -111,65 +148,72 @@ def get_vapid_public_key():
     """
     return {"key": settings.VAPID_PUBLIC_KEY}
 
-from typing import Optional
-from fastapi import Query
-from app.api.deps import reusable_oauth2
-from app.core.security import decode_access_token
+
+@router.post("/sse-ticket")
+def issue_sse_ticket(
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Issue a short-lived single-use opaque ticket for authenticating EventSource SSE streams
+    without passing a long-lived Bearer JWT in query URLs.
+    """
+    now = time.time()
+    expired_keys = [k for k, (_, exp) in _sse_tickets.items() if exp <= now]
+    for k in expired_keys:
+        _sse_tickets.pop(k, None)
+
+    if len(_sse_tickets) >= _SSE_TICKET_MAX_ENTRIES:
+        del _sse_tickets[next(iter(_sse_tickets))]
+
+    ticket = secrets.token_urlsafe(32)
+    _sse_tickets[ticket] = (current_user.id, now + _SSE_TICKET_TTL_SECONDS)
+    return {"ticket": ticket, "expires_in": _SSE_TICKET_TTL_SECONDS}
+
 
 @router.get("/stream")
 async def sse_stream(
+    ticket: Optional[str] = Query(None),
     token: Optional[str] = Query(None),
     bearer_token: Optional[str] = Depends(reusable_oauth2)
 ):
     """
     Server-Sent Events (SSE) endpoint for real-time foreground notifications.
-    Supports both Authorization Bearer header and ?token= query parameter (for standard browser EventSource).
+    Prefers single-use ?ticket= (from POST /sse-ticket) or Authorization Bearer header;
+    retains ?token= compatibility for legacy clients.
     """
-    actual_token = bearer_token or token
-    if not actual_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Missing Bearer token or token query parameter.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    payload = decode_access_token(actual_token)
-    if not payload or not payload.get("sub"):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired authentication token.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    try:
-        user_id_int = int(payload["sub"])
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid user ID format in token.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # C4: Auth and DB lookup with explicit short-lived session closed BEFORE StreamingResponse
-    # (Using Depends(get_db) on a StreamingResponse route keeps the DB session open for the SSE lifetime.)
     db = SessionLocal()
     try:
-        current_user = db.execute(select(User).where(User.id == user_id_int)).scalar_one_or_none()
-        if not current_user or not current_user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User not found or inactive.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        uid = current_user.id
+        if ticket:
+            entry = _sse_tickets.pop(ticket, None)
+            if not entry or entry[1] <= time.time():
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or expired SSE ticket.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            ticket_uid = entry[0]
+            current_user = db.execute(select(User).where(User.id == ticket_uid)).scalar_one_or_none()
+            if not current_user or not current_user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="User not found or inactive.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            uid = current_user.id
+        else:
+            actual_token = bearer_token or token
+            current_user, _ = authenticate_token_payload(db, actual_token)
+            uid = current_user.id
     finally:
         db.close()
 
-    if uid not in user_sse_queues:
-        user_sse_queues[uid] = []
+    queues = user_sse_queues.setdefault(uid, [])
+    if len(queues) >= _MAX_SSE_QUEUES_PER_USER:
+        queues.pop(0)
 
-    q = asyncio.Queue()
-    user_sse_queues[uid].append(q)
+    q: asyncio.Queue = asyncio.Queue(maxsize=100)
+    queues.append(q)
 
-    # C4: Generator does NOT use or reference db or current_user
     async def event_generator():
         try:
             while True:

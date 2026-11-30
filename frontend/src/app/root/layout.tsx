@@ -1,10 +1,18 @@
 "use client";
 
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import { RootSidebar } from "@/components/layout/RootSidebar";
 import { Navbar } from "@/components/layout/Navbar";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-import { AdminAssistantChatbot } from "@/components/assistant/AdminAssistantChatbot";
+
+const AdminAssistantChatbot = dynamic(
+  () =>
+    import("@/components/assistant/AdminAssistantChatbot").then(
+      (mod) => mod.AdminAssistantChatbot
+    ),
+  { ssr: false }
+);
 
 export default function RootLayout({
   children,
@@ -38,7 +46,7 @@ export default function RootLayout({
             onMobileOpenChange={setMobileSidebarOpen}
           />
           <div
-            className={`flex-1 min-w-0 transition-all duration-300 flex flex-col print:ml-0 print:p-0 ${
+            className={`flex-1 min-w-0 transition-[margin-left] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col print:ml-0 print:p-0 ${
               sidebarCollapsed ? "md:ml-20" : "md:ml-64"
             }`}
           >

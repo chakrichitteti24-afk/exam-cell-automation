@@ -46,28 +46,27 @@ def get_system_database_status(
         masked_url = 'sqlite:///gkce_exam_cell.db'
         db_type = 'SQLite (Write-Ahead Logging)'
 
+    t0 = time.perf_counter()
     try:
-        t0 = time.time()
-        db.execute(text('SELECT 1'))
-        latency_ms = round((time.time() - t0) * 1000, 1)
+        counts_row = db.execute(
+            select(
+                select(func.count(Department.id)).scalar_subquery().label('departments'),
+                select(func.count(Room.id)).scalar_subquery().label('rooms'),
+                select(func.count(Bench.id)).scalar_subquery().label('benches'),
+                select(func.count(Student.id)).scalar_subquery().label('students'),
+                select(func.count(Invigilator.id)).scalar_subquery().label('invigilators'),
+                select(func.count(Exam.id)).scalar_subquery().label('exams'),
+                select(func.count(StudentAllocation.id)).scalar_subquery().label('student_allocations'),
+                select(func.count(InvigilatorAllocation.id)).scalar_subquery().label('invigilator_allocations'),
+            )
+        ).mappings().one()
+        latency_ms = round((time.perf_counter() - t0) * 1000, 1)
         connected = True
+        records = dict(counts_row)
     except Exception:
         connected = False
         latency_ms = -1
-
-    counts_row = db.execute(
-        select(
-            select(func.count(Department.id)).scalar_subquery().label('departments'),
-            select(func.count(Room.id)).scalar_subquery().label('rooms'),
-            select(func.count(Bench.id)).scalar_subquery().label('benches'),
-            select(func.count(Student.id)).scalar_subquery().label('students'),
-            select(func.count(Invigilator.id)).scalar_subquery().label('invigilators'),
-            select(func.count(Exam.id)).scalar_subquery().label('exams'),
-            select(func.count(StudentAllocation.id)).scalar_subquery().label('student_allocations'),
-            select(func.count(InvigilatorAllocation.id)).scalar_subquery().label('invigilator_allocations'),
-        )
-    ).mappings().one()
-    records = dict(counts_row)
+        records = {}
 
     return {
         'database_type': db_type,
@@ -81,8 +80,24 @@ def get_system_database_status(
     }
 
 import ipaddress
+import logging
 import socket
 import urllib.parse
+
+logger = logging.getLogger("security")
+
+
+def _is_disallowed_db_ip(ip: ipaddress._BaseAddress) -> bool:
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_reserved
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or not ip.is_global
+    )
+
 
 def validate_database_url_ssrf(url_str: str) -> str:
     """
@@ -104,12 +119,12 @@ def validate_database_url_ssrf(url_str: str) -> str:
         raise HTTPException(status_code=400, detail="Database URL must contain a valid hostname.")
 
     # Reject loopback and internal hostname patterns
-    if hostname.lower() in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "metadata.google.internal"):
-        raise HTTPException(status_code=400, detail="Database URL cannot point to loopback or metadata addresses.")
+    if hostname.lower() in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "metadata.google.internal") or hostname.lower().endswith((".local", ".internal", ".localhost")):
+        raise HTTPException(status_code=400, detail="Database URL cannot point to loopback or internal addresses.")
 
     try:
         ip = ipaddress.ip_address(hostname)
-        if ip.is_private or ip.is_loopback or ip.is_reserved or ip.is_link_local:
+        if _is_disallowed_db_ip(ip):
             raise HTTPException(status_code=400, detail="Database URL cannot point to private or internal network addresses.")
     except ValueError:
         # Hostname is a domain name - resolve to ensure it does not resolve to private/link-local IP
@@ -118,14 +133,15 @@ def validate_database_url_ssrf(url_str: str) -> str:
             for item in resolved_ips:
                 resolved_ip_str = item[4][0]
                 res_ip = ipaddress.ip_address(resolved_ip_str)
-                if res_ip.is_private or res_ip.is_loopback or res_ip.is_reserved or res_ip.is_link_local:
+                if _is_disallowed_db_ip(res_ip):
                     raise HTTPException(status_code=400, detail="Database hostname resolves to a restricted internal network address.")
         except HTTPException:
             raise
         except Exception:
-            pass
+            raise HTTPException(status_code=400, detail="Unable to resolve database hostname to a valid public address.")
 
     return clean_url
+
 
 @router.post('/test-neon')
 def test_neon_connection(
@@ -136,6 +152,7 @@ def test_neon_connection(
     engine_url = url.replace("postgresql://", "postgresql+psycopg2://", 1) if url.startswith("postgresql://") else url
 
     t0 = time.time()
+    test_engine = None
     try:
         test_engine = create_engine(
             engine_url,
@@ -158,16 +175,21 @@ def test_neon_connection(
             'tables_count': len(existing_tables),
             'is_neon': 'neon.tech' in url.lower()
         }
-    except Exception as e:
+    except Exception:
+        logger.exception("Neon connection test failed")
         return {
             'success': False,
-            'message': f'Connection failed: {str(e)}',
+            'message': 'Connection failed. Verify host, credentials, and SSL configuration.',
             'latency_ms': round((time.time() - t0) * 1000, 1),
             'server_version': None,
             'tables_found': [],
             'tables_count': 0,
             'is_neon': 'neon.tech' in url.lower()
         }
+    finally:
+        if test_engine is not None:
+            test_engine.dispose()
+
 
 @router.post('/migrate-to-neon')
 def migrate_data_to_neon(
@@ -183,8 +205,10 @@ def migrate_data_to_neon(
             'success': True,
             'message': 'All tables, records, and sequences migrated to Neon PostgreSQL successfully! Server environment updated.'
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f'Migration error: {str(e)}')
+    except (SystemExit, Exception):
+        logger.exception("Neon migration failed")
+        raise HTTPException(status_code=500, detail='Migration failed. Check server logs for details.')
+
 
 @router.post('/clear-data')
 def clear_system_data(
@@ -202,6 +226,7 @@ def clear_system_data(
             'success': True,
             'message': 'All mock/demo data successfully purged. Database is ready for real institutional data.'
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f'Failed to clear data: {str(e)}')
+    except Exception:
+        logger.exception("Clear data failed")
+        raise HTTPException(status_code=500, detail='Failed to clear data. Check server logs for details.')
 

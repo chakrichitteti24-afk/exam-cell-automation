@@ -126,20 +126,30 @@ export function CommandPalette() {
   // Global keyboard shortcut (Ctrl+K / Cmd+K / Escape) and custom open event
   useEffect(() => {
     if (!isRoot) {
-      setOpen(false);
       return;
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((prev) => !prev);
+        setOpen((prev) => {
+          const next = !prev;
+          if (next) {
+            setQuery("");
+            setStudents([]);
+            setActiveIndex(0);
+          }
+          return next;
+        });
       } else if (e.key === "Escape") {
         setOpen(false);
       }
     };
 
     const handleOpenEvent = () => {
+      setQuery("");
+      setStudents([]);
+      setActiveIndex(0);
       setOpen(true);
     };
 
@@ -155,28 +165,27 @@ export function CommandPalette() {
   useEffect(() => {
     if (!open || !isRoot) return;
 
-    setQuery("");
-    setStudents([]);
-    setActiveIndex(0);
-
     const focusTimer = setTimeout(() => {
       inputRef.current?.focus();
     }, 10);
 
     let cancelled = false;
-    setLoadingMetadata(true);
-    Promise.all([
-      api.rooms.list().catch(() => [] as ApiRoom[]),
-      api.exams.list().catch(() => [] as ApiExam[]),
-    ])
-      .then(([roomsData, examsData]) => {
-        if (cancelled) return;
-        setRooms(roomsData);
-        setExams(examsData);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMetadata(false);
-      });
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setLoadingMetadata(true);
+      Promise.all([
+        api.rooms.list().catch(() => [] as ApiRoom[]),
+        api.exams.list().catch(() => [] as ApiExam[]),
+      ])
+        .then(([roomsData, examsData]) => {
+          if (cancelled) return;
+          setRooms(roomsData);
+          setExams(examsData);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingMetadata(false);
+        });
+    });
 
     return () => {
       cancelled = true;
@@ -190,15 +199,13 @@ export function CommandPalette() {
     const trimmed = query.trim();
 
     if (trimmed.length < 2) {
-      setStudents([]);
-      setSearchingStudents(false);
       return;
     }
 
     let cancelled = false;
-    setSearchingStudents(true);
 
     const debounceTimer = setTimeout(() => {
+      setSearchingStudents(true);
       api.students
         .list({ search: trimmed, limit: 8 })
         .then((res) => {
@@ -277,9 +284,7 @@ export function CommandPalette() {
     return list;
   }, [filteredShortcuts, filteredRooms, filteredExams, students]);
 
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [normalizedQuery, flatItems.length]);
+  const safeActiveIndex = flatItems.length > 0 ? Math.min(activeIndex, flatItems.length - 1) : 0;
 
   const selectItem = (item: PaletteItem) => {
     setOpen(false);
@@ -332,7 +337,7 @@ export function CommandPalette() {
         setActiveIndex((prev) => (prev - 1 + flatItems.length) % flatItems.length);
       }
     } else if (e.key === "Enter") {
-      const target = flatItems[activeIndex];
+      const target = flatItems[safeActiveIndex];
       if (target) {
         e.preventDefault();
         selectItem(target);
@@ -369,7 +374,15 @@ export function CommandPalette() {
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setQuery(nextVal);
+              setActiveIndex(0);
+              if (nextVal.trim().length < 2) {
+                setStudents([]);
+                setSearchingStudents(false);
+              }
+            }}
             onKeyDown={handleInputKeyDown}
             placeholder="Jump to page, search room, exam code, or student roll (2+ chars)..."
             className="flex-1 bg-transparent text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none"
@@ -407,7 +420,7 @@ export function CommandPalette() {
                   <div className="space-y-1">
                     {filteredShortcuts.map((shortcut) => {
                       const idx = indexMap.get(shortcut.id) ?? -1;
-                      const isActive = idx === activeIndex;
+                      const isActive = idx === safeActiveIndex;
                       const Icon = shortcut.icon;
                       return (
                         <button
@@ -458,7 +471,7 @@ export function CommandPalette() {
                     {filteredRooms.map((room) => {
                       const itemKey = `room-${room.id}`;
                       const idx = indexMap.get(itemKey) ?? -1;
-                      const isActive = idx === activeIndex;
+                      const isActive = idx === safeActiveIndex;
                       return (
                         <button
                           key={itemKey}
@@ -506,7 +519,7 @@ export function CommandPalette() {
                     {filteredExams.map((exam) => {
                       const itemKey = `exam-${exam.id}`;
                       const idx = indexMap.get(itemKey) ?? -1;
-                      const isActive = idx === activeIndex;
+                      const isActive = idx === safeActiveIndex;
                       return (
                         <button
                           key={itemKey}
@@ -559,7 +572,7 @@ export function CommandPalette() {
                       {students.map((student) => {
                         const itemKey = `student-${student.id}`;
                         const idx = indexMap.get(itemKey) ?? -1;
-                        const isActive = idx === activeIndex;
+                        const isActive = idx === safeActiveIndex;
                         const isCopied = copiedRoll === student.roll_number;
                         return (
                           <div

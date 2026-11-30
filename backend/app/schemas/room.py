@@ -1,24 +1,27 @@
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field
 
+
 class RoomBase(BaseModel):
-    room_number: str
-    block: str = "Block A"
+    room_number: str = Field(..., min_length=1, max_length=50)
+    block: str = Field("Block A", min_length=1, max_length=50)
     floor: Union[str, int] = "1st Floor"
     total_benches: int = Field(32, gt=0, le=100)
-    seats_per_bench: int = 2
-    capacity: int = 64
+    seats_per_bench: int = Field(2, ge=1, le=4)
+    capacity: int = Field(64, ge=1, le=400)
     status: str = "AVAILABLE"
 
+
 class RoomCreate(RoomBase):
-    pass
+    status: Literal["AVAILABLE", "MAINTENANCE", "UNAVAILABLE"] = "AVAILABLE"
+
 
 class RoomUpdate(BaseModel):
-    block: Optional[str] = None
+    block: Optional[str] = Field(None, min_length=1, max_length=50)
     floor: Optional[Union[str, int]] = None
     total_benches: Optional[int] = Field(None, gt=0, le=100)
-    seats_per_bench: Optional[int] = None
-    status: Optional[str] = None
+    seats_per_bench: Optional[int] = Field(None, ge=1, le=4)
+    status: Optional[Literal["AVAILABLE", "MAINTENANCE", "UNAVAILABLE"]] = None
 
 class SeatInfo(BaseModel):
     id: int

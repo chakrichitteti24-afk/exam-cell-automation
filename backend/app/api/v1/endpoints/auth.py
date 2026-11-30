@@ -1,24 +1,34 @@
+from datetime import datetime, timezone
 import time
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select, or_, func
 from app.db.session import get_db
 from app.core.config import settings
-from app.core.security import verify_password, create_access_token
-from app.api.deps import get_current_user
-from app.models.user import User
+from app.core.security import (
+    verify_password,
+    get_password_hash,
+    create_access_token,
+    validate_password_policy,
+)
+from app.api.deps import get_current_user, authenticate_token_payload, reusable_oauth2
+from app.models.user import User, RevokedToken, UserTokenInvalidation
 from app.models.academic import Student
-from app.schemas.auth import LoginRequest, TokenResponse, UserResponse
+from app.schemas.auth import LoginRequest, ChangePasswordRequest, TokenResponse, UserResponse
 
 router = APIRouter()
 
+# Precompute dummy bcrypt hash to equalize login timing when user does not exist (mitigates user enumeration)
+_DUMMY_PASSWORD_HASH = get_password_hash("gkce-timing-mitigation-constant-hash-2026")
+
 # In-memory sliding-window rate limiter for brute-force protection
-# BUG-12 FIX: plain dict with explicit eviction — no unbounded defaultdict growth
 _login_attempts: dict[str, list[float]] = {}
-_ip_attempts: dict[str, list[float]] = {}  # H2: per-IP failed-attempt rate limiter
+_ip_attempts: dict[str, list[float]] = {}
 _RATE_LIMIT_WINDOW = 60  # seconds
-_RATE_LIMIT_MAX_KEYS = 10_000  # max unique IP:identifier keys before oldest eviction
-_IP_RATE_LIMIT_MAX = 20  # H2: max 20 failed login attempts per IP per minute
+_RATE_LIMIT_MAX_KEYS = 10_000
+_IP_RATE_LIMIT_MAX = 30  # max failed login attempts per IP per minute
+
 
 def _record_failed_attempt(client_ip: str, rate_key: str, now: float) -> None:
     """Record a failed login attempt for both per-IP and per-IP:identifier windows."""
@@ -30,6 +40,7 @@ def _record_failed_attempt(client_ip: str, rate_key: str, now: float) -> None:
         del _login_attempts[next(iter(_login_attempts))]
     _login_attempts.setdefault(rate_key, []).append(now)
 
+
 @router.post("/login", response_model=TokenResponse)
 def login_for_access_token(
     payload: LoginRequest,
@@ -39,13 +50,16 @@ def login_for_access_token(
     """
     Authenticate a user (ROOT, INVIGILATOR, or STUDENT) and return a signed JWT.
     Supports login via institutional email, username, or Student roll number.
-    Rate limited to prevent credential brute-forcing.
+    Rate limited and timing-normalized to prevent credential brute-forcing and user enumeration.
     """
     clean_id = payload.identifier.strip()
+    canonical_id = clean_id.lower()
+    if canonical_id.endswith("@gkce.eduin"):
+        canonical_id = canonical_id[:-len("@gkce.eduin")] + "@gkce.edu.in"
 
-    # H2: Per-IP rate limit (20 failed attempts per minute regardless of identifier)
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = request.client.host if (request and request.client) else "unknown"
     now = time.time()
+
     ip_window = [t for t in _ip_attempts.get(client_ip, []) if now - t < _RATE_LIMIT_WINDOW]
     if ip_window:
         _ip_attempts[client_ip] = ip_window
@@ -58,15 +72,11 @@ def login_for_access_token(
             detail="Too many login attempts from this IP address. Please wait 60 seconds before retrying."
         )
 
-    # Rate limit: sliding window per IP:identifier
-    rate_key = f"{client_ip}:{clean_id.lower()}"
-
-    # Prune expired timestamps for this key
+    rate_key = f"{client_ip}:{canonical_id}"
     current_window = [t for t in _login_attempts.get(rate_key, []) if now - t < _RATE_LIMIT_WINDOW]
     if current_window:
         _login_attempts[rate_key] = current_window
     else:
-        # BUG-12 FIX: evict empty keys immediately so dict never grows unboundedly
         _login_attempts.pop(rate_key, None)
         current_window = []
 
@@ -91,7 +101,6 @@ def login_for_access_token(
                 or_(
                     func.lower(User.email).in_(["root@gkce.edu.in", "root@gkce.eduin"]),
                     func.lower(User.username) == "root",
-                    User.role == "ROOT"
                 )
             ).order_by(User.id.desc())
         ).scalars().first()
@@ -104,23 +113,27 @@ def login_for_access_token(
                     func.lower(User.username).in_(lookup_ids)
                 )
             )
-        ).scalar_one_or_none()
+        ).scalars().first()
 
     # 2. If not found, check if it's a student roll number or rollnumber@gkce.edu.in
-    # M8 / H3: Only allow unique email, username, or unique roll number — no bare name-only login or full table scan
     if not user:
         roll_candidate = clean_id.lower()
         if roll_candidate.endswith("@gkce.eduin"):
             roll_candidate = roll_candidate[:-len("@gkce.eduin")].strip()
         elif roll_candidate.endswith("@gkce.edu.in"):
             roll_candidate = roll_candidate[:-len("@gkce.edu.in")].strip()
-        student = db.execute(
-            select(Student).where(func.lower(Student.roll_number) == roll_candidate).limit(1)
-        ).scalar_one_or_none()
-        if student and student.user_id:
-            user = db.execute(select(User).where(User.id == student.user_id)).scalar_one_or_none()
+        user = db.execute(
+            select(User)
+            .join(Student, Student.user_id == User.id)
+            .where(func.lower(Student.roll_number) == roll_candidate)
+            .limit(1)
+        ).scalars().first()
 
-    if not user:
+    # Constant-time password verification: always invoke bcrypt even when user is None
+    target_hash = user.hashed_password if user else _DUMMY_PASSWORD_HASH
+    pw_ok = verify_password(payload.password, target_hash)
+
+    if not user or not pw_ok:
         _record_failed_attempt(client_ip, rate_key, now)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -128,18 +141,6 @@ def login_for_access_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # C3: Verify password exclusively via hash check — no hardcoded bypass for any role
-    pw_ok = verify_password(payload.password, user.hashed_password)
-
-    if not pw_ok:
-        _record_failed_attempt(client_ip, rate_key, now)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username/email/roll number or password.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # BUG-14 FIX: 403 Forbidden (not 400 Bad Request) — valid credentials, access denied
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -149,10 +150,9 @@ def login_for_access_token(
     access_token = create_access_token(
         subject=user.id,
         role=user.role,
-        extra_claims={"email": user.email, "role": user.role}
+        extra_claims={"email": user.email}
     )
 
-    # Clear per-account rate limit counter on successful login (keep IP failure history intact)
     _login_attempts.pop(rate_key, None)
 
     return TokenResponse(
@@ -164,6 +164,77 @@ def login_for_access_token(
         full_name=user.full_name,
         identifier=user.username
     )
+
+
+def _revoke_token_jti(db: Session, user_id: int, token_payload: dict) -> None:
+    jti = token_payload.get("jti")
+    if not jti:
+        return
+    exp_ts = token_payload.get("exp")
+    expires_at = (
+        datetime.fromtimestamp(int(exp_ts), tz=timezone.utc)
+        if exp_ts is not None
+        else datetime.now(timezone.utc)
+    )
+    existing = db.execute(select(RevokedToken).where(RevokedToken.jti == str(jti))).scalar_one_or_none()
+    if not existing:
+        db.add(RevokedToken(jti=str(jti), user_id=user_id, expires_at=expires_at))
+
+
+@router.post("/logout", status_code=status.HTTP_200_OK)
+def logout(
+    db: Session = Depends(get_db),
+    token: Optional[str] = Depends(reusable_oauth2),
+):
+    """Revoke the current Bearer JWT so it cannot be reused after logout."""
+    user, token_payload = authenticate_token_payload(db, token)
+    _revoke_token_jti(db, user.id, token_payload)
+    db.commit()
+    return {"message": "Successfully logged out."}
+
+
+@router.post("/change-password", status_code=status.HTTP_200_OK)
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    token: Optional[str] = Depends(reusable_oauth2),
+):
+    """Allow an authenticated user to change their password and revoke prior sessions."""
+    user, token_payload = authenticate_token_payload(db, token)
+
+    if not verify_password(payload.current_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect.",
+        )
+
+    if payload.new_password == payload.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from current password.",
+        )
+
+    policy_err = validate_password_policy(payload.new_password)
+    if policy_err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=policy_err)
+
+    now = datetime.now(timezone.utc)
+    user.hashed_password = get_password_hash(payload.new_password)
+    _revoke_token_jti(db, user.id, token_payload)
+
+    invalidation = db.execute(
+        select(UserTokenInvalidation).where(UserTokenInvalidation.user_id == user.id)
+    ).scalar_one_or_none()
+    cutoff_ts = int(now.timestamp())
+    if invalidation:
+        invalidation.revoked_before_ts = cutoff_ts
+        invalidation.updated_at = now
+    else:
+        db.add(UserTokenInvalidation(user_id=user.id, revoked_before_ts=cutoff_ts, updated_at=now))
+
+    db.commit()
+    return {"message": "Password updated successfully. Please sign in again."}
+
 
 @router.get("/me", response_model=UserResponse)
 def read_current_user_profile(

@@ -20,8 +20,12 @@ import {
   PauseCircle,
   UserPlus,
   UserCheck,
+  KeyRound,
+  UploadCloud,
+  FileSpreadsheet,
 } from "lucide-react";
 import { api, ApiInvigilator, ApiRoom, ApiDepartment } from "@/lib/api";
+import { BulkImportModal, triggerBlobDownload } from "@/components/import/BulkImportModal";
 
 export default function RootInvigilatorsPage() {
   const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
@@ -32,6 +36,8 @@ export default function RootInvigilatorsPage() {
   const [isAssigning, setIsAssigning] = useState(false);
   const [search, setSearch] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -40,6 +46,11 @@ export default function RootInvigilatorsPage() {
   const [shortageResult, setShortageResult] = useState<{
     count: number;
     unassignedRooms: string[];
+  } | null>(null);
+  const [generatedCredential, setGeneratedCredential] = useState<{
+    facultyId: string;
+    email: string;
+    tempPassword: string;
   } | null>(null);
 
   // Manual Room Assignment Modal State (invigilator -> room)
@@ -73,6 +84,7 @@ export default function RootInvigilatorsPage() {
     departmentCode: "CSE",
     designation: "Assistant Professor",
     phone: "",
+    password: "",
     autoAssignToRoomId: 0,
   });
 
@@ -160,6 +172,8 @@ export default function RootInvigilatorsPage() {
     });
   }, [invigilators, search]);
 
+  const selectedInvigIdSet = useMemo(() => new Set(selectedInvigIds), [selectedInvigIds]);
+
   // Calculate current room coverage
   const roomCoverage = useMemo(() => {
     return rooms.map((room) => {
@@ -198,7 +212,16 @@ export default function RootInvigilatorsPage() {
         designation: newInv.designation,
         email: newInv.email.trim() || `${newInv.facultyId.trim().toLowerCase()}@gkce.edu.in`,
         phone: newInv.phone.trim() || "+91 98765 43210",
+        ...(newInv.password.trim() ? { password: newInv.password } : {}),
       });
+
+      if (created.temp_password) {
+        setGeneratedCredential({
+          facultyId: created.faculty_id,
+          email: created.email,
+          tempPassword: created.temp_password,
+        });
+      }
 
       // Automatically add new faculty to selected pool
       setSelectedInvigIds((prev) => [...prev, created.id]);
@@ -219,6 +242,7 @@ export default function RootInvigilatorsPage() {
         departmentCode: "CSE",
         designation: "Assistant Professor",
         phone: "",
+        password: "",
         autoAssignToRoomId: 0,
       });
       await loadData();
@@ -318,6 +342,26 @@ export default function RootInvigilatorsPage() {
     }
   };
 
+  const handleExportInvigilatorsXlsx = async () => {
+    if (isExportingXlsx) return;
+    setIsExportingXlsx(true);
+    try {
+      const blob = await api.invigilators.exportXlsx();
+      triggerBlobDownload(blob, `gkce_invigilators_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err: unknown) {
+      window.dispatchEvent(
+        new CustomEvent("gkce-notification-received", {
+          detail: {
+            title: "Export Failed",
+            body: err instanceof Error ? err.message : "Could not export invigilators to Excel.",
+          },
+        })
+      );
+    } finally {
+      setIsExportingXlsx(false);
+    }
+  };
+
   const handleAutoAssignDuties = async () => {
     if (selectedInvigIds.length === 0) {
       window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one faculty member to include in duty allocation." } }));
@@ -361,6 +405,32 @@ export default function RootInvigilatorsPage() {
 
   return (
     <div className="space-y-6">
+      {/* One-time generated credential notice */}
+      {generatedCredential && (
+        <div className="p-4 rounded-2xl bg-[#232730] border border-[#3F4756] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="space-y-1">
+            <p className="font-bold text-[#D4B483] flex items-center gap-1.5">
+              <KeyRound className="h-4 w-4" />
+              One-Time Faculty Temporary Password Generated (Shown Once)
+            </p>
+            <p className="text-[#9CA3AF]">
+              Faculty ID: <strong className="font-mono text-[#F3F4F6]">{generatedCredential.facultyId}</strong> · Email:{" "}
+              <span className="font-mono text-[#F3F4F6]">{generatedCredential.email}</span> · Password:{" "}
+              <code className="font-mono text-[#D4B483] bg-[#15171C] px-2 py-0.5 rounded border border-[#2E333D]">
+                {generatedCredential.tempPassword}
+              </code>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGeneratedCredential(null)}
+            className="apple-btn-secondary px-3 py-1.5 text-[11px] font-semibold shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -377,7 +447,33 @@ export default function RootInvigilatorsPage() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+          <button
+            type="button"
+            onClick={() => void handleExportInvigilatorsXlsx()}
+            disabled={isExportingXlsx || invigilators.length === 0}
+            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto disabled:opacity-50"
+          >
+            {isExportingXlsx ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC]" />
+            ) : (
+              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC]" />
+            )}
+            <span>{isExportingXlsx ? "Exporting..." : "Export Excel"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsImportModalOpen(true)}
+            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
+          >
+            <UploadCloud className="h-4 w-4 text-[#D4B483]" />
+            <span>Import Faculty</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#111318] text-[#D4B483] border border-[#3F4756]">
+              JSON · Excel · CSV
+            </span>
+          </button>
+
           <button
             onClick={handleAutoAssignDuties}
             disabled={isAssigning || selectedInvigIds.length === 0}
@@ -597,11 +693,11 @@ export default function RootInvigilatorsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
           {filtered.map((inv) => {
-            const isSelected = selectedInvigIds.includes(inv.id);
+            const isSelected = selectedInvigIdSet.has(inv.id);
             return (
               <div
                 key={inv.id}
-                className={`apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between space-y-4 transition-all hover:-translate-y-1 ${
+                className={`apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between space-y-4 transition-[transform,border-color,box-shadow,opacity] duration-200 hover:-translate-y-1 cv-auto ${
                   isSelected
                     ? "border-[#D4B483] bg-[#1A1D24] shadow-blue-500/5 ring-1 ring-[#D4B483]/30"
                     : "border-[#2E333D] bg-[#1A1D24] opacity-80"
@@ -752,7 +848,7 @@ export default function RootInvigilatorsPage() {
                   Quick Register Faculty Member
                 </h3>
                 <p className="text-xs text-[#9CA3AF] mt-0.5">
-                  Instant registration with default credentials (<code className="font-mono text-[#D4B483] bg-[#232730] px-1 py-0.5 rounded">Faculty@123</code>).
+                  Register a faculty invigilator account and optionally assign them to a hall.
                 </p>
               </div>
               <button
@@ -849,6 +945,18 @@ export default function RootInvigilatorsPage() {
                   placeholder="e.g. s.patel@gkce.edu.in"
                   value={newInv.email}
                   onChange={(e) => setNewInv({ ...newInv, email: e.target.value })}
+                  className="mt-1 w-full p-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-[#9CA3AF]">Temporary Password (Optional)</label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Enter initial password (or leave blank if auto-generated)"
+                  value={newInv.password}
+                  onChange={(e) => setNewInv({ ...newInv, password: e.target.value })}
                   className="mt-1 w-full p-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                 />
               </div>
@@ -1154,6 +1262,36 @@ export default function RootInvigilatorsPage() {
           </div>
         </div>
       )}
+
+      {/* Multi-Format Import Modal (CSV, JSON, Excel) */}
+      <BulkImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        title="Bulk Import Faculty Invigilators"
+        entityLabel="faculty invigilators"
+        columnsText="faculty_id, name, department, designation, email, phone, subjects_handled, password"
+        requiredHint="Required: faculty_id and name. Email auto-generates if omitted; optional password (>= 8 chars) is securely auto-generated if blank."
+        onUpload={(file) => api.invigilators.importFile(file)}
+        onDownloadTemplate={async (format) => {
+          const blob = await api.invigilators.downloadImportTemplate(format);
+          triggerBlobDownload(blob, `invigilators_sample_template.${format}`);
+        }}
+        onImportSuccess={() => loadData(false)}
+        credentialConfig={{
+          idField: "faculty_id",
+          idLabel: "Faculty ID",
+          csvFilenamePrefix: "gkce_invigilator_credentials",
+          xlsxFilenamePrefix: "gkce_invigilator_credentials",
+          onDownloadXlsx: (creds) =>
+            api.invigilators.downloadCredentialsXlsx(
+              creds.map((c) => ({
+                faculty_id: c.faculty_id || "",
+                email: c.email,
+                temp_password: c.temp_password,
+              }))
+            ),
+        }}
+      />
 
     </div>
   );

@@ -7,7 +7,7 @@ export function Footer({ className }: { className?: string }) {
   return (
     <footer
       className={cn(
-        "py-4 text-center z-30 bg-[#111318] border-t border-[#2E333D] mt-auto print:hidden transition-all duration-300",
+        "py-4 text-center z-30 bg-[#111318] border-t border-[#2E333D] mt-auto print:hidden transition-colors duration-200",
         className
       )}
     >

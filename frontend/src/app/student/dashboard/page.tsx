@@ -21,7 +21,6 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { api, ApiStudentDeskSlip } from "@/lib/api";
 import { useToast } from "@/components/ui/ToastProvider";
-import QRCode from "qrcode";
 
 function parseExamDateTime(dateStr?: string, timeSlot?: string): { start: Date | null; end: Date | null } {
   if (!dateStr) return { start: null, end: null };
@@ -82,11 +81,15 @@ export default function StudentDashboardPage() {
   useEffect(() => {
     let active = true;
     if (deskSlip?.qr_payload) {
-      QRCode.toDataURL(deskSlip.qr_payload, {
-        width: 180,
-        margin: 1,
-        color: { dark: "#D4B483", light: "#111318" },
-      })
+      const payload = deskSlip.qr_payload;
+      import("qrcode")
+        .then((mod) =>
+          mod.default.toDataURL(payload, {
+            width: 180,
+            margin: 1,
+            color: { dark: "#D4B483", light: "#111318" },
+          })
+        )
         .then((url) => { if (active) setQrDataUrl(url); })
         .catch((err) => console.error("QR generation failed", err));
     } else {

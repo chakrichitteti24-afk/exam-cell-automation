@@ -678,7 +678,7 @@ export function AdminAssistantChatbot() {
           onClick={() => setIsOpen(true)}
           aria-label="Open Exam Cell AI Assistant"
           className={cn(
-            "fixed right-5 z-30 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#1A1D24] hover:bg-[#232730] text-[#F3F4F6] border border-[#D4B483]/50 shadow-2xl shadow-black/60 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 group",
+            "fixed right-5 z-30 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#1A1D24] hover:bg-[#232730] text-[#F3F4F6] border border-[#D4B483]/50 shadow-2xl shadow-black/60 transition-[transform,background-color,bottom] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:scale-95 group",
             isSwapActive ? "bottom-24" : "bottom-20"
           )}
         >
@@ -702,7 +702,7 @@ export function AdminAssistantChatbot() {
         <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs animate-fade-in">
           <div
             className={cn(
-              "h-full w-full bg-[#111318] border-l border-[#2E333D] shadow-2xl flex flex-col transition-all duration-200",
+              "h-full w-full bg-[#111318] border-l border-[#2E333D] shadow-2xl flex flex-col animate-drawer-in transition-[max-width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
               isExpanded ? "max-w-3xl" : "max-w-lg"
             )}
           >

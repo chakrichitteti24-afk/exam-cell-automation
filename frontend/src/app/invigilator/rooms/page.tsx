@@ -12,7 +12,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
-import { api, ApiDutyAssignment, ApiRoom, mapApiMatrixToRoomMatrix } from "@/lib/api";
+import { api, ApiDutyAssignment, ApiRoom, isAbortError, mapApiMatrixToRoomMatrix } from "@/lib/api";
 import { RoomSeatingMatrix, StudentAllocation } from "@/types";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -59,22 +59,25 @@ function InvigilatorRoomsContent() {
   }, [queryRoomId, toast]);
 
   useEffect(() => {
-    let active = true;
+    if (!selectedRoomId || duties.length === 0) return;
+    const controller = new AbortController();
 
     async function fetchMatrixForRoom() {
-      if (!selectedRoomId || duties.length === 0) return;
-
       const relevantDuty = duties.find((d) => d.room_id === selectedRoomId) ?? duties[0];
       const examId = relevantDuty.exam_id;
 
       try {
-        const apiMatrix = await api.allocation.getRoomMatrix(selectedRoomId, examId);
-        if (!active) return;
+        const apiMatrix = await api.allocation.getRoomMatrix(
+          selectedRoomId!,
+          examId,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
         setMatrix(mapApiMatrixToRoomMatrix(apiMatrix, examId));
         setIsAccessDenied(false);
         setAccessDeniedMessage("");
       } catch (err: unknown) {
-        if (!active) return;
+        if (controller.signal.aborted || isAbortError(err)) return;
         const error = err instanceof Error ? (err as unknown as { status?: number; message?: string }) : null;
         const msg =
           error && ((error as { status?: number }).status === 403 || (error.message && error.message.includes("Access Denied")))
@@ -93,7 +96,7 @@ function InvigilatorRoomsContent() {
 
     fetchMatrixForRoom();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [selectedRoomId, duties, toast]);
 

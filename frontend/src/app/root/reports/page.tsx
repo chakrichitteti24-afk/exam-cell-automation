@@ -8,6 +8,7 @@ import {
   ApiInvigilator,
   ApiRoom,
   ApiExam,
+  isAbortError,
   mapApiMatrixToRoomMatrix,
 } from "@/lib/api";
 import { RoomSeatingMatrix } from "@/types";
@@ -55,14 +56,22 @@ export default function RootReportsPage() {
     loadMeta();
   }, [toast]);
 
-  // Fetch door notice when room or exam changes
+  // Fetch door notice when room or exam changes (cancels stale requests on rapid switches)
   useEffect(() => {
+    if (!selectedRoomId || !selectedExamId) return;
+    const controller = new AbortController();
     async function loadNotice() {
-      if (!selectedRoomId || !selectedExamId) return;
       try {
-        const notice = await api.allocation.getDoorNotice(selectedRoomId, selectedExamId);
-        setDoorNotice(notice);
+        const notice = await api.allocation.getDoorNotice(
+          selectedRoomId!,
+          selectedExamId!,
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setDoorNotice(notice);
+        }
       } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
         setDoorNotice(null);
         toast({
           title: "Door Notice Unavailable",
@@ -72,18 +81,27 @@ export default function RootReportsPage() {
       }
     }
     loadNotice();
+    return () => controller.abort();
   }, [selectedRoomId, selectedExamId, toast]);
 
   // Fetch 2D Seating Grid Matrix when in GRID mode
   useEffect(() => {
+    if (!selectedRoomId || !selectedExamId) return;
+    if (activeReport !== "GRID") return;
+    const controller = new AbortController();
     async function loadGrid() {
-      if (!selectedRoomId || !selectedExamId) return;
-      if (activeReport !== "GRID") return;
       setIsLoadingGrid(true);
       try {
-        const apiMatrix = await api.allocation.getRoomMatrix(selectedRoomId, selectedExamId);
-        setGridMatrix(mapApiMatrixToRoomMatrix(apiMatrix, selectedExamId));
+        const apiMatrix = await api.allocation.getRoomMatrix(
+          selectedRoomId!,
+          selectedExamId!,
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setGridMatrix(mapApiMatrixToRoomMatrix(apiMatrix, selectedExamId!));
+        }
       } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
         setGridMatrix(null);
         toast({
           title: "Seating Grid Unavailable",
@@ -91,10 +109,13 @@ export default function RootReportsPage() {
           variant: "warning",
         });
       } finally {
-        setIsLoadingGrid(false);
+        if (!controller.signal.aborted) {
+          setIsLoadingGrid(false);
+        }
       }
     }
     loadGrid();
+    return () => controller.abort();
   }, [selectedRoomId, selectedExamId, activeReport, toast]);
 
   const currentRoomIdx = rooms.findIndex((r) => r.id === selectedRoomId);

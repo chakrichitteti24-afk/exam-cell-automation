@@ -25,11 +25,12 @@ class Student(Base):
     semester: Mapped[int] = mapped_column(Integer, default=5)
     section: Mapped[str] = mapped_column(String(10), default="A")
     academic_year: Mapped[str] = mapped_column(String(50), default="2026-2027")
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     phone: Mapped[str] = mapped_column(String(50), default="")
 
     __table_args__ = (
         Index('ix_student_semester', 'semester'),
+        Index('ix_student_dept_sem', 'department_id', 'semester'),
     )
 
     # Relationships
@@ -48,7 +49,7 @@ class Invigilator(Base):
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), nullable=False, index=True)
     designation: Mapped[str] = mapped_column(String(100), default="Assistant Professor")
     phone: Mapped[str] = mapped_column(String(50), default="")
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     subjects_handled: Mapped[str] = mapped_column(String(255), default="")
 
     # Relationships

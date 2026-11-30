@@ -51,12 +51,11 @@ def generate_seating_allocation(
     except ValueError as e:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
+    except Exception:
         db.rollback()
-        print(f"[ALLOCATION ERROR] Internal allocation failure: {e}")
         raise HTTPException(
-            status_code=400,
-            detail=f"Seating allocation failed: {e}"
+            status_code=500,
+            detail="Seating allocation failed due to an unexpected internal error."
         )
 
 @router.get("/room/{room_id}/exam/{exam_id}", response_model=RoomSeatingMatrixResponse)
@@ -76,27 +75,30 @@ def get_room_seating_matrix(
     if current_user.role not in ["ROOT", "INVIGILATOR"]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
-    # Base Exam & Concurrent Session Exam IDs
+    # Base Exam & Concurrent Session Exams (fetched once)
     base_exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+    concurrent_exams = [base_exam] if base_exam else []
     concurrent_exam_ids = [exam_id]
     if base_exam:
         session_exams = db.execute(
-            select(Exam.id).where(
+            select(Exam).where(
                 Exam.exam_date == base_exam.exam_date,
                 Exam.session == base_exam.session
             )
         ).scalars().all()
         if session_exams:
-            concurrent_exam_ids = list(session_exams)
+            concurrent_exams = list(session_exams)
+            concurrent_exam_ids = [e.id for e in concurrent_exams]
+    exam_map = {e.id: e for e in concurrent_exams}
 
     # If Invigilator, verify room assignment sandbox
     if current_user.role == "INVIGILATOR":
         inv = db.execute(select(Invigilator).where(Invigilator.user_id == current_user.id)).scalar_one_or_none()
         if not inv:
             raise HTTPException(status_code=403, detail="Invigilator profile not found.")
-        
+
         assignment = db.execute(
-            select(InvigilatorAllocation).where(
+            select(InvigilatorAllocation.id).where(
                 InvigilatorAllocation.invigilator_id == inv.id,
                 InvigilatorAllocation.exam_id.in_(concurrent_exam_ids),
                 InvigilatorAllocation.room_id == room_id
@@ -112,60 +114,54 @@ def get_room_seating_matrix(
     if not room:
         raise HTTPException(status_code=404, detail="Room not found.")
 
-    benches = db.execute(
-        select(Bench).where(Bench.room_id == room.id).order_by(Bench.bench_number)
-    ).scalars().all()
-    bench_ids = [b.id for b in benches]
-
-    # Bulk fetch seats
-    all_seats = []
-    if bench_ids:
-        all_seats = db.execute(
-            select(Seat).where(Seat.bench_id.in_(bench_ids)).order_by(Seat.bench_id, Seat.seat_number)
-        ).scalars().all()
-        
     from collections import defaultdict
+    bench_seat_rows = db.execute(
+        select(Bench, Seat)
+        .outerjoin(Seat, Seat.bench_id == Bench.id)
+        .where(Bench.room_id == room.id)
+        .order_by(Bench.bench_number, Seat.seat_number)
+    ).all()
+
+    benches = []
+    seen_bench_ids = set()
     seat_map = defaultdict(list)
-    for seat in all_seats:
-        seat_map[seat.bench_id].append(seat)
+    for b, seat in bench_seat_rows:
+        if b.id not in seen_bench_ids:
+            seen_bench_ids.add(b.id)
+            benches.append(b)
+        if seat is not None:
+            seat_map[b.id].append(seat)
 
-    # Check total allocation count for concurrent_exam_ids; if 0, return empty matrix (no stale fallback)
-    total_session_allocs = db.execute(
-        select(func.count(StudentAllocation.id)).where(
-            StudentAllocation.exam_id.in_(concurrent_exam_ids)
+    # Single joined query for allocations, students, department codes, and attendance status
+    from sqlalchemy import and_
+    alloc_rows = db.execute(
+        select(StudentAllocation, Student, Department.code, AttendanceRecord.status)
+        .join(Student, Student.id == StudentAllocation.student_id)
+        .outerjoin(Department, Department.id == Student.department_id)
+        .outerjoin(
+            AttendanceRecord,
+            and_(
+                AttendanceRecord.exam_id == StudentAllocation.exam_id,
+                AttendanceRecord.student_id == StudentAllocation.student_id,
+            ),
         )
-    ).scalar() or 0
-
-    # Bulk fetch allocations for this room and concurrent exams
-    if total_session_allocs > 0:
-        allocs = db.execute(
-            select(StudentAllocation).where(
-                StudentAllocation.room_id == room.id,
-                StudentAllocation.exam_id.in_(concurrent_exam_ids)
-            )
-        ).scalars().all()
-    else:
-        allocs = []
-    alloc_map = {a.seat_id: a for a in allocs}
-
-    # Bulk fetch related data
-    student_ids = [a.student_id for a in allocs]
-    students = db.execute(select(Student).where(Student.id.in_(student_ids))).scalars().all() if student_ids else []
-    student_map = {s.id: s for s in students}
-
-    all_depts = db.execute(select(Department)).scalars().all()
-    dept_map = {d.id: d.code for d in all_depts}
-
-    all_exams = db.execute(select(Exam).where(Exam.id.in_(concurrent_exam_ids))).scalars().all()
-    exam_map = {e.id: e for e in all_exams}
-
-    att_records = db.execute(
-        select(AttendanceRecord).where(
-            AttendanceRecord.student_id.in_(student_ids),
-            AttendanceRecord.exam_id.in_(concurrent_exam_ids)
+        .where(
+            StudentAllocation.room_id == room.id,
+            StudentAllocation.exam_id.in_(concurrent_exam_ids),
         )
-    ).scalars().all() if student_ids else []
-    att_map = {(att.exam_id, att.student_id): att for att in att_records}
+    ).all()
+
+    alloc_map = {}
+    student_map = {}
+    dept_map = {}
+    att_status_map = {}
+    for alloc, st, d_code, att_status in alloc_rows:
+        alloc_map[alloc.seat_id] = alloc
+        student_map[st.id] = st
+        if d_code:
+            dept_map[st.department_id] = d_code
+        if att_status:
+            att_status_map[(alloc.exam_id, st.id)] = att_status
 
     bench_seating_list: List[BenchSeating] = []
     dept_breakdown: Dict[str, int] = {}
@@ -186,7 +182,7 @@ def get_room_seating_matrix(
                 dept_breakdown[dept_code] = dept_breakdown.get(dept_code, 0) + 1
                 
                 cand_exam1 = exam_map.get(alloc1.exam_id)
-                att = att_map.get((alloc1.exam_id, st.id)) if st else None
+                att_status1 = att_status_map.get((alloc1.exam_id, st.id), "PRESENT") if st else "PRESENT"
 
                 s1_student = SeatStudent(
                     student_id=st.id if st else 0,
@@ -196,7 +192,7 @@ def get_room_seating_matrix(
                     seat_id=seats[0].id,
                     seat_number=1,
                     seat_label=seats[0].seat_label,
-                    attendance_status=att.status if att else "PRESENT",
+                    attendance_status=att_status1,
                     subject_code=cand_exam1.subject_code if cand_exam1 else None,
                     subject_name=cand_exam1.subject_name if cand_exam1 else None,
                     exam_id=alloc1.exam_id
@@ -210,7 +206,7 @@ def get_room_seating_matrix(
                 dept_breakdown[dept_code2] = dept_breakdown.get(dept_code2, 0) + 1
 
                 cand_exam2 = exam_map.get(alloc2.exam_id)
-                att2 = att_map.get((alloc2.exam_id, st2.id)) if st2 else None
+                att_status2 = att_status_map.get((alloc2.exam_id, st2.id), "PRESENT") if st2 else "PRESENT"
 
                 s2_student = SeatStudent(
                     student_id=st2.id if st2 else 0,
@@ -220,7 +216,7 @@ def get_room_seating_matrix(
                     seat_id=seats[1].id,
                     seat_number=2,
                     seat_label=seats[1].seat_label,
-                    attendance_status=att2.status if att2 else "PRESENT",
+                    attendance_status=att_status2,
                     subject_code=cand_exam2.subject_code if cand_exam2 else None,
                     subject_name=cand_exam2.subject_name if cand_exam2 else None,
                     exam_id=alloc2.exam_id
@@ -285,63 +281,57 @@ def get_my_desk_slip(
     """
     Return digital desk slip(s) for the authenticated student.
     Guarantees isolation: students cannot access anyone else's allocation.
-    Bulk-fetches all related models to eliminate N+1 latency.
+    Executes in 3 joined SQL queries to eliminate N+1 latency under high student concurrency.
     """
-    student = db.execute(select(Student).where(Student.user_id == current_user.id)).scalar_one_or_none()
-    if not student:
+    st_row = db.execute(
+        select(Student, Department.code)
+        .outerjoin(Department, Department.id == Student.department_id)
+        .where(Student.user_id == current_user.id)
+    ).first()
+    if not st_row:
         raise HTTPException(status_code=404, detail="Student profile not found.")
+    student, student_dept_code = st_row
 
-    # Find all allocations for student
-    allocs = db.execute(
-        select(StudentAllocation).where(StudentAllocation.student_id == student.id)
-    ).scalars().all()
-    if not allocs:
+    # 2. Fetch all allocations for this student joined with Exam, Room, Bench, and Seat
+    alloc_rows = db.execute(
+        select(StudentAllocation, Exam, Room, Bench, Seat)
+        .join(Exam, Exam.id == StudentAllocation.exam_id)
+        .join(Room, Room.id == StudentAllocation.room_id)
+        .join(Bench, Bench.id == StudentAllocation.bench_id)
+        .join(Seat, Seat.id == StudentAllocation.seat_id)
+        .where(StudentAllocation.student_id == student.id)
+    ).all()
+    if not alloc_rows:
         return []
 
-    exam_ids = list({a.exam_id for a in allocs})
-    room_ids = list({a.room_id for a in allocs})
-    bench_ids = list({a.bench_id for a in allocs})
-    seat_ids = list({a.seat_id for a in allocs})
+    bench_ids = list({alloc.bench_id for alloc, _, _, _, _ in alloc_rows})
 
-    # Bulk fetch entities
-    exams = {e.id: e for e in db.execute(select(Exam).where(Exam.id.in_(exam_ids))).scalars().all()}
-    rooms = {r.id: r for r in db.execute(select(Room).where(Room.id.in_(room_ids))).scalars().all()}
-    benches = {b.id: b for b in db.execute(select(Bench).where(Bench.id.in_(bench_ids))).scalars().all()}
-    seats = {s.id: s for s in db.execute(select(Seat).where(Seat.id.in_(seat_ids))).scalars().all()}
-    dept = db.execute(select(Department).where(Department.id == student.department_id)).scalar_one_or_none()
-
-    # Bulk fetch potential bench partners
-    partner_allocs = db.execute(
-        select(StudentAllocation).where(
-            StudentAllocation.bench_id.in_(bench_ids),
-            StudentAllocation.student_id != student.id
-        )
-    ).scalars().all()
-
-    partner_st_ids = [p.student_id for p in partner_allocs]
-    partner_students = {s.id: s for s in db.execute(select(Student).where(Student.id.in_(partner_st_ids))).scalars().all()} if partner_st_ids else {}
-
-    partner_exam_ids = list({p.exam_id for p in partner_allocs})
-    partner_exams = {e.id: e for e in db.execute(select(Exam).where(Exam.id.in_(partner_exam_ids))).scalars().all()} if partner_exam_ids else {}
-
-    # Key partner allocations strictly by (exam_date, session, bench_id) to prevent cross-session / cross-date leakage
+    # 3. Fetch bench partner metadata in a single joined query (only if MID allocations exist)
+    has_mid = any((getattr(ex, "exam_type", "MID") or "MID") != "SEM" for _, ex, _, _, _ in alloc_rows)
     partner_by_session_bench = {}
-    for p in partner_allocs:
-        p_exam = partner_exams.get(p.exam_id)
-        if p_exam:
-            partner_by_session_bench[(p_exam.exam_date, p_exam.session, p.bench_id)] = p
-
-    all_depts = {d.id: d.code for d in db.execute(select(Department)).scalars().all()}
+    if has_mid and bench_ids:
+        partner_rows = db.execute(
+            select(
+                StudentAllocation.bench_id,
+                Exam.exam_date,
+                Exam.session,
+                Exam.subject_code,
+                Exam.subject_name,
+                Department.code,
+            )
+            .join(Exam, Exam.id == StudentAllocation.exam_id)
+            .join(Student, Student.id == StudentAllocation.student_id)
+            .outerjoin(Department, Department.id == Student.department_id)
+            .where(
+                StudentAllocation.bench_id.in_(bench_ids),
+                StudentAllocation.student_id != student.id,
+            )
+        ).all()
+        for p_bench_id, p_date, p_sess, p_sub_code, p_sub_name, p_dept_code in partner_rows:
+            partner_by_session_bench[(p_date, p_sess, p_bench_id)] = (p_dept_code, p_sub_code, p_sub_name)
 
     slips: List[StudentDeskSlipResponse] = []
-    for alloc in allocs:
-        exam = exams.get(alloc.exam_id)
-        room = rooms.get(alloc.room_id)
-        bench = benches.get(alloc.bench_id)
-        seat = seats.get(alloc.seat_id)
-        if not (exam and room and bench and seat):
-            continue
-
+    for alloc, exam, room, bench, seat in alloc_rows:
         partner_dept_code = None
         partner_sub_code = None
         partner_sub_name = None
@@ -350,15 +340,9 @@ def get_my_desk_slip(
         if exam_type == "SEM":
             partner_sub_name = "Single-Seater Policy (Semester Examination)"
         else:
-            partner_alloc = partner_by_session_bench.get((exam.exam_date, exam.session, alloc.bench_id))
-            if partner_alloc:
-                partner_st = partner_students.get(partner_alloc.student_id)
-                if partner_st:
-                    partner_dept_code = all_depts.get(partner_st.department_id)
-                partner_ex = partner_exams.get(partner_alloc.exam_id)
-                if partner_ex:
-                    partner_sub_code = partner_ex.subject_code
-                    partner_sub_name = partner_ex.subject_name
+            p_info = partner_by_session_bench.get((exam.exam_date, exam.session, alloc.bench_id))
+            if p_info:
+                partner_dept_code, partner_sub_code, partner_sub_name = p_info
 
         qr_payload = f"GKCE-HALLTICKET:{student.roll_number}:{exam.subject_code}:ROOM{room.room_number}:BENCH{bench.bench_number}:SEAT{seat.seat_number}"
 
@@ -367,7 +351,7 @@ def get_my_desk_slip(
                 student_id=student.id,
                 roll_number=student.roll_number,
                 student_name=student.name,
-                department_code=dept.code if dept else "N/A",
+                department_code=student_dept_code or "N/A",
                 semester=student.semester,
                 academic_year=student.academic_year,
                 exam_id=exam.id,
@@ -440,51 +424,46 @@ def get_door_notice_report(
                 detail=f"Access Denied: You are not authorized to view the door notice for Room ID {room_id}."
             )
 
-    allocs = db.execute(
-        select(StudentAllocation).where(
-            StudentAllocation.room_id == room.id,
-            StudentAllocation.exam_id.in_(concurrent_exam_ids)
+    alloc_rows = db.execute(
+        select(
+            StudentAllocation.bench_id,
+            Student.roll_number,
+            Student.name,
+            Department.code,
+            Bench.bench_number,
+            Seat.seat_number,
+            Exam.subject_code,
         )
-    ).scalars().all()
+        .join(Student, Student.id == StudentAllocation.student_id)
+        .outerjoin(Department, Department.id == Student.department_id)
+        .outerjoin(Bench, Bench.id == StudentAllocation.bench_id)
+        .outerjoin(Seat, Seat.id == StudentAllocation.seat_id)
+        .outerjoin(Exam, Exam.id == StudentAllocation.exam_id)
+        .where(
+            StudentAllocation.room_id == room.id,
+            StudentAllocation.exam_id.in_(concurrent_exam_ids),
+        )
+    ).all()
 
     students_list: List[DoorNoticeStudent] = []
     benches_used = set()
     question_paper_breakdown: Dict[str, int] = {}
 
-    if allocs:
-        student_ids = list({a.student_id for a in allocs})
-        bench_ids = list({a.bench_id for a in allocs})
-        seat_ids = list({a.seat_id for a in allocs})
-
-        students_map = {s.id: s for s in db.execute(select(Student).where(Student.id.in_(student_ids))).scalars().all()}
-        benches_map = {b.id: b for b in db.execute(select(Bench).where(Bench.id.in_(bench_ids))).scalars().all()}
-        seats_map = {s.id: s for s in db.execute(select(Seat).where(Seat.id.in_(seat_ids))).scalars().all()}
-        cand_exams_map = {e.id: e for e in db.execute(select(Exam).where(Exam.id.in_(concurrent_exam_ids))).scalars().all()}
-        all_depts_map = {d.id: d.code for d in db.execute(select(Department)).scalars().all()}
-
-        for a in allocs:
-            st = students_map.get(a.student_id)
-            dept_code = all_depts_map.get(st.department_id, "GEN") if st else "GEN"
-            bench = benches_map.get(a.bench_id)
-            seat = seats_map.get(a.seat_id)
-            cand_exam = cand_exams_map.get(a.exam_id)
-
-            if bench:
-                benches_used.add(bench.id)
-
-            sub_code = cand_exam.subject_code if cand_exam else "EXAM"
-            question_paper_breakdown[sub_code] = question_paper_breakdown.get(sub_code, 0) + 1
-
-            students_list.append(
-                DoorNoticeStudent(
-                    seat_number=seat.seat_number if seat else 1,
-                    bench_number=bench.bench_number if bench else 1,
-                    roll_number=st.roll_number if st else "",
-                    name=st.name if st else "",
-                    department=dept_code,
-                    subject_code=sub_code
-                )
+    for bench_id, roll_no, st_name, dept_code, bench_num, seat_num, sub_code in alloc_rows:
+        if bench_id:
+            benches_used.add(bench_id)
+        sub_label = sub_code or "EXAM"
+        question_paper_breakdown[sub_label] = question_paper_breakdown.get(sub_label, 0) + 1
+        students_list.append(
+            DoorNoticeStudent(
+                seat_number=seat_num or 1,
+                bench_number=bench_num or 1,
+                roll_number=roll_no or "",
+                name=st_name or "",
+                department=dept_code or "GEN",
+                subject_code=sub_label,
             )
+        )
 
     # Sort students by bench_number, seat_number
     students_list.sort(key=lambda s: (s.bench_number, s.seat_number))
@@ -519,15 +498,23 @@ def get_allocation_global_summary(
 ):
     """
     Return global statistics on examination seating allocations.
-    Uses ultra-fast SQL aggregation instead of loading all rows.
+    Uses SQL aggregation without transferring allocation rows into Python.
     Restricted strictly to ROOT administrators.
     """
-    total_students_allocated = db.execute(select(func.count(StudentAllocation.id))).scalar() or 0
-    total_students_enrolled = db.execute(select(func.count(Student.id))).scalar() or 0
-    total_active_exams = db.execute(
-        select(func.count(Exam.id)).where(Exam.status == "ACTIVE")
-    ).scalar() or 0
-    total_rooms_available = db.execute(select(func.count(Room.id))).scalar() or 0
+    from sqlalchemy import case
+    counts_row = db.execute(
+        select(
+            select(func.count(StudentAllocation.id)).scalar_subquery().label("total_allocated"),
+            select(func.count(Student.id)).scalar_subquery().label("total_enrolled"),
+            select(func.count(Exam.id)).where(Exam.status == "ACTIVE").scalar_subquery().label("active_exams"),
+            select(func.count(Room.id)).scalar_subquery().label("total_rooms"),
+        )
+    ).mappings().one()
+
+    total_students_allocated = int(counts_row["total_allocated"] or 0)
+    total_students_enrolled = int(counts_row["total_enrolled"] or 0)
+    total_active_exams = int(counts_row["active_exams"] or 0)
+    total_rooms_available = int(counts_row["total_rooms"] or 0)
 
     # Room occupancy via SQL aggregation
     occupancy_rows = db.execute(
@@ -537,35 +524,51 @@ def get_allocation_global_summary(
     room_occupancy: Dict[int, int] = {row[0]: row[1] for row in occupancy_rows}
     total_rooms_utilized = len(room_occupancy)
 
-    # Compute actual branch-mixing & SEM single-seater compliance across occupied benches
+    # Compute branch-mixing & SEM single-seater compliance in SQL via 1-row outer aggregate
     compliance = 0.0
     if total_students_allocated > 0:
-        from collections import defaultdict
-        alloc_rows = db.execute(
+        from sqlalchemy import and_, or_
+        bench_subq = (
             select(
-                StudentAllocation.bench_id,
-                Student.department_id,
-                Exam.exam_date,
-                Exam.session,
-                Exam.exam_type,
+                func.count(StudentAllocation.id).label("occ_cnt"),
+                func.count(func.distinct(Student.department_id)).label("dept_cnt"),
+                func.max(
+                    case(
+                        (func.upper(func.coalesce(Exam.exam_type, "MID")) == "SEM", 1),
+                        else_=0,
+                    )
+                ).label("has_sem"),
             )
             .join(Student, Student.id == StudentAllocation.student_id)
             .join(Exam, Exam.id == StudentAllocation.exam_id)
-        ).all()
-        benches_grouped: Dict[tuple, List[tuple]] = defaultdict(list)
-        for bench_id, dept_id, ex_date, ex_session, ex_type in alloc_rows:
-            benches_grouped[(ex_date, ex_session, bench_id)].append((dept_id, (ex_type or "MID").upper()))
-
-        occupied_benches = len(benches_grouped)
-        compliant_benches = 0
-        for entries in benches_grouped.values():
-            if len(entries) == 1:
-                compliant_benches += 1
-            else:
-                has_sem = any(ex_t == "SEM" for _, ex_t in entries)
-                dept_ids = [d_id for d_id, _ in entries]
-                if not has_sem and len(set(dept_ids)) == len(dept_ids):
-                    compliant_benches += 1
+            .group_by(Exam.exam_date, Exam.session, StudentAllocation.bench_id)
+            .subquery()
+        )
+        occupied_benches, compliant_benches = db.execute(
+            select(
+                func.count().label("occupied_benches"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                or_(
+                                    bench_subq.c.occ_cnt == 1,
+                                    and_(
+                                        bench_subq.c.has_sem == 0,
+                                        bench_subq.c.dept_cnt == bench_subq.c.occ_cnt,
+                                    ),
+                                ),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ).label("compliant_benches"),
+            )
+        ).one()
+        occupied_benches = int(occupied_benches or 0)
+        compliant_benches = int(compliant_benches or 0)
         compliance = round((compliant_benches / occupied_benches) * 100.0, 1) if occupied_benches > 0 else 0.0
 
     return {

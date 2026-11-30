@@ -1,12 +1,11 @@
 from typing import List, Dict, Any
-import io
-import json
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from app.db.session import get_db
 from app.api.deps import require_role
+from app.core.upload_utils import parse_tabular_upload, sanitize_csv_field
 from app.models.user import User
 from app.models.infrastructure import Room, Bench, Seat
 from app.models.academic import Invigilator
@@ -21,32 +20,34 @@ def list_rooms(
     current_user: User = Depends(require_role(["ROOT", "INVIGILATOR"]))
 ):
     """
-    List all examination halls.
+    List all examination halls with bench counts in a single SQL query.
     """
-    rooms = db.execute(select(Room).order_by(Room.block, Room.room_number)).scalars().all()
-    
     from sqlalchemy import func
-    bench_data = db.execute(
-        select(Bench.room_id, func.count(Bench.id)).group_by(Bench.room_id)
+    bench_subq = (
+        select(Bench.room_id, func.count(Bench.id).label("b_cnt"))
+        .group_by(Bench.room_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Room, func.coalesce(bench_subq.c.b_cnt, 0))
+        .outerjoin(bench_subq, bench_subq.c.room_id == Room.id)
+        .order_by(Room.block, Room.room_number)
     ).all()
-    bench_map = {row[0]: row[1] for row in bench_data}
 
-    results = []
-    for r in rooms:
-        results.append(
-            RoomResponse(
-                id=r.id,
-                room_number=r.room_number,
-                block=r.block,
-                floor=r.floor,
-                total_benches=r.total_benches,
-                seats_per_bench=r.seats_per_bench,
-                capacity=r.capacity,
-                status=r.status,
-                benches_count=bench_map.get(r.id, 0)
-            )
+    return [
+        RoomResponse(
+            id=r.id,
+            room_number=r.room_number,
+            block=r.block,
+            floor=r.floor,
+            total_benches=r.total_benches,
+            seats_per_bench=r.seats_per_bench,
+            capacity=r.capacity,
+            status=r.status,
+            benches_count=int(b_cnt or 0),
         )
-    return results
+        for r, b_cnt in rows
+    ]
 
 @router.get("/{room_id}", response_model=RoomLayoutResponse)
 def get_room_layout(
@@ -81,22 +82,23 @@ def get_room_layout(
     if not room:
         raise HTTPException(status_code=404, detail="Room not found.")
 
-    benches = db.execute(
-        select(Bench).where(Bench.room_id == room.id).order_by(Bench.bench_number)
-    ).scalars().all()
-    bench_ids = [b.id for b in benches]
-
-    # Pre-fetch all seats for these benches
-    all_seats = []
-    if bench_ids:
-        all_seats = db.execute(
-            select(Seat).where(Seat.bench_id.in_(bench_ids)).order_by(Seat.bench_id, Seat.seat_number)
-        ).scalars().all()
-        
     from collections import defaultdict
+    bench_seat_rows = db.execute(
+        select(Bench, Seat)
+        .outerjoin(Seat, Seat.bench_id == Bench.id)
+        .where(Bench.room_id == room.id)
+        .order_by(Bench.bench_number, Seat.seat_number)
+    ).all()
+
+    benches = []
+    seen_bench_ids = set()
     seat_map = defaultdict(list)
-    for seat in all_seats:
-        seat_map[seat.bench_id].append(seat)
+    for b, seat in bench_seat_rows:
+        if b.id not in seen_bench_ids:
+            seen_bench_ids.add(b.id)
+            benches.append(b)
+        if seat is not None:
+            seat_map[b.id].append(seat)
 
     bench_infos = []
     for b in benches:
@@ -257,49 +259,11 @@ def import_rooms_from_file(
     Bulk import examination halls from JSON, Excel (.xlsx, .xls), or CSV (.csv).
     Automatically creates rooms, 4xN benches, and seat slots.
     """
-    filename = file.filename.lower() if file.filename else ""
-    is_csv = filename.endswith(".csv")
-    is_excel = filename.endswith(".xlsx") or filename.endswith(".xls")
-    is_json = filename.endswith(".json")
-
-    if not (is_csv or is_excel or is_json):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file format. Supported file types: JSON (.json), Excel (.xlsx, .xls), and CSV (.csv)."
-        )
-
-    max_bytes = 5 * 1024 * 1024
-    contents = file.file.read(max_bytes + 1)
-    if len(contents) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File exceeds maximum allowed size of 5MB."
-        )
-    try:
-        if is_json:
-            parsed = json.loads(contents.decode("utf-8-sig"))
-            if isinstance(parsed, dict):
-                for key in ["rooms", "halls", "records", "data", "items"]:
-                    if key in parsed and isinstance(parsed[key], list):
-                        parsed = parsed[key]
-                        break
-                else:
-                    for val in parsed.values():
-                        if isinstance(val, list):
-                            parsed = val
-                            break
-            if not isinstance(parsed, list):
-                raise ValueError("JSON file must contain an array of room objects.")
-            df = pd.DataFrame(parsed)
-        elif is_excel:
-            df = pd.read_excel(io.BytesIO(contents))
-        else:
-            df = pd.read_csv(io.BytesIO(contents))
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to parse file: {str(e)}"
-        )
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=["rooms", "halls", "records", "data", "items"],
+        entity_label="room objects",
+    )
 
     col_mapping = {
         "room": "room_number",
@@ -336,17 +300,17 @@ def import_rooms_from_file(
 
     for idx, row in df.iterrows():
         try:
-            r_num = str(row.get("room_number", "")).strip()
+            r_num = sanitize_csv_field(str(row.get("room_number", "")).strip())
             if not r_num or r_num.lower() == "nan":
                 skipped += 1
                 continue
 
-            blk = str(row.get("block", "Block A")).strip()
+            blk = sanitize_csv_field(str(row.get("block", "Block A")).strip())
             if not blk or blk.lower() == "nan":
                 blk = "Block A"
 
             flr = row.get("floor", "1st Floor")
-            flr_str = str(flr).strip() if pd.notna(flr) else "1st Floor"
+            flr_str = sanitize_csv_field(str(flr).strip()) if pd.notna(flr) else "1st Floor"
             if flr_str.isdigit():
                 n = int(flr_str)
                 sfx = "th" if 11 <= (n % 100) <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
@@ -357,6 +321,10 @@ def import_rooms_from_file(
             if b_count <= 0 or b_count > 100:
                 skipped += 1
                 errors.append(f"Row {idx+2}: Room {r_num} total_benches ({b_count}) must be between 1 and 100 — skipped.")
+                continue
+            if s_count < 1 or s_count > 4:
+                skipped += 1
+                errors.append(f"Row {idx+2}: Room {r_num} seats_per_bench ({s_count}) must be between 1 and 4 — skipped.")
                 continue
 
             # Check duplicate against DB and current batch
@@ -378,8 +346,8 @@ def import_rooms_from_file(
             pending_rooms.append(room)
             pending_room_specs.append((b_count, s_count))
             imported += 1
-        except Exception as e:
-            errors.append(f"Row {idx+2}: {str(e)}")
+        except Exception:
+            errors.append(f"Row {idx+2}: Invalid room row data.")
             skipped += 1
 
     # H4: Bulk insert rooms, then benches, then seats

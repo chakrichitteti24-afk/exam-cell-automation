@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,12 @@ import {
   Menu,
   Search,
 } from "lucide-react";
-import { CommandPalette } from "@/components/ui/CommandPalette";
+
+const CommandPalette = dynamic(
+  () =>
+    import("@/components/ui/CommandPalette").then((mod) => mod.CommandPalette),
+  { ssr: false }
+);
 
 interface NavbarProps {
   onToggleSidebar?: () => void;
@@ -63,7 +69,7 @@ export function Navbar({
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/95 backdrop-blur-xl border-b border-[#2E333D] print:hidden transition-all duration-300">
+      <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/95 backdrop-blur-xl border-b border-[#2E333D] print:hidden transition-colors duration-200">
       {/* Container dynamically constrained to max-w-7xl for standalone views and edge-to-edge for sidebar views */}
       <div
         className={cn(
@@ -77,7 +83,7 @@ export function Navbar({
             <button
               onClick={onToggleSidebar}
               type="button"
-              className="flex md:hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] text-[#9CA3AF] hover:text-[#F3F4F6] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 touch-target"
+              className="flex md:hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] text-[#9CA3AF] hover:text-[#F3F4F6] transition-[background-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 touch-target"
               aria-label="Toggle Navigation Menu"
               title="Toggle Menu"
             >
@@ -127,7 +133,7 @@ export function Navbar({
                   onClick={handleOpenCommandPalette}
                   aria-label="Search (Ctrl+K)"
                   title="Search (Ctrl+K)"
-                  className="flex h-10 items-center gap-2 px-2.5 sm:px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] hover:border-[#3F4756] text-[#9CA3AF] hover:text-[#F3F4F6] text-xs font-medium transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95"
+                  className="flex h-10 items-center gap-2 px-2.5 sm:px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] hover:border-[#3F4756] text-[#9CA3AF] hover:text-[#F3F4F6] text-xs font-medium transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95"
                 >
                   <Search className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                   <span className="hidden md:inline">Search</span>
@@ -159,7 +165,7 @@ export function Navbar({
               <button
                 onClick={handleLogout}
                 title="Secure Sign Out"
-                className="flex h-10 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#2D1A1E] hover:border-[#7F1D1D] text-[#9CA3AF] hover:text-[#F87171] text-xs font-semibold transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 touch-target sm:touch-auto"
+                className="flex h-10 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#2D1A1E] hover:border-[#7F1D1D] text-[#9CA3AF] hover:text-[#F87171] text-xs font-semibold transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 touch-target sm:touch-auto"
               >
                 <LogOut className="h-4 w-4 shrink-0" />
                 <span className="hidden sm:inline">Sign Out</span>
@@ -176,7 +182,7 @@ export function Navbar({
         </div>
       </div>
     </header>
-    <CommandPalette />
+    {isAuthenticated && role === "ROOT" && <CommandPalette />}
     </>
   );
 }

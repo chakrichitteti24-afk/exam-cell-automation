@@ -12,8 +12,6 @@ import {
   AlertCircle,
   KeyRound,
   ShieldCheck,
-  UserCheck,
-  User,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
@@ -29,21 +27,18 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated && role) {
-      if (role === "ROOT") router.push("/root/dashboard");
-      else if (role === "INVIGILATOR") router.push("/invigilator/dashboard");
-      else if (role === "STUDENT") router.push("/student/dashboard");
+      if (role === "ROOT") router.replace("/root/dashboard");
+      else if (role === "INVIGILATOR") router.replace("/invigilator/dashboard");
+      else if (role === "STUDENT") router.replace("/student/dashboard");
     }
   }, [isAuthenticated, role, router]);
 
-  const handleLogin = async (idToUse?: string, passToUse?: string) => {
-    const finalId = idToUse || identifier;
-    const finalPass = passToUse || password;
-
-    if (!finalId.trim()) {
+  const handleLogin = async () => {
+    if (!identifier.trim()) {
       setErrorMessage("Please enter your institutional email or Roll Number.");
       return;
     }
-    if (!finalPass) {
+    if (!password) {
       setErrorMessage("Please enter your password.");
       return;
     }
@@ -51,7 +46,7 @@ export default function LoginPage() {
     setErrorMessage("");
     setIsSubmitting(true);
 
-    const result = await loginWithCredentials(finalId, finalPass);
+    const result = await loginWithCredentials(identifier, password);
     setIsSubmitting(false);
 
     if (!result.success) {
@@ -59,15 +54,9 @@ export default function LoginPage() {
       return;
     }
 
-    if (result.role === "ROOT") router.push("/root/dashboard");
-    else if (result.role === "INVIGILATOR") router.push("/invigilator/dashboard");
-    else if (result.role === "STUDENT") router.push("/student/dashboard");
-  };
-
-  const handleQuickLogin = (id: string, pass: string) => {
-    setIdentifier(id);
-    setPassword(pass);
-    handleLogin(id, pass);
+    if (result.role === "ROOT") router.replace("/root/dashboard");
+    else if (result.role === "INVIGILATOR") router.replace("/invigilator/dashboard");
+    else if (result.role === "STUDENT") router.replace("/student/dashboard");
   };
 
   return (
@@ -122,7 +111,8 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. root@gkce.edu.in or 24F81A0501"
+                  autoComplete="username"
+                  placeholder="Enter institutional email or Roll Number"
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
@@ -142,6 +132,7 @@ export default function LoginPage() {
                 <input
                   type={showPassword ? "text" : "password"}
                   required
+                  autoComplete="current-password"
                   placeholder="Enter account password"
                   value={password}
                   onChange={(e) => {
@@ -177,39 +168,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Access Pills */}
-          <div className="pt-2 border-t border-[#2E333D] space-y-2">
-            <span className="text-[10px] uppercase font-bold text-[#9CA3AF] tracking-wider block text-center">
-              Quick One-Click Test Logins
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin("root@gkce.edu.in", "gkce@1234")}
-                className="p-2 rounded-xl bg-[#232730] border border-[#3F4756] hover:border-[#D4B483] text-center transition flex flex-col items-center justify-center gap-1"
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-[#D4B483]" />
-                <span className="font-bold text-[10px] text-[#F3F4F6]">Root Admin</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickLogin("prof.sharma@gkce.edu.in", "Faculty@123")}
-                className="p-2 rounded-xl bg-[#232730] border border-[#3F4756] hover:border-[#D4B483] text-center transition flex flex-col items-center justify-center gap-1"
-              >
-                <UserCheck className="h-3.5 w-3.5 text-[#86EFAC]" />
-                <span className="font-bold text-[10px] text-[#F3F4F6]">Invigilator</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickLogin("24F81A0501", "gkce@1234")}
-                className="p-2 rounded-xl bg-[#232730] border border-[#3F4756] hover:border-[#D4B483] text-center transition flex flex-col items-center justify-center gap-1"
-              >
-                <User className="h-3.5 w-3.5 text-[#93C5FD]" />
-                <span className="font-bold text-[10px] text-[#F3F4F6]">Student</span>
-              </button>
-            </div>
-          </div>
 
           {/* Footer note */}
           <div className="pt-1 flex items-center justify-center gap-2 text-[10px] text-[#6B7280]">

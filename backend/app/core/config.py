@@ -1,39 +1,58 @@
+import logging
 import os
 import secrets
 from typing import List, Optional, Union
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger("security")
+
+_KNOWN_WEAK_SECRETS = {
+    "gkce_exam_cell_super_secret_jwt_key_2026_production",
+    "changeme",
+    "secret",
+    "supersecret",
+    "default",
+    "test",
+    "jwt_secret",
+}
+_MIN_SECRET_KEY_LENGTH = 32
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Gokula Krishna College of Engineering - Exam Cell"
     API_V1_STR: str = "/api/v1"
-    ENVIRONMENT: str = os.environ.get("ENVIRONMENT", "development")
-    
-    # JWT Configuration: Enforce strong secret; fallback to secure cryptographically random token in dev
-    SECRET_KEY: str = os.environ.get("GKCE_JWT_SECRET", "")
+    ENVIRONMENT: str = "development"
+
+    # JWT Configuration: Enforce strong secret; fallback to cryptographically random token in dev
+    SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
-    
-    # Optional Bootstrap Administrator Configuration (via environment)
-    INITIAL_ADMIN_EMAIL: Optional[str] = os.environ.get("ROOT_ADMIN_EMAIL", None)
-    INITIAL_ADMIN_PASSWORD: Optional[str] = os.environ.get("ROOT_ADMIN_PASSWORD", None)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 8  # 8 hours
+
+    # Optional Bootstrap Administrator Configuration (via environment: INITIAL_ADMIN_* or ROOT_ADMIN_*)
+    INITIAL_ADMIN_EMAIL: Optional[str] = None
+    INITIAL_ADMIN_PASSWORD: Optional[str] = None
+    ROOT_ADMIN_EMAIL: Optional[str] = None
+    ROOT_ADMIN_PASSWORD: Optional[str] = None
 
     # Security Limits
     MAX_UPLOAD_SIZE_MB: int = 5
-    LOGIN_RATE_LIMIT_PER_MINUTE: int = 20
+    MAX_IMPORT_ROWS: int = 5000
+    LOGIN_RATE_LIMIT_PER_MINUTE: int = 10
 
     # VAPID Push Configuration
-    VAPID_PUBLIC_KEY: str = os.environ.get(
-        "VAPID_PUBLIC_KEY",
+    VAPID_PUBLIC_KEY: str = (
         "BGRLRqJSrhA3m25HfGogDzaApqqM_oS_TJ5O6YpIMKO2VzesVMI_td9ouf_J2rJupWXb4X3u87R8zyjsqt6HXKE"
     )
-    VAPID_PRIVATE_KEY_PATH: str = os.environ.get("VAPID_PRIVATE_KEY_PATH", "private_key.pem")
-    VAPID_CLAIMS_SUB: str = os.environ.get("VAPID_CLAIMS_SUB", "mailto:admin@gkce.edu.in")
-    
+    VAPID_PRIVATE_KEY_PATH: str = "private_key.pem"
+    VAPID_CLAIMS_SUB: str = "mailto:admin@gkce.edu.in"
+
     # Database: Default SQLite for standalone, seamlessly handles Neon PostgreSQL
-    _DEFAULT_DB_PATH: str = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "gkce_exam_cell.db")).replace("\\", "/")
+    _DEFAULT_DB_PATH: str = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "gkce_exam_cell.db")
+    ).replace("\\", "/")
     DATABASE_URL: str = f"sqlite:///{_DEFAULT_DB_PATH}"
-    
+
     BACKEND_CORS_ORIGINS: Union[List[str], str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
@@ -44,31 +63,13 @@ class Settings(BaseSettings):
         "https://exam-cell-automation.vercel.app",
     ]
 
-    @field_validator("SECRET_KEY", mode="before")
+    @field_validator("ALGORITHM", mode="before")
     @classmethod
-    def validate_secret_key(cls, v: str) -> str:
-        if not v:
-            alt = os.environ.get("GKCE_JWT_SECRET") or os.environ.get("SECRET_KEY")
-            if alt:
-                return alt
-            # Persist secret key across process restarts so sessions aren't dropped
-            secret_file = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".jwt_secret"))
-            if os.path.exists(secret_file):
-                try:
-                    with open(secret_file, "r", encoding="utf-8") as f:
-                        key = f.read().strip()
-                        if key:
-                            return key
-                except Exception:
-                    pass
-            new_key = secrets.token_urlsafe(32)
-            try:
-                with open(secret_file, "w", encoding="utf-8") as f:
-                    f.write(new_key)
-            except Exception:
-                pass
-            return new_key
-        return v
+    def validate_algorithm(cls, v: str) -> str:
+        alg = (v or "HS256").strip().upper()
+        if alg not in {"HS256", "HS384", "HS512"}:
+            raise ValueError(f"Unsupported or insecure JWT algorithm: {alg}")
+        return alg
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
@@ -84,15 +85,80 @@ class Settings(BaseSettings):
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+        origins: List[str]
         if isinstance(v, str):
             if v.startswith("[") and v.endswith("]"):
                 import json
                 try:
-                    return json.loads(v)
+                    parsed = json.loads(v)
+                    origins = [str(i).strip() for i in parsed if str(i).strip()]
+                except Exception:
+                    origins = [i.strip() for i in v.split(",") if i.strip()]
+            else:
+                origins = [i.strip() for i in v.split(",") if i.strip()]
+        else:
+            origins = [str(i).strip() for i in v if str(i).strip()]
+
+        # Never permit wildcard '*' alongside allow_credentials=True
+        if "*" in origins:
+            raise ValueError("Wildcard '*' CORS origin is not allowed when credentials are enabled.")
+        return origins
+
+    @model_validator(mode="after")
+    def finalize_security_settings(self) -> "Settings":
+        # Merge ROOT_ADMIN_* aliases into INITIAL_ADMIN_*
+        if not self.INITIAL_ADMIN_EMAIL and self.ROOT_ADMIN_EMAIL:
+            self.INITIAL_ADMIN_EMAIL = self.ROOT_ADMIN_EMAIL
+        if not self.INITIAL_ADMIN_PASSWORD and self.ROOT_ADMIN_PASSWORD:
+            self.INITIAL_ADMIN_PASSWORD = self.ROOT_ADMIN_PASSWORD
+
+        env_mode = (self.ENVIRONMENT or "development").strip().lower()
+        key = (self.SECRET_KEY or os.environ.get("GKCE_JWT_SECRET") or os.environ.get("SECRET_KEY") or "").strip()
+
+        is_weak = (not key) or (len(key) < _MIN_SECRET_KEY_LENGTH) or (key.lower() in _KNOWN_WEAK_SECRETS)
+
+        if env_mode == "production":
+            if is_weak:
+                raise ValueError(
+                    "Production startup blocked: GKCE_JWT_SECRET / SECRET_KEY must be set to a strong "
+                    "cryptographically random value (>= 32 characters) and must not use a known default."
+                )
+            self.SECRET_KEY = key
+            return self
+
+        # Non-production: if missing or using a known leaked placeholder, load/generate .jwt_secret
+        if is_weak:
+            if key.lower() in _KNOWN_WEAK_SECRETS:
+                logger.warning(
+                    "Weak/default SECRET_KEY detected in %s environment; overriding with local .jwt_secret.",
+                    env_mode,
+                )
+            secret_file = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", ".jwt_secret")
+            )
+            loaded = ""
+            if os.path.exists(secret_file):
+                try:
+                    with open(secret_file, "r", encoding="utf-8") as f:
+                        candidate = f.read().strip()
+                        if len(candidate) >= _MIN_SECRET_KEY_LENGTH and candidate.lower() not in _KNOWN_WEAK_SECRETS:
+                            loaded = candidate
+                except Exception:
+                    loaded = ""
+            if not loaded:
+                loaded = secrets.token_urlsafe(48)
+                try:
+                    with open(secret_file, "w", encoding="utf-8") as f:
+                        f.write(loaded)
+                    if os.name == "posix":
+                        os.chmod(secret_file, 0o600)
                 except Exception:
                     pass
-            return [i.strip() for i in v.split(",") if i.strip()]
-        return v
+            self.SECRET_KEY = loaded
+        else:
+            self.SECRET_KEY = key
+
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -100,6 +166,7 @@ class Settings(BaseSettings):
         case_sensitive=True,
         extra="allow"
     )
+
 
 settings = Settings()
 

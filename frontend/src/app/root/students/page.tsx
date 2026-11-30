@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   Search,
   Plus,
   UploadCloud,
-  Download,
   CheckCircle2,
   Trash2,
   X,
@@ -14,8 +13,10 @@ import {
   AlertCircle,
   Loader2,
   KeyRound,
+  FileSpreadsheet,
 } from "lucide-react";
-import { api, ApiStudent, ApiDepartment, ImportedCredential } from "@/lib/api";
+import { api, ApiStudent, ApiDepartment, isAbortError } from "@/lib/api";
+import { BulkImportModal, triggerBlobDownload } from "@/components/import/BulkImportModal";
 
 const DEPT_STYLES: Record<string, { color: string; bgColor: string }> = {
   CSE: { color: "text-[#93C5FD]", bgColor: "bg-[#1E293B]" },
@@ -37,17 +38,17 @@ export default function RootStudentsPage() {
   const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importStatus, setImportStatus] = useState<string>("");
-  const [importLoading, setImportLoading] = useState(false);
-  const [importErrors, setImportErrors] = useState<string[]>([]);
-  const [importCredentials, setImportCredentials] = useState<ImportedCredential[]>([]);
-  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; total: number } | null>(null);
+  const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteConfirmStudent, setDeleteConfirmStudent] = useState<ApiStudent | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [generatedCredential, setGeneratedCredential] = useState<{
+    rollNumber: string;
+    email: string;
+    tempPassword: string;
+  } | null>(null);
   const itemsPerPage = 12;
 
   // Form state for Add Student
@@ -59,60 +60,60 @@ export default function RootStudentsPage() {
     semester: 5,
     section: "A",
     academicYear: "2026-2027",
+    password: "",
   });
 
-  const fetchAllStudents = async () => {
-    const all: ApiStudent[] = [];
-    let skip = 0;
-    const batchSize = 500;
-    while (true) {
-      const batch = await api.students.list({ skip, limit: batchSize });
-      all.push(...batch);
-      if (batch.length < batchSize) break;
-      skip += batchSize;
-    }
-    return all;
-  };
+  const loadAbortRef = useRef<AbortController | null>(null);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = useCallback(async (showSpinner = true) => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+
+    if (showSpinner) setLoading(true);
+    const initialBatchSize = 200;
     try {
-      const [stList, deptList] = await Promise.all([
-        fetchAllStudents(),
-        api.departments.list().catch(() => []),
+      const [firstBatch, deptList] = await Promise.all([
+        api.students.list({ skip: 0, limit: initialBatchSize }, controller.signal),
+        api.departments.list().catch(() => [] as ApiDepartment[]),
       ]);
-      setStudents(stList);
-      setDepartments(deptList);
-    } catch (err) {
-      console.error("Failed to fetch students:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+      if (controller.signal.aborted) return;
 
-  useEffect(() => {
-    let ignore = false;
-    async function init() {
-      try {
-        const [stList, deptList] = await Promise.all([
-          fetchAllStudents(),
-          api.departments.list().catch(() => []),
-        ]);
-        if (!ignore) {
-          setStudents(stList);
-          setDepartments(deptList);
-          setLoading(false);
+      setStudents(firstBatch);
+      setDepartments(deptList);
+      setLoading(false);
+
+      // Background-load remaining records without blocking initial table render
+      if (firstBatch.length === initialBatchSize) {
+        const bgBatchSize = 500;
+        let skip = initialBatchSize;
+        while (!controller.signal.aborted) {
+          const nextBatch = await api.students.list(
+            { skip, limit: bgBatchSize },
+            controller.signal
+          );
+          if (controller.signal.aborted || nextBatch.length === 0) break;
+          setStudents((prev) => [...prev, ...nextBatch]);
+          if (nextBatch.length < bgBatchSize) break;
+          skip += bgBatchSize;
         }
-      } catch (err) {
+      }
+    } catch (err) {
+      if (!controller.signal.aborted && !isAbortError(err)) {
         console.error("Failed to fetch students:", err);
-        if (!ignore) setLoading(false);
+      }
+      if (!controller.signal.aborted) {
+        setLoading(false);
       }
     }
-    init();
-    return () => {
-      ignore = true;
-    };
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadData(false));
+    return () => {
+      loadAbortRef.current?.abort();
+    };
+  }, [loadData]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -120,10 +121,6 @@ export default function RootStudentsPage() {
     }, 250);
     return () => clearTimeout(timer);
   }, [search]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearch, selectedBranch]);
 
   const branchOptions = useMemo(() => {
     if (departments.length > 0) {
@@ -172,7 +169,7 @@ export default function RootStudentsPage() {
       const targetDept = departments.find((d) => d.code === formData.departmentCode);
       const deptId = targetDept ? targetDept.id : 1;
 
-      await api.students.create({
+      const created = await api.students.create({
         name: formData.name.trim(),
         roll_number: formData.rollNumber.trim().toUpperCase(),
         email: formData.email.trim() || `${formData.rollNumber.trim().toLowerCase()}@gkce.edu.in`,
@@ -180,7 +177,16 @@ export default function RootStudentsPage() {
         semester: Number(formData.semester),
         section: formData.section,
         academic_year: formData.academicYear,
+        ...(formData.password.trim() ? { password: formData.password } : {}),
       });
+
+      if (created.temp_password) {
+        setGeneratedCredential({
+          rollNumber: created.roll_number,
+          email: created.email,
+          tempPassword: created.temp_password,
+        });
+      }
 
       setIsAddModalOpen(false);
       setFormData({
@@ -191,6 +197,7 @@ export default function RootStudentsPage() {
         semester: 5,
         section: "A",
         academicYear: "2026-2027",
+        password: "",
       });
       await loadData();
     } catch (err: unknown) {
@@ -200,112 +207,23 @@ export default function RootStudentsPage() {
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setImportLoading(true);
-    setImportStatus(`Uploading and parsing ${file.name} (JSON, Excel & CSV supported)...`);
-    setImportErrors([]);
-    setImportCredentials([]);
-    setImportResult(null);
-
+  const handleExportStudentsXlsx = async () => {
+    if (isExportingXlsx) return;
+    setIsExportingXlsx(true);
     try {
-      const res = await api.students.importFile(file);
-      setImportResult({ imported: res.imported_count, skipped: res.skipped_count, total: res.total_records });
-      setImportErrors(res.errors || []);
-      setImportCredentials(res.credentials || []);
-      setImportStatus(
-        res.imported_count > 0
-          ? `✅ Successfully imported ${res.imported_count} of ${res.total_records} candidates.`
-          : `⚠️ No new candidates imported. ${res.skipped_count} records skipped or already exist.`
-      );
-      await loadData();
+      const blob = await api.students.exportXlsx();
+      triggerBlobDownload(blob, `gkce_students_${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (err: unknown) {
-      setImportStatus(`❌ Import failed: ${err instanceof Error ? err.message : "Invalid file format"}`);
-    } finally {
-      setImportLoading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
-  const downloadCredentials = () => {
-    if (!importCredentials.length) return;
-    const sanitizeCsv = (val: string) => {
-      const s = String(val ?? "");
-      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
-    const header = "roll_number,email,temp_password\n";
-    const rows = importCredentials
-      .map((c) => [c.roll_number, c.email, c.temp_password].map(sanitizeCsv).join(","))
-      .join("\n");
-    const blob = new Blob([header + rows], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `gkce_student_credentials_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const downloadTemplate = (format: "csv" | "json") => {
-    if (format === "csv") {
-      const csvContent =
-        "roll_number,name,department,semester,section,email,academic_year\n" +
-        "23GK1A0501,Chaitanya Kumar,CSE,5,A,23gk1a0501@gkce.edu.in,2026-2027\n" +
-        "23GK1A0401,Priya Sharma,ECE,5,A,23gk1a0401@gkce.edu.in,2026-2027\n" +
-        "23GK1A0201,Rajesh Varma,EEE,5,A,23gk1a0201@gkce.edu.in,2026-2027\n" +
-        "23GK1A0301,Anil Reddy,MECH,5,A,23gk1a0301@gkce.edu.in,2026-2027\n" +
-        "23GK1A0101,Sneha Latha,CIVIL,5,A,23gk1a0101@gkce.edu.in,2026-2027\n";
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "candidates_sample_template.csv";
-      a.click();
-      URL.revokeObjectURL(url);
-    } else {
-      const jsonContent = JSON.stringify(
-        [
-          {
-            roll_number: "23GK1A0501",
-            name: "Chaitanya Kumar",
-            department: "CSE",
-            semester: 5,
-            section: "A",
-            email: "23gk1a0501@gkce.edu.in",
-            academic_year: "2026-2027",
+      window.dispatchEvent(
+        new CustomEvent("gkce-notification-received", {
+          detail: {
+            title: "Export Failed",
+            body: err instanceof Error ? err.message : "Could not export students to Excel.",
           },
-          {
-            roll_number: "23GK1A0401",
-            name: "Priya Sharma",
-            department: "ECE",
-            semester: 5,
-            section: "A",
-            email: "23gk1a0401@gkce.edu.in",
-            academic_year: "2026-2027",
-          },
-          {
-            roll_number: "23GK1A0201",
-            name: "Rajesh Varma",
-            department: "EEE",
-            semester: 5,
-            section: "A",
-            email: "23gk1a0201@gkce.edu.in",
-            academic_year: "2026-2027",
-          },
-        ],
-        null,
-        2
+        })
       );
-      const blob = new Blob([jsonContent], { type: "application/json;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "candidates_sample_template.json";
-      a.click();
-      URL.revokeObjectURL(url);
+    } finally {
+      setIsExportingXlsx(false);
     }
   };
 
@@ -346,6 +264,19 @@ export default function RootStudentsPage() {
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <button
+            type="button"
+            onClick={() => void handleExportStudentsXlsx()}
+            disabled={isExportingXlsx || students.length === 0}
+            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto disabled:opacity-50"
+          >
+            {isExportingXlsx ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC]" />
+            ) : (
+              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC]" />
+            )}
+            <span>{isExportingXlsx ? "Exporting..." : "Export Excel"}</span>
+          </button>
+          <button
             onClick={() => setIsImportModalOpen(true)}
             className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
           >
@@ -367,6 +298,32 @@ export default function RootStudentsPage() {
           </button>
         </div>
       </div>
+
+      {/* One-time generated credential notice */}
+      {generatedCredential && (
+        <div className="p-4 rounded-2xl bg-[#232730] border border-[#3F4756] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="space-y-1">
+            <p className="font-bold text-[#D4B483] flex items-center gap-1.5">
+              <KeyRound className="h-4 w-4" />
+              One-Time Student Temporary Password Generated (Shown Once)
+            </p>
+            <p className="text-[#9CA3AF]">
+              Roll No: <strong className="font-mono text-[#F3F4F6]">{generatedCredential.rollNumber}</strong> · Email:{" "}
+              <span className="font-mono text-[#F3F4F6]">{generatedCredential.email}</span> · Password:{" "}
+              <code className="font-mono text-[#D4B483] bg-[#15171C] px-2 py-0.5 rounded border border-[#2E333D]">
+                {generatedCredential.tempPassword}
+              </code>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGeneratedCredential(null)}
+            className="apple-btn-secondary px-3 py-1.5 text-[11px] font-semibold shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Filter and Search Bar with Apple Glass and Segmented Controls */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5 apple-glass-card p-3.5 sm:p-4 rounded-3xl">
@@ -436,7 +393,7 @@ export default function RootStudentsPage() {
                   return (
                     <tr
                       key={student.id}
-                      className="hover:bg-[#111318] transition"
+                      className="hover:bg-[#111318] transition-colors cv-auto"
                     >
                       <td className="py-3 px-4 font-mono font-bold text-[#F3F4F6]">
                         {student.roll_number}
@@ -629,6 +586,20 @@ export default function RootStudentsPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="font-semibold text-[#9CA3AF]">
+                  Temporary Password (Optional)
+                </label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Leave blank to auto-generate a secure temporary password"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                />
+              </div>
+
               <div className="pt-2 flex justify-end gap-2.5">
                 <button
                   type="button"
@@ -650,188 +621,39 @@ export default function RootStudentsPage() {
         </div>
       )}
 
-      {/* Multi-Format Import Modal (JSON, Excel, CSV) */}
-      {isImportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto border border-[#2E333D]">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">Bulk Import Candidates</h3>
-                <p className="text-[11px] text-[#9CA3AF] mt-0.5">
-                  Supported formats: <strong>JSON (.json)</strong>, <strong>Excel (.xlsx, .xls)</strong>, and <strong>CSV (.csv)</strong>
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setIsImportModalOpen(false);
-                  setImportStatus("");
-                  setImportErrors([]);
-                  setImportCredentials([]);
-                  setImportResult(null);
-                }}
-                className="p-1 text-[#6B7280] hover:text-[#9CA3AF]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs text-[#9CA3AF]">
-              {/* Format badges & sample download */}
-              <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-xs text-[#F3F4F6]">Accepted File Types</span>
-                  <div className="flex items-center gap-1.5 font-mono text-[10px]">
-                    <span className="px-1.5 py-0.5 rounded bg-[#1E293B] text-[#93C5FD] border border-[#475569] font-bold">.JSON</span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] font-bold">.XLSX</span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] font-bold">.CSV</span>
-                  </div>
-                </div>
-                <p className="text-[11px] text-[#9CA3AF]">
-                  Columns (auto-mapped): <span className="font-mono text-[#D4B483]">roll_number, name, department, semester, section, email, academic_year</span>
-                </p>
-                <div className="flex items-center gap-2 pt-1 border-t border-[#2E333D]/60 text-[11px]">
-                  <span className="text-[#6B7280]">Templates:</span>
-                  <button
-                    type="button"
-                    onClick={() => downloadTemplate("csv")}
-                    className="text-[#D4B483] hover:underline font-semibold"
-                  >
-                    Download CSV/Excel Template
-                  </button>
-                  <span className="text-slate-600">·</span>
-                  <button
-                    type="button"
-                    onClick={() => downloadTemplate("json")}
-                    className="text-[#93C5FD] hover:underline font-semibold"
-                  >
-                    Download JSON Template
-                  </button>
-                </div>
-              </div>
-
-              {/* File input */}
-              {!importResult && (
-                <div className="relative">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".csv,.xlsx,.xls,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                    onChange={handleFileUpload}
-                    disabled={importLoading}
-                    className="block w-full text-xs text-[#9CA3AF] file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#232730] file:text-[#D4B483] hover:file:bg-[#2E333D] cursor-pointer border border-[#2E333D] rounded-xl p-2 disabled:opacity-60 bg-[#111318]"
-                  />
-                  {importLoading && (
-                    <div className="absolute right-3 top-3">
-                      <Loader2 className="h-4 w-4 animate-spin text-[#D4B483]" />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Loading state */}
-              {importLoading && (
-                <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] flex items-center gap-2 text-[#D4B483]">
-                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                  <span>Uploading and processing student records...</span>
-                </div>
-              )}
-
-              {/* Result summary */}
-              {importStatus && !importLoading && (
-                <div className={`p-3 rounded-xl font-medium border ${
-                  importStatus.startsWith("✅") ? "bg-[#1C2D27] border-[#3B5E52] text-[#86EFAC]" :
-                  importStatus.startsWith("⚠️") ? "bg-[#2E261B] border-[#6B5335] text-[#FCD34D]" :
-                  "bg-[#2D1A1E] border-[#7F1D1D] text-[#FDA4AF]"
-                }`}>
-                  {importStatus}
-                </div>
-              )}
-
-              {/* Result stats bar */}
-              {importResult && (
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2.5 rounded-xl bg-[#1C2D27] border border-[#3B5E52]">
-                    <p className="text-lg font-black text-[#86EFAC]">{importResult.imported}</p>
-                    <p className="text-[10px] font-semibold text-[#86EFAC]">Imported</p>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-[#2E261B] border border-[#6B5335]">
-                    <p className="text-lg font-black text-[#FCD34D]">{importResult.skipped}</p>
-                    <p className="text-[10px] font-semibold text-[#FCD34D]">Skipped</p>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-[#111318] border border-[#2E333D]">
-                    <p className="text-lg font-black text-[#9CA3AF]">{importResult.total}</p>
-                    <p className="text-[10px] font-semibold text-[#9CA3AF]">Total Rows</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Error list */}
-              {importErrors.length > 0 && (
-                <div className="space-y-1">
-                  <p className="font-semibold text-[#FDA4AF] flex items-center gap-1">
-                    <AlertCircle className="h-3.5 w-3.5" />
-                    {importErrors.length} issue{importErrors.length > 1 ? "s" : ""} detected:
-                  </p>
-                  <div className="max-h-28 overflow-y-auto rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] p-2 space-y-1">
-                    {importErrors.map((err, i) => (
-                      <p key={i} className="text-[11px] text-[#FDA4AF] font-mono">{err}</p>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Credentials download */}
-              {importCredentials.length > 0 && (
-                <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] space-y-2">
-                  <p className="font-semibold text-[#D4B483] flex items-center gap-1.5">
-                    <KeyRound className="h-3.5 w-3.5" />
-                    {importCredentials.length} temporary credentials generated
-                  </p>
-                  <p className="text-[11px] text-[#D4B483]">Download and distribute to students. Passwords are shown only once.</p>
-                  <button
-                    onClick={downloadCredentials}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl apple-btn-primary text-xs font-bold shadow-sm transition w-full justify-center"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download Credentials CSV
-                  </button>
-                </div>
-              )}
-
-              {/* Try another file button */}
-              {importResult && (
-                <button
-                  onClick={() => {
-                    setImportResult(null);
-                    setImportStatus("");
-                    setImportErrors([]);
-                    setImportCredentials([]);
-                  }}
-                  className="text-[11px] text-[#D4B483] hover:underline"
-                >
-                  ← Import another file
-                </button>
-              )}
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsImportModalOpen(false);
-                  setImportStatus("");
-                  setImportErrors([]);
-                  setImportCredentials([]);
-                  setImportResult(null);
-                }}
-                className="apple-btn-secondary px-5 py-2 text-xs font-semibold"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Multi-Format Import Modal (CSV, JSON, Excel) */}
+      <BulkImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        title="Bulk Import Candidates"
+        entityLabel="candidates"
+        columnsText="roll_number, name, department, semester, section, email, academic_year, password"
+        requiredHint="Required: roll_number (or roll_no) and name (or full_name). Email auto-generates if omitted; optional password (>= 8 chars) is securely auto-generated if blank."
+        onUpload={async (file) => {
+          const res = await api.students.importFile(file);
+          if (res.imported_count > 0) setCurrentPage(1);
+          return res;
+        }}
+        onDownloadTemplate={async (format) => {
+          const blob = await api.students.downloadImportTemplate(format);
+          triggerBlobDownload(blob, `candidates_sample_template.${format}`);
+        }}
+        onImportSuccess={loadData}
+        credentialConfig={{
+          idField: "roll_number",
+          idLabel: "Roll Number",
+          csvFilenamePrefix: "gkce_student_credentials",
+          xlsxFilenamePrefix: "gkce_student_credentials",
+          onDownloadXlsx: (creds) =>
+            api.students.downloadCredentialsXlsx(
+              creds.map((c) => ({
+                roll_number: c.roll_number || "",
+                email: c.email,
+                temp_password: c.temp_password,
+              }))
+            ),
+        }}
+      />
     
       {/* Delete Confirmation Modal */}
       {deleteConfirmStudent && (

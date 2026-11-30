@@ -1,20 +1,24 @@
-from typing import List, Optional
-from pydantic import BaseModel, ConfigDict
+from typing import List, Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class ExamBase(BaseModel):
-    subject_code: str
-    subject_name: str
-    exam_date: str
-    start_time: str = "10:00 AM"
-    end_time: str = "01:00 PM"
-    session: str = "Morning (FN)"
-    academic_year: str = "2026-2027"
-    semester: int = 5
-    exam_type: str = "MID" # MID (2 students/bench) or SEM (1 student/bench)
-    exam_subdivision: str = "MID_1" # MID_1, MID_2 (for MID) or REGULAR, SUPPLEMENTARY (for SEM)
+    subject_code: str = Field(..., min_length=1, max_length=50)
+    subject_name: str = Field(..., min_length=1, max_length=255)
+    exam_date: str = Field(..., min_length=4, max_length=50)
+    start_time: str = Field("10:00 AM", min_length=1, max_length=50)
+    end_time: str = Field("01:00 PM", min_length=1, max_length=50)
+    session: str = Field("Morning (FN)", min_length=1, max_length=50)
+    academic_year: str = Field("2026-2027", min_length=4, max_length=50)
+    semester: int = Field(5, ge=1, le=8)
+    exam_type: str = "MID"  # MID (2 students/bench) or SEM (1 student/bench)
+    exam_subdivision: str = "MID_1"
     status: str = "SCHEDULED"
 
 class ExamCreate(ExamBase):
+    exam_type: Literal["MID", "SEM"] = "MID"
+    exam_subdivision: Literal["MID_1", "MID_2", "REGULAR", "SUPPLEMENTARY"] = "MID_1"
+    status: Literal["SCHEDULED", "ACTIVE", "COMPLETED"] = "SCHEDULED"
     eligible_department_ids: Optional[List[int]] = []
 
 class ExamResponse(ExamBase):
@@ -56,4 +60,13 @@ class ExamLaunchResponse(BaseModel):
     rooms_utilized: int
     branch_mixing_compliance_percent: float
     duty_roster: List[DutyRosterItem]
+
+
+class ExamImportSummary(BaseModel):
+    total_records: int
+    imported_count: int
+    skipped_count: int
+    errors: List[str] = []
+    total_errors: int = 0
+    exams: List[ExamResponse] = []
 

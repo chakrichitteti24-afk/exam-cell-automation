@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
-import { api, ApiDutyAssignment, mapApiMatrixToRoomMatrix } from "@/lib/api";
+import { api, ApiDutyAssignment, isAbortError, mapApiMatrixToRoomMatrix } from "@/lib/api";
 import { RoomSeatingMatrix } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 
@@ -24,26 +24,43 @@ export default function InvigilatorDashboardPage() {
   const [attendanceSubmitted, setAttendanceSubmitted] = useState(false);
 
   useEffect(() => {
+    let activeController: AbortController | null = null;
+
     async function loadDutyAndMatrix() {
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
       setLoading(true);
       try {
         const duties = await api.invigilators.myDuties();
+        if (controller.signal.aborted) return;
         if (duties.length > 0) {
           const activeDuty = duties[0];
           setDuty(activeDuty);
 
           try {
-            const apiMatrix = await api.allocation.getRoomMatrix(activeDuty.room_id, activeDuty.exam_id);
-            const mapped = mapApiMatrixToRoomMatrix(apiMatrix, activeDuty.exam_id);
-            setMatrix(mapped);
+            const apiMatrix = await api.allocation.getRoomMatrix(
+              activeDuty.room_id,
+              activeDuty.exam_id,
+              controller.signal
+            );
+            if (!controller.signal.aborted) {
+              setMatrix(mapApiMatrixToRoomMatrix(apiMatrix, activeDuty.exam_id));
+            }
           } catch (matrixErr) {
-            console.error("Failed to load seating matrix:", matrixErr);
+            if (!controller.signal.aborted && !isAbortError(matrixErr)) {
+              console.error("Failed to load seating matrix:", matrixErr);
+            }
           }
         }
       } catch (err) {
-        console.error("Failed to load duty roster:", err);
+        if (!controller.signal.aborted && !isAbortError(err)) {
+          console.error("Failed to load duty roster:", err);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
@@ -54,6 +71,7 @@ export default function InvigilatorDashboardPage() {
     };
     window.addEventListener("gkce-notification-received", handleNotif);
     return () => {
+      activeController?.abort();
       window.removeEventListener("gkce-notification-received", handleNotif);
     };
   }, []);

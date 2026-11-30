@@ -3,6 +3,7 @@
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { tokenStorage } from "@/lib/api";
 import { GraduationCap } from "lucide-react";
 
 export default function HomePage() {
@@ -13,7 +14,7 @@ export default function HomePage() {
     router.prefetch("/login");
     router.prefetch("/root/dashboard");
 
-    const token = typeof window !== "undefined" ? localStorage.getItem("gkce_exam_cell_auth_token") : null;
+    const token = tokenStorage.get();
     if (!token) {
       router.replace("/login");
       return;

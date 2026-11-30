@@ -20,8 +20,11 @@ import {
   CheckSquare,
   Square,
   Check,
-  } from "lucide-react";
+  UploadCloud,
+  FileSpreadsheet,
+} from "lucide-react";
 import { api, ApiExam, ApiRoom, ApiDepartment, ApiInvigilator, ApiExamLaunchResponse } from "@/lib/api";
+import { BulkImportModal, triggerBlobDownload } from "@/components/import/BulkImportModal";
 
 export default function RootExamsPage() {
   const [exams, setExams] = useState<ApiExam[]>([]);
@@ -30,6 +33,8 @@ export default function RootExamsPage() {
   const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [subdivisionFilter, setSubdivisionFilter] = useState<string>("ALL");
@@ -75,28 +80,31 @@ export default function RootExamsPage() {
     }
   };
 
-  const loadInitialData = async () => {
-    setLoading(true);
-    try {
-      const [exData, rmData, deptData, invData] = await Promise.all([
-        api.exams.list(),
-        api.rooms.list().catch(() => [] as ApiRoom[]),
-        api.departments.list().catch(() => [] as ApiDepartment[]),
-        api.invigilators.list().catch(() => [] as ApiInvigilator[]),
-      ]);
-      setExams(exData);
-      setRooms(rmData);
-      setDepartments(deptData);
-      setInvigilators(invData);
-    } catch (err) {
-      console.error("Failed to load initial exams data:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadInitialData();
+    let cancelled = false;
+    async function init() {
+      try {
+        const [exData, rmData, deptData, invData] = await Promise.all([
+          api.exams.list(),
+          api.rooms.list().catch(() => [] as ApiRoom[]),
+          api.departments.list().catch(() => [] as ApiDepartment[]),
+          api.invigilators.list().catch(() => [] as ApiInvigilator[]),
+        ]);
+        if (cancelled) return;
+        setExams(exData);
+        setRooms(rmData);
+        setDepartments(deptData);
+        setInvigilators(invData);
+      } catch (err) {
+        console.error("Failed to load initial exams data:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const openLaunchModal = (exam: ApiExam) => {
@@ -277,6 +285,26 @@ export default function RootExamsPage() {
     }
   };
 
+  const handleExportExamsXlsx = async () => {
+    if (isExportingXlsx) return;
+    setIsExportingXlsx(true);
+    try {
+      const blob = await api.exams.exportXlsx();
+      triggerBlobDownload(blob, `gkce_exams_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err: unknown) {
+      window.dispatchEvent(
+        new CustomEvent("gkce-notification-received", {
+          detail: {
+            title: "Export Failed",
+            body: err instanceof Error ? err.message : "Could not export examinations to Excel.",
+          },
+        })
+      );
+    } finally {
+      setIsExportingXlsx(false);
+    }
+  };
+
   const filteredExams = exams.filter((exam) => {
     if (subdivisionFilter === "ALL") return true;
     if (subdivisionFilter === "MID_1") return exam.exam_subdivision === "MID_1";
@@ -325,16 +353,44 @@ export default function RootExamsPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            setFormError("");
-            setIsAddModalOpen(true);
-          }}
-          className="apple-btn-primary flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold shadow-sm transition self-start md:self-auto touch-target"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Schedule Examination</span>
-        </button>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+          <button
+            type="button"
+            onClick={() => void handleExportExamsXlsx()}
+            disabled={isExportingXlsx || exams.length === 0}
+            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto disabled:opacity-50"
+          >
+            {isExportingXlsx ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC]" />
+            ) : (
+              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC]" />
+            )}
+            <span>{isExportingXlsx ? "Exporting..." : "Export Excel"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsImportModalOpen(true)}
+            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
+          >
+            <UploadCloud className="h-4 w-4 text-[#D4B483]" />
+            <span>Import Exams</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#111318] text-[#D4B483] border border-[#3F4756]">
+              JSON · Excel · CSV
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
+              setFormError("");
+              setIsAddModalOpen(true);
+            }}
+            className="apple-btn-primary flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Schedule Examination</span>
+          </button>
+        </div>
       </div>
 
       {/* Apple Segmented Filter Tabs */}
@@ -350,7 +406,7 @@ export default function RootExamsPage() {
             <button
               key={tab.id}
               onClick={() => setSubdivisionFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs transition-all whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs transition-colors whitespace-nowrap ${
                 subdivisionFilter === tab.id
                   ? "apple-segmented-item-active"
                   : "apple-segmented-item-inactive"
@@ -374,7 +430,7 @@ export default function RootExamsPage() {
           {filteredExams.map((exam) => (
             <div
               key={exam.id}
-              className="apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between space-y-4 transition-all hover:-translate-y-1"
+              className="apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between space-y-4 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 cv-auto"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -1196,6 +1252,21 @@ export default function RootExamsPage() {
           </div>
         </div>
       )}
+      {/* Multi-Format Import Modal (CSV, JSON, Excel) */}
+      <BulkImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        title="Bulk Import Examinations"
+        entityLabel="examinations"
+        columnsText="subject_code, subject_name, exam_date, session, start_time, end_time, exam_type, exam_subdivision, semester, academic_year, department, status"
+        requiredHint="Required: subject_code (or course_code) and subject_name (or course_name). Matching active students are auto-enrolled by semester & branch."
+        onUpload={(file) => api.exams.importFile(file)}
+        onDownloadTemplate={async (format) => {
+          const blob = await api.exams.downloadImportTemplate(format);
+          triggerBlobDownload(blob, `exams_sample_template.${format}`);
+        }}
+        onImportSuccess={loadExams}
+      />
     </div>
   );
 }
