@@ -21,10 +21,9 @@ _MAX_ENTRIES = 512
 
 
 def is_remote_cache_enabled() -> bool:
-    """Return True only when serving against a remote DB outside automated tests."""
-    db_url = (settings.DATABASE_URL or "").strip().lower()
+    """Return True outside automated test runs so reads stay sub-millisecond with write-invalidation."""
     env = (settings.ENVIRONMENT or "").strip().lower()
-    if db_url.startswith("sqlite") or env == "test" or "pytest" in sys.modules:
+    if env == "test" or "pytest" in sys.modules:
         return False
     return True
 

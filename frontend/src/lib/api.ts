@@ -420,6 +420,7 @@ interface CacheEntry<T> {
 const metadataCache = new Map<string, CacheEntry<unknown>>();
 const inflightRequests = new Map<string, Promise<unknown>>();
 const cacheVersions = new Map<string, number>();
+const MAX_CACHE_ENTRIES = 256;
 
 function getCachePrefix(key: string): string {
   const idx = key.indexOf(":");
@@ -460,6 +461,14 @@ function cachedGet<T>(
       .then((data) => {
         if (getCacheVersion(key) === versionAtStart) {
           const doneAt = Date.now();
+          if (metadataCache.has(key)) {
+            metadataCache.delete(key);
+          } else if (metadataCache.size >= MAX_CACHE_ENTRIES) {
+            const oldestKey = metadataCache.keys().next().value;
+            if (oldestKey !== undefined) {
+              metadataCache.delete(oldestKey);
+            }
+          }
           metadataCache.set(key, {
             data,
             freshUntil: doneAt + ttlMs,
@@ -478,6 +487,9 @@ function cachedGet<T>(
   };
 
   if (cached) {
+    // Promote hot key in LRU order
+    metadataCache.delete(key);
+    metadataCache.set(key, cached);
     if (cached.freshUntil > now) {
       return Promise.resolve(cached.data as T);
     }

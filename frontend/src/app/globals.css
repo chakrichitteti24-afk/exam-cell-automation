@@ -56,12 +56,14 @@
 html {
   color-scheme: dark;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
 }
 
 body {
   background-color: #111318;
   color: #F3F4F6;
   color-scheme: dark;
+  overscroll-behavior-y: none;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -212,6 +214,7 @@ body {
   background-color: #1A1D24;
   border: 1px solid #2E333D;
   border-radius: 16px;
+  contain: layout style;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
   transition: transform 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple);
 }
@@ -233,8 +236,18 @@ body {
   background-color: #1A1D24;
   border: 1px solid #2E333D;
   border-radius: 20px;
+  contain: layout style;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
   animation: scaleIn 0.18s var(--ease-apple) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .obsidian-card {

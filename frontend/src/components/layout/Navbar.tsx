@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { memo, useCallback, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
@@ -37,7 +37,7 @@ interface NavbarProps {
   isSidebarOpen?: boolean;
 }
 
-export function Navbar({
+export const Navbar = memo(function Navbar({
   onToggleSidebar,
   showSidebarToggle = false,
 }: NavbarProps = {}) {
@@ -45,16 +45,16 @@ export function Navbar({
   const router = useRouter();
   const [changePwOpen, setChangePwOpen] = useState(false);
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     logout();
     router.push("/login");
-  };
+  }, [logout, router]);
 
-  const handleOpenCommandPalette = () => {
+  const handleOpenCommandPalette = useCallback(() => {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("gkce-open-command-palette"));
     }
-  };
+  }, []);
 
   const roleBadgeConfig = {
     ROOT: {
@@ -215,4 +215,4 @@ export function Navbar({
     )}
     </>
   );
-}
+});
