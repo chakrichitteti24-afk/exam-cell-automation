@@ -43,10 +43,10 @@ export default function StudentExamPage() {
     <div className="space-y-6 text-[#F3F4F6]">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold tracking-tight text-[#F3F4F6]">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
             Examination Timetable &amp; Duty Hall Schedule
           </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-white/[0.08] whitespace-nowrap">
             Registered Courses
           </span>
         </div>
@@ -57,7 +57,7 @@ export default function StudentExamPage() {
 
       <div className="space-y-4">
         {loading ? (
-          <div className="p-12 text-center text-xs text-[#9CA3AF] rounded-2xl border border-[#2E333D] bg-[#1A1D24] shadow-md">
+          <div className="p-12 text-center text-xs text-[#9CA3AF] rounded-2xl border border-white/[0.08] bg-[#1A1D24] shadow-md">
             Loading examination timetable...
           </div>
         ) : (
@@ -66,7 +66,7 @@ export default function StudentExamPage() {
             {deskSlips.map((slip) => (
               <div
                 key={slip.exam_id}
-                className="bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-5 sm:p-6 space-y-4 shadow-md"
+                className="bg-[#1A1D24] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-4 shadow-md"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="px-3 py-1 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] text-xs font-mono font-bold uppercase whitespace-nowrap">
@@ -81,14 +81,14 @@ export default function StudentExamPage() {
                 <h3 className="text-base sm:text-lg font-bold text-[#F3F4F6] tracking-tight">{slip.subject_name}</h3>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-[#111318] border border-[#2E333D]">
+                  <div className="p-3 rounded-xl bg-[#111318] border border-white/[0.08]">
                     <span className="text-[#9CA3AF] text-[10px] font-semibold uppercase tracking-tight">Date</span>
                     <p className="font-bold text-[#F3F4F6] mt-0.5 flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                       <span>{slip.exam_date}</span>
                     </p>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#111318] border border-[#2E333D]">
+                  <div className="p-3 rounded-xl bg-[#111318] border border-white/[0.08]">
                     <span className="text-[#9CA3AF] text-[10px] font-semibold uppercase tracking-tight">Session Timing</span>
                     <p className="font-bold text-[#F3F4F6] mt-0.5 flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
@@ -111,7 +111,7 @@ export default function StudentExamPage() {
                 </div>
 
                 {/* QR payload */}
-                <div className="flex items-center gap-2.5 p-3 rounded-xl bg-[#111318] border border-[#2E333D] text-[#86EFAC] text-[10px] font-mono overflow-x-auto">
+                <div className="flex items-center gap-2.5 p-3 rounded-xl bg-[#111318] border border-white/[0.08] text-[#86EFAC] text-[10px] font-mono overflow-x-auto">
                   <QrCode className="h-4 w-4 shrink-0 text-[#86EFAC]" />
                   <span>{slip.qr_payload}</span>
                 </div>
@@ -126,10 +126,10 @@ export default function StudentExamPage() {
                 <div className="pt-2">
                   <Link
                     href="/student/dashboard"
-                    className="apple-btn-primary inline-flex items-center gap-2 px-4.5 py-2 text-xs transition"
+                    className="apple-btn-primary w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs active:scale-[0.98] transition"
                   >
                     <span>View 2D Seating Radar &amp; Desk Slip</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                   </Link>
                 </div>
               </div>
@@ -153,11 +153,11 @@ export default function StudentExamPage() {
                   </div>
                   <h3 className="text-base font-bold text-[#F3F4F6]">{exam.subject_name}</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div className="p-2.5 rounded-xl bg-[#111318] border border-[#2E333D]">
+                    <div className="p-2.5 rounded-xl bg-[#111318] border border-white/[0.08]">
                       <span className="text-[#9CA3AF] text-[10px] font-medium">Date</span>
                       <p className="font-bold text-[#F3F4F6]">{exam.exam_date}</p>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#111318] border border-[#2E333D]">
+                    <div className="p-2.5 rounded-xl bg-[#111318] border border-white/[0.08]">
                       <span className="text-[#9CA3AF] text-[10px] font-medium">Timing</span>
                       <p className="font-bold text-[#F3F4F6]">{exam.start_time} – {exam.end_time}</p>
                     </div>
@@ -170,14 +170,14 @@ export default function StudentExamPage() {
 
             {/* ── All scheduled exams list ── */}
             <div className="pt-2">
-              <h2 className="text-xs font-bold text-[#9CA3AF] uppercase tracking-wider mb-3">
+              <h2 className="text-xs font-bold text-[#9CA3AF] uppercase tracking-wider mb-3 px-1">
                 Institutional Course Examination Catalog
               </h2>
-              <div className="space-y-3">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#1A1D24] divide-y divide-white/[0.08] overflow-hidden shadow-xs">
                 {exams.map((exam) => (
                   <div
                     key={exam.id}
-                    className="rounded-2xl border border-[#2E333D] bg-[#1A1D24] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs"
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 text-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">

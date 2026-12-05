@@ -60,9 +60,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-8 bg-[#111318] text-[#F3F4F6]">
+    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-6 sm:py-8 bg-[#111318] text-[#F3F4F6]">
       <div className="w-full max-w-md space-y-4">
-        <div className="p-7 sm:p-9 space-y-6 rounded-2xl bg-[#1A1D24] border border-[#2E333D] shadow-2xl">
+        <div className="p-5 sm:p-9 space-y-5 sm:space-y-6 rounded-2xl bg-[#1A1D24] border border-white/[0.08] shadow-2xl">
           {/* Header */}
           <div className="text-center space-y-3">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-[#232730] border border-[#3F4756] text-[#D4B483]">
@@ -79,9 +79,9 @@ export default function LoginPage() {
             </div>
 
             <div className="pt-0.5">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#232730] border border-[#3F4756] text-[#D4B483] whitespace-nowrap">
+              <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#232730] border border-white/[0.08] text-[#D4B483] max-w-full sm:whitespace-nowrap">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                3-Tier Role-Based Access Control
+                <span>3-Tier Role-Based Access Control</span>
               </span>
             </div>
           </div>
@@ -123,7 +123,7 @@ export default function LoginPage() {
                     setIdentifier(e.target.value);
                     setErrorMessage("");
                   }}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#15171C] border border-[#2E333D] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-xs"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#15171C] border border-white/[0.08] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-sm sm:text-xs"
                 />
               </div>
             </div>
@@ -145,12 +145,12 @@ export default function LoginPage() {
                     setPassword(e.target.value);
                     setErrorMessage("");
                   }}
-                  className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#15171C] border border-[#2E333D] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-xs"
+                  className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-[#15171C] border border-white/[0.08] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-sm sm:text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-[#9CA3AF] hover:text-[#F3F4F6] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -161,7 +161,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="apple-btn-primary w-full py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50 tracking-tight"
+              className="apple-btn-primary w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50 tracking-tight active:scale-[0.98] transition"
             >
               {isSubmitting ? (
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#111318] border-t-transparent" />

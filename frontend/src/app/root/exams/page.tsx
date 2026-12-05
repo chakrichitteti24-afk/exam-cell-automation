@@ -1126,20 +1126,20 @@ export default function RootExamsPage() {
   return (
     <div className="space-y-6">
       {/* 3-Step Pipeline Banner (Apple macOS / HarmonyOS Step Card) */}
-      <div className="rounded-3xl apple-glass-card p-4.5 border border-[#3F4756] bg-[#1A1D24]">
+      <div className="rounded-2xl md:rounded-3xl apple-glass-card p-4 md:p-4.5 border border-[#3F4756] bg-[#1A1D24]">
         <p className="text-xs font-bold text-[#F3F4F6] mb-2.5 tracking-tight">ROOT Workflow — Exam Allocation Pipeline</p>
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#D4B483] to-[#E2C79D] text-[#111318] font-semibold shadow-xs whitespace-nowrap">
-            <span className="font-mono text-[10px] font-bold">01</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#D4B483] to-[#E2C79D] text-[#111318] font-semibold shadow-xs max-w-full">
+            <span className="font-mono text-[10px] font-bold shrink-0">01</span>
             <span>Schedule Exam</span>
           </div>
           <ArrowRight className="h-3.5 w-3.5 text-[#D4B483] shrink-0 hidden sm:block" />
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#1A1D24] border border-[#3F4756] text-[#D4B483] font-semibold shadow-2xs whitespace-nowrap">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#1A1D24] border border-[#3F4756] text-[#D4B483] font-semibold shadow-2xs max-w-full">
             <Rocket className="h-3.5 w-3.5 shrink-0" />
             <span>Run Allocation Engine</span>
           </div>
           <ArrowRight className="h-3.5 w-3.5 text-[#D4B483] shrink-0 hidden sm:block" />
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#1A1D24] border border-[#3B5E52] text-[#86EFAC] font-semibold shadow-2xs whitespace-nowrap">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#1A1D24] border border-[#3B5E52] text-[#86EFAC] font-semibold shadow-2xs max-w-full">
             <CheckCircle2 className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
             <span>Live for Students &amp; Invigilators</span>
           </div>
@@ -1167,7 +1167,7 @@ export default function RootExamsPage() {
             type="button"
             onClick={() => void handleExportExamsXlsx()}
             disabled={isExportingXlsx || exams.length === 0}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
           >
             {isExportingXlsx ? (
               <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC] shrink-0" />
@@ -1180,7 +1180,7 @@ export default function RootExamsPage() {
           <button
             type="button"
             onClick={() => setIsImportModalOpen(true)}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-[#D4B483]/40 hover:border-[#D4B483]"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-[#D4B483]/40 hover:border-[#D4B483]"
           >
             <UploadCloud className="h-4 w-4 text-[#D4B483] shrink-0" />
             <span>Import &amp; Auto-Allocate</span>
@@ -1192,7 +1192,7 @@ export default function RootExamsPage() {
           <button
             type="button"
             onClick={() => void openWizardModal()}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-[#3B5E52] text-[#86EFAC] hover:bg-[#1C2D27]/50"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-[#3B5E52] text-[#86EFAC] hover:bg-[#1C2D27]/50"
           >
             <Wand2 className="h-4 w-4 text-[#86EFAC] shrink-0" />
             <span>Quick Allocate Wizard</span>
@@ -1200,7 +1200,7 @@ export default function RootExamsPage() {
 
           <button
             onClick={openAddModal}
-            className="apple-btn-primary inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition touch-target w-full sm:w-auto"
+            className="apple-btn-primary inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition touch-target w-full sm:w-auto"
           >
             <Plus className="h-4 w-4 shrink-0" />
             <span>Schedule Examination</span>
@@ -1225,7 +1225,7 @@ export default function RootExamsPage() {
             <span className="font-mono text-[#86EFAC]">AUTO</span>), or launch the no-file wizard to schedule &amp; allocate in one step.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 lg:shrink-0">
           <button
             type="button"
             onClick={async () => {
@@ -1240,7 +1240,7 @@ export default function RootExamsPage() {
                 });
               }
             }}
-            className="apple-btn-secondary h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
+            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 rounded-2xl md:rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
             <span>Sample Excel</span>
@@ -1248,7 +1248,7 @@ export default function RootExamsPage() {
           <button
             type="button"
             onClick={() => void openWizardModal()}
-            className="apple-btn-secondary h-9 inline-flex items-center justify-center gap-2 px-4 rounded-xl text-xs font-semibold border-[#D4B483]/60 text-[#D4B483] hover:bg-[#232730] whitespace-nowrap shrink-0"
+            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 rounded-2xl md:rounded-xl text-xs font-semibold border-[#D4B483]/60 text-[#D4B483] hover:bg-[#232730] whitespace-nowrap shrink-0"
           >
             <Wand2 className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
             <span>Quick Allocate Wizard</span>
@@ -1256,7 +1256,7 @@ export default function RootExamsPage() {
           <button
             type="button"
             onClick={() => setIsImportModalOpen(true)}
-            className="apple-btn-primary h-9 inline-flex items-center justify-center gap-2 px-4 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
+            className="apple-btn-primary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 rounded-2xl md:rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <UploadCloud className="h-3.5 w-3.5 shrink-0" />
             <span>Upload &amp; Auto-Allocate</span>
@@ -1278,7 +1278,7 @@ export default function RootExamsPage() {
               <button
                 key={tab.id}
                 onClick={() => setSubdivisionFilter(tab.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] md:min-h-0 px-3.5 py-2 md:py-1.5 rounded-xl text-xs transition-colors whitespace-nowrap shrink-0 ${
                   subdivisionFilter === tab.id
                     ? "apple-segmented-item-active"
                     : "apple-segmented-item-inactive"
@@ -1300,7 +1300,7 @@ export default function RootExamsPage() {
               <button
                 key={sTab.id}
                 onClick={() => setSessionFilter(sTab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl text-xs transition-colors whitespace-nowrap shrink-0 ${
                   sessionFilter === sTab.id
                     ? "apple-segmented-item-active"
                     : "apple-segmented-item-inactive"
@@ -1325,7 +1325,7 @@ export default function RootExamsPage() {
           {filteredExams.map((exam) => (
             <div
               key={exam.id}
-              className="apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between space-y-4 min-w-0 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 cv-auto"
+              className="apple-glass-card rounded-2xl md:rounded-3xl p-4 sm:p-5.5 shadow-sm flex flex-col justify-between space-y-4 min-w-0 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 cv-auto"
             >
               <div className="min-w-0">
                 <div className="flex items-start justify-between gap-2">
@@ -1394,17 +1394,17 @@ export default function RootExamsPage() {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-[#2E333D] flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-3 border-t border-[#2E333D] flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-2">
                 {exam.status === "ACTIVE" ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#86EFAC] bg-[#1C2D27] px-2.5 py-1.5 rounded-xl border border-[#3B5E52] shrink-0 whitespace-nowrap">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#86EFAC] bg-[#1C2D27] min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border border-[#3B5E52] shrink-0 whitespace-nowrap">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                       <span>Live — {exam.allocated_students_count}</span>
                     </span>
                     <button
                       onClick={() => openLaunchModal(exam)}
                       title="Re-launch with specific branch or room"
-                      className="px-2.5 py-1.5 rounded-xl text-[#D4B483] hover:bg-[#232730] border border-[#3F4756] text-[11px] font-semibold inline-flex items-center gap-1 transition shadow-2xs shrink-0 whitespace-nowrap"
+                      className="min-h-[44px] md:min-h-0 flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-xl text-[#D4B483] hover:bg-[#232730] border border-[#3F4756] text-[11px] font-semibold inline-flex items-center gap-1 transition shadow-2xs shrink-0 whitespace-nowrap"
                     >
                       <Rocket className="h-3 w-3 text-[#D4B483] shrink-0" />
                       <span>Re-Launch</span>
@@ -1413,18 +1413,18 @@ export default function RootExamsPage() {
                 ) : (
                   <button
                     onClick={() => openLaunchModal(exam)}
-                    className="apple-btn-primary inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-2xl shadow-xs transition shrink-0 whitespace-nowrap"
+                    className="apple-btn-primary w-full sm:w-auto min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-2xl shadow-xs transition shrink-0 whitespace-nowrap"
                   >
                     <Rocket className="h-3.5 w-3.5 shrink-0" />
                     <span>Launch &amp; Allocate</span>
                   </button>
                 )}
-                <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 flex-wrap w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => void openRosterModal(exam)}
                     title="View or upload enrolled candidates (essential for supply exams)"
-                    className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1 transition whitespace-nowrap ${
+                    className={`min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition whitespace-nowrap ${
                       exam.exam_subdivision === "SUPPLEMENTARY" && exam.enrolled_students_count === 0
                         ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335] hover:bg-[#3A3022]"
                         : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:text-[#F3F4F6] hover:border-[#3F4756]"
@@ -1437,14 +1437,14 @@ export default function RootExamsPage() {
                     type="button"
                     onClick={() => void handleDuplicateExam(exam)}
                     title="Duplicate exam to next date (+1 day)"
-                    className="px-2 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-[#9CA3AF] hover:text-[#D4B483] hover:border-[#3F4756] text-[11px] font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+                    className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-[#9CA3AF] hover:text-[#D4B483] hover:border-[#3F4756] text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition whitespace-nowrap"
                   >
                     <Copy className="h-3 w-3 shrink-0" />
                     <span>Duplicate</span>
                   </button>
                   <Link
                     href={`/root/allocation?examId=${exam.id}`}
-                    className="text-[10px] font-semibold text-[#9CA3AF] hover:text-[#D4B483] transition px-1 whitespace-nowrap"
+                    className="min-h-[44px] md:min-h-0 inline-flex items-center text-[11px] md:text-[10px] font-semibold text-[#9CA3AF] hover:text-[#D4B483] transition px-2 md:px-1 whitespace-nowrap"
                   >
                     Allocate →
                   </Link>
@@ -1453,9 +1453,9 @@ export default function RootExamsPage() {
                     disabled={deletingId === exam.id}
                     title="Delete this exam"
                     aria-label={`Delete ${exam.subject_code}`}
-                    className="p-1.5 rounded-xl text-[#6B7280] hover:text-[#FDA4AF] hover:bg-[#2D1A1E] transition disabled:opacity-50 shrink-0"
+                    className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 inline-flex items-center justify-center rounded-xl text-[#6B7280] hover:text-[#FDA4AF] hover:bg-[#2D1A1E] transition disabled:opacity-50 shrink-0"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4 md:h-3.5 md:w-3.5" />
                   </button>
                 </div>
               </div>
@@ -1482,14 +1482,14 @@ export default function RootExamsPage() {
             <div className="flex items-center gap-2.5 pt-2">
               <button
                 onClick={() => setDeleteConfirmExam(null)}
-                className="apple-btn-secondary flex-1 h-9 text-xs font-semibold whitespace-nowrap"
+                className="apple-btn-secondary flex-1 min-h-[44px] md:min-h-0 md:h-9 text-xs font-semibold whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteExam}
                 disabled={deletingId !== null}
-                className="flex-1 h-9 px-4 rounded-2xl bg-[#2D1A1E] hover:bg-[#3D2228] text-[#FDA4AF] hover:text-[#F87171] border border-[#7F1D1D] text-xs font-bold transition disabled:opacity-60 inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap"
+                className="flex-1 min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-2xl bg-[#2D1A1E] hover:bg-[#3D2228] text-[#FDA4AF] hover:text-[#F87171] border border-[#7F1D1D] text-xs font-bold transition disabled:opacity-60 inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap"
               >
                 {deletingId !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" /> : <Trash2 className="h-3.5 w-3.5 shrink-0" />}
                 <span>Delete Permanently</span>
@@ -2293,14 +2293,14 @@ export default function RootExamsPage() {
             </div>
 
             {!launchSuccess && (
-              <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex flex-wrap items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+              <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
                 <button
                   type="button"
                   onClick={() => {
                     setLaunchModalExam(null);
                     setLaunchSuccess(null);
                   }}
-                  className="apple-btn-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap"
+                  className="apple-btn-secondary min-h-[44px] md:min-h-0 px-4 py-2 text-xs font-semibold whitespace-nowrap w-full sm:w-auto"
                 >
                   Cancel
                 </button>
@@ -2308,7 +2308,7 @@ export default function RootExamsPage() {
                   type="button"
                   disabled={isLaunching || selectedBranches.length === 0 || selectedRoomIds.length === 0}
                   onClick={handleConfirmLaunch}
-                  className="apple-btn-primary px-5 py-2 text-xs font-bold shadow-sm inline-flex items-center gap-2 disabled:opacity-50 whitespace-nowrap"
+                  className="apple-btn-primary min-h-[44px] md:min-h-0 px-5 py-2 text-xs font-bold shadow-sm inline-flex items-center justify-center gap-2 disabled:opacity-50 text-center sm:whitespace-nowrap w-full sm:w-auto"
                 >
                   {isLaunching ? (
                     <>
@@ -3290,18 +3290,18 @@ export default function RootExamsPage() {
                     </label>
                   </div>
 
-                  <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+                  <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
                     <button
                       type="button"
                       onClick={() => setIsWizardOpen(false)}
-                      className="apple-btn-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap"
+                      className="apple-btn-secondary min-h-[44px] md:min-h-0 px-4 py-2 text-xs font-semibold whitespace-nowrap w-full sm:w-auto"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={wizardSubmitting}
-                      className="apple-btn-primary px-5 py-2 text-xs font-bold inline-flex items-center gap-2 disabled:opacity-50 whitespace-nowrap"
+                      className="apple-btn-primary min-h-[44px] md:min-h-0 px-5 py-2 text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap w-full sm:w-auto"
                     >
                       {wizardSubmitting ? (
                         <>

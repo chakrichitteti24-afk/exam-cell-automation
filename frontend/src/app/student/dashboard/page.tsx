@@ -223,23 +223,23 @@ export default function StudentDashboardPage() {
   const myCol = deskSlip?.col_index || ((myBenchNum - 1) % totalCols) + 1;
   const isSem = deskSlip?.exam_type === "SEM";
 
-  const cardStyle = { backgroundColor: "#1A1D24", border: "1px solid #2E333D" };
+  const cardStyle = { backgroundColor: "#1A1D24", border: "1px solid rgba(255, 255, 255, 0.08)" };
   const champagneColor = "#D4B483";
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6">
       {/* Top Action & Verification Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 print:hidden">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
               Candidate Examination Hall Pass
             </h1>
             <span
-              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap"
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border max-w-full sm:whitespace-nowrap"
               style={{
                 backgroundColor: "#232730",
-                borderColor: "#3F4756",
+                borderColor: "rgba(255, 255, 255, 0.08)",
                 color: champagneColor,
               }}
             >
@@ -249,14 +249,14 @@ export default function StudentDashboardPage() {
             </span>
             {examCountdown && (
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border max-w-full sm:whitespace-nowrap ${
                   examCountdown.tone === "live"
                     ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
                     : examCountdown.tone === "soon"
                     ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
                     : examCountdown.tone === "upcoming"
                     ? "bg-[#1E293B] text-[#93C5FD] border-[#475569]"
-                    : "bg-[#232730] text-[#9CA3AF] border-[#3F4756]"
+                    : "bg-[#232730] text-[#9CA3AF] border-white/[0.08]"
                 }`}
               >
                 <Clock className="h-3 w-3 shrink-0" />
@@ -264,25 +264,25 @@ export default function StudentDashboardPage() {
               </span>
             )}
           </div>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <p className="text-xs text-[#9CA3AF] mt-1">
             Verified candidate hall allocation pass with interactive BookMyShow-style seat locator.
           </p>
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto shrink-0">
           {deskSlip && (
             <>
               <button
                 type="button"
                 onClick={handleDownloadIcs}
-                className="apple-btn-secondary flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap"
+                className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
               >
                 <CalendarPlus className="h-4 w-4 text-[#D4B483] shrink-0" />
-                <span>Add to Calendar (.ics)</span>
+                <span className="truncate">Add to Calendar (.ics)</span>
               </button>
               <button
                 onClick={handleCopyToken}
-                className="apple-btn-secondary flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap"
+                className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
               >
                 {copied ? <Check className="h-4 w-4 text-[#86EFAC] shrink-0" /> : <Copy className="h-4 w-4 shrink-0" />}
                 <span>{copied ? "Copied Token" : "Copy Token"}</span>
@@ -290,7 +290,7 @@ export default function StudentDashboardPage() {
               <button
                 onClick={handlePrint}
                 disabled={downloading}
-                className="apple-btn-primary flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap"
+                className="apple-btn-primary col-span-2 sm:col-span-1 flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-bold active:scale-[0.98] transition whitespace-nowrap"
               >
                 <Printer className="h-4 w-4 shrink-0" />
                 <span>{downloading ? "Preparing..." : "Print Hall Pass"}</span>
@@ -302,14 +302,14 @@ export default function StudentDashboardPage() {
 
       {/* Multi-Exam Switcher */}
       {allSlips.length > 1 && (
-        <div className="flex items-center gap-2.5 p-2 rounded-xl overflow-x-auto print:hidden" style={cardStyle}>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 sm:p-2 rounded-2xl overflow-x-auto print:hidden" style={cardStyle}>
           <span className="text-xs font-medium text-[#9CA3AF] px-2 shrink-0">Scheduled Exams:</span>
-          <div className="apple-segmented-group p-1">
+          <div className="apple-segmented-group p-1 w-full sm:w-auto overflow-x-auto no-scrollbar">
             {allSlips.map((s, idx) => (
               <button
                 key={s.exam_id}
                 onClick={() => { setSelectedSlipIdx(idx); setDeskSlip(s); }}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${
+                className={`px-3 py-2 sm:py-1 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-semibold active:scale-[0.98] transition-all shrink-0 whitespace-nowrap ${
                   selectedSlipIdx === idx ? "apple-segmented-item-active" : "apple-segmented-item-inactive"
                 }`}
               >
@@ -330,7 +330,7 @@ export default function StudentDashboardPage() {
       ) : deskSlip ? (
         <div className="space-y-4">
           {/* Institutional Header Card */}
-          <div className="p-5 sm:p-6 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4" style={cardStyle}>
+          <div className="p-4 sm:p-6 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4" style={cardStyle}>
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -351,7 +351,7 @@ export default function StudentDashboardPage() {
               </p>
             </div>
 
-            <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 shrink-0 flex-wrap">
+            <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 shrink-0 flex-wrap pt-2.5 sm:pt-0 border-t border-white/[0.08] sm:border-t-0">
               <div
                 className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border whitespace-nowrap"
                 style={{ backgroundColor: "#232730", borderColor: "#3F4756", color: champagneColor }}
@@ -368,7 +368,7 @@ export default function StudentDashboardPage() {
           {/* Row 1: Candidate Identity & Seating Coordinates */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Candidate Card */}
-            <div className="p-5 rounded-2xl flex flex-col justify-between space-y-4" style={cardStyle}>
+            <div className="p-4 sm:p-5 rounded-2xl flex flex-col justify-between space-y-4" style={cardStyle}>
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   className="h-11 w-11 shrink-0 rounded-xl flex items-center justify-center font-bold text-base"
@@ -395,7 +395,7 @@ export default function StudentDashboardPage() {
                 </div>
               </div>
 
-              <div className="border-t border-[#2E333D] pt-3 space-y-1.5 text-xs text-[#9CA3AF]">
+              <div className="border-t border-white/[0.08] pt-3 space-y-1.5 text-xs text-[#9CA3AF]">
                 <div className="flex justify-between gap-2">
                   <span>Semester:</span>
                   <span className="font-medium text-[#F3F4F6]">Semester {deskSlip.semester}</span>
@@ -410,8 +410,8 @@ export default function StudentDashboardPage() {
             </div>
 
             {/* Coordinates Strip */}
-            <div className="md:col-span-2 p-5 rounded-2xl flex flex-col justify-between space-y-3" style={cardStyle}>
-              <div className="flex items-center justify-between border-b border-[#2E333D] pb-2">
+            <div className="md:col-span-2 p-4 sm:p-5 rounded-2xl flex flex-col justify-between space-y-3" style={cardStyle}>
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF] flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 text-[#D4B483]" />
                   Assigned Hall Coordinates
@@ -421,7 +421,7 @@ export default function StudentDashboardPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                 {[
                   { label: "ROOM", value: deskSlip.room_number, sub: formatFloor(deskSlip.floor), isYou: false },
                   { label: "BLOCK", value: deskSlip.block, sub: "Main Campus", isYou: false },
@@ -433,12 +433,12 @@ export default function StudentDashboardPage() {
                     className="p-3 rounded-xl text-center"
                     style={{
                       backgroundColor: isYou ? "rgba(212, 180, 131, 0.08)" : "#15171C",
-                      border: isYou ? "1px solid #D4B483" : "1px solid #2E333D",
+                      border: isYou ? "1px solid #D4B483" : "1px solid rgba(255, 255, 255, 0.08)",
                     }}
                   >
                     <span className="text-[10px] font-bold uppercase tracking-wider block text-[#9CA3AF]">{label}</span>
                     <div
-                      className="text-2xl sm:text-3xl font-bold font-mono my-0.5"
+                      className="text-xl sm:text-3xl font-bold font-mono my-0.5"
                       style={{ color: isYou ? champagneColor : "#F3F4F6" }}
                     >
                       {value}
@@ -451,8 +451,8 @@ export default function StudentDashboardPage() {
           </div>
 
           {/* Row 2: Anti-Copying Branch Mixing Details */}
-          <div className="p-5 rounded-2xl space-y-3" style={cardStyle}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2E333D] pb-2.5">
+          <div className="p-4 sm:p-5 rounded-2xl space-y-3" style={cardStyle}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
               <div className="flex items-center gap-2 min-w-0">
                 <BookOpen className="h-4 w-4 text-[#D4B483] shrink-0" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#F3F4F6]">
@@ -469,7 +469,7 @@ export default function StudentDashboardPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               {/* Your Subject */}
-              <div className="p-3.5 rounded-xl border border-[#2E333D] bg-[#15171C] space-y-1">
+              <div className="p-3.5 rounded-xl border border-white/[0.08] bg-[#15171C] space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] text-[#9CA3AF] uppercase">Your Question Paper</span>
                   <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
@@ -498,7 +498,7 @@ export default function StudentDashboardPage() {
                   </div>
                 </div>
               ) : (
-                <div className="p-3.5 rounded-xl border border-[#2E333D] bg-[#15171C] space-y-1">
+                <div className="p-3.5 rounded-xl border border-white/[0.08] bg-[#15171C] space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] text-[#9CA3AF] uppercase">Bench Partner (Seat {deskSlip.seat_number === 1 ? "B" : "A"})</span>
                     <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]">
@@ -517,9 +517,9 @@ export default function StudentDashboardPage() {
           </div>
 
           {/* Row 3: BookMyShow-Style 2D Visual Seating Grid (4 Cols × 8 Rows = 32 Benches) */}
-          <div className="p-5 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
+          <div className="p-4 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
             {/* Floorplan Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2E333D] pb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center bg-[#232730] border border-[#3F4756]">
                   <Navigation className="h-4 w-4 text-[#D4B483]" />
@@ -676,7 +676,7 @@ export default function StudentDashboardPage() {
             </div>
 
             {/* Direction Walkthrough */}
-            <div className="p-3.5 rounded-xl border border-[#2E333D] bg-[#15171C] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="p-3.5 rounded-xl border border-white/[0.08] bg-[#15171C] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="flex items-start gap-2.5">
                 <Compass className="h-4 w-4 shrink-0 mt-0.5 text-[#D4B483]" />
                 <div>
@@ -689,17 +689,17 @@ export default function StudentDashboardPage() {
                 </div>
               </div>
 
-              <div className="shrink-0 font-mono text-[11px] px-3 py-1.5 rounded-lg bg-[#1A1D24] border border-[#2E333D] text-[#D4B483] font-bold">
+              <div className="self-start sm:self-auto shrink-0 font-mono text-[11px] px-3 py-1.5 rounded-lg bg-[#1A1D24] border border-white/[0.08] text-[#D4B483] font-bold">
                 ROOM {deskSlip.room_number} • BENCH {String(deskSlip.bench_number).padStart(2, "0")}
               </div>
             </div>
           </div>
 
           {/* Row 4: Cryptographic QR Code & Verification Block */}
-          <div className="p-5 sm:p-6 rounded-2xl flex flex-col sm:flex-row items-center gap-5" style={cardStyle}>
+          <div className="p-4 sm:p-6 rounded-2xl flex flex-col sm:flex-row items-center gap-4 sm:gap-5" style={cardStyle}>
             <div
               className="h-24 w-24 shrink-0 rounded-xl p-2 flex items-center justify-center"
-              style={{ backgroundColor: "#111318", border: "1px solid #2E333D" }}
+              style={{ backgroundColor: "#111318", border: "1px solid rgba(255, 255, 255, 0.08)" }}
             >
               {qrDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -711,7 +711,7 @@ export default function StudentDashboardPage() {
 
             <div className="flex-1 min-w-0 w-full space-y-1 text-xs text-center sm:text-left">
               <div className="font-mono text-[11px] font-bold text-[#F3F4F6]">CRYPTOGRAPHIC VERIFICATION TOKEN</div>
-              <p className="font-mono text-[10px] text-[#D4B483] break-all p-2 rounded-lg bg-[#15171C] border border-[#2E333D]">
+              <p className="font-mono text-[10px] text-[#D4B483] break-all p-2 rounded-lg bg-[#15171C] border border-white/[0.08]">
                 {deskSlip.qr_payload}
               </p>
               <p className="text-[11px] text-[#9CA3AF]">
@@ -719,7 +719,7 @@ export default function StudentDashboardPage() {
               </p>
             </div>
 
-            <div className="shrink-0 text-center sm:text-right border-t sm:border-t-0 sm:border-l border-[#2E333D] pt-3 sm:pt-0 sm:pl-5">
+            <div className="shrink-0 w-full sm:w-auto text-center sm:text-right border-t sm:border-t-0 sm:border-l border-white/[0.08] pt-3 sm:pt-0 sm:pl-5">
               <div className="font-serif italic text-sm font-bold text-[#F3F4F6] border-b border-[#2E333D] pb-1 inline-block">
                 Authorized Signatory
               </div>
@@ -756,10 +756,10 @@ export default function StudentDashboardPage() {
           <div className="pt-2">
             <Link
               href="/student/exam"
-              className="apple-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold"
+              className="apple-btn-primary w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold active:scale-[0.98] transition"
             >
               <span>View Examination Schedule</span>
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </Link>
           </div>
         </div>

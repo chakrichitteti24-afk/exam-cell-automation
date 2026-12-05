@@ -331,11 +331,11 @@ export default function RootDashboardPage() {
         </div>
 
         {/* Global Executive Actions */}
-        <div className="flex flex-wrap items-center sm:justify-end gap-2.5 w-full sm:w-auto shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center sm:justify-end gap-2.5 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent("gkce-open-assistant"))}
-            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold border border-[#3F4756] text-[#D4B483] hover:border-[#D4B483]/60 whitespace-nowrap"
+            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 rounded-2xl md:rounded-xl text-xs font-semibold border border-[#3F4756] text-[#D4B483] hover:border-[#D4B483]/60 whitespace-nowrap"
           >
             <Bot className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
             <span>AI Assistant</span>
@@ -343,7 +343,7 @@ export default function RootDashboardPage() {
 
           <Link
             href="/root/exams?upload=1"
-            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold border border-[#3B5E52] text-[#86EFAC] hover:border-[#86EFAC]/70 whitespace-nowrap"
+            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 rounded-2xl md:rounded-xl text-xs font-semibold border border-[#3B5E52] text-[#86EFAC] hover:border-[#86EFAC]/70 whitespace-nowrap"
           >
             <UploadCloud className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
             <span>Upload Exam &amp; Auto-Allocate</span>
@@ -351,7 +351,7 @@ export default function RootDashboardPage() {
 
           <Link
             href="/root/reports"
-            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap"
+            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 rounded-2xl md:rounded-xl text-xs font-semibold whitespace-nowrap"
           >
             <Printer className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
             <span>Reports &amp; Print</span>
@@ -359,7 +359,7 @@ export default function RootDashboardPage() {
 
           <Link
             href="/root/allocation"
-            className="apple-btn-primary h-9 flex items-center justify-center gap-1.5 px-4 rounded-xl text-xs font-bold whitespace-nowrap"
+            className="apple-btn-primary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 rounded-2xl md:rounded-xl text-xs font-bold whitespace-nowrap"
           >
             <Grid3X3 className="h-3.5 w-3.5 shrink-0" />
             <span>Seating Studio →</span>
@@ -502,12 +502,12 @@ export default function RootDashboardPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto shrink-0">
             {isAllocated ? (
               <>
                 <Link
                   href="/root/allocation"
-                  className="h-9 px-3.5 rounded-xl bg-[#232730] hover:bg-[#2A2F3A] text-[#F3F4F6] text-xs font-semibold border border-[#3F4756] transition flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto px-3.5 rounded-2xl md:rounded-xl bg-[#232730] hover:bg-[#2A2F3A] text-[#F3F4F6] text-xs font-semibold border border-[#3F4756] transition flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Grid3X3 className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                   <span>View 2D Grid</span>
@@ -516,7 +516,7 @@ export default function RootDashboardPage() {
                 <button
                   onClick={handleLaunchExamSession}
                   disabled={isAllocating || isLaunching}
-                  className="h-9 px-4 rounded-xl bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                  className="min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto px-4 rounded-2xl md:rounded-xl bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50"
                 >
                   <Rocket className={`h-3.5 w-3.5 shrink-0 ${isLaunching ? "animate-bounce" : ""}`} />
                   <span>{isLaunching ? "Deploying..." : "Deploy Roster"}</span>
@@ -526,7 +526,7 @@ export default function RootDashboardPage() {
               <button
                 onClick={handleRunSeatingEngine}
                 disabled={isAllocating || exams.length === 0 || rooms.length === 0}
-                className="apple-btn-primary h-9 px-4 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm shadow-blue-700/20 disabled:opacity-50"
+                className="apple-btn-primary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto px-4 rounded-2xl md:rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm shadow-blue-700/20 disabled:opacity-50"
               >
                 <Sparkles className={`h-3.5 w-3.5 shrink-0 ${isAllocating ? "animate-spin" : ""}`} />
                 <span>{isAllocating ? "Generating Seats..." : "Generate Seating Allocation"}</span>
@@ -564,10 +564,10 @@ export default function RootDashboardPage() {
               {totalStudents === 0 ? "No candidates in database" : "Enrolled across departments"}
             </p>
           </div>
-          <div className="pt-3 mt-3 border-t border-[#2E333D]/60">
+          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
             <Link
               href="/root/students"
-              className="text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
+              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
             >
               <span>Manage Candidates</span>
               <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
@@ -594,10 +594,10 @@ export default function RootDashboardPage() {
               {loading ? "..." : `${totalBenches} benches • ${totalCapacity} total seats`}
             </p>
           </div>
-          <div className="pt-3 mt-3 border-t border-[#2E333D]/60">
+          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
             <Link
               href="/root/rooms"
-              className="text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
+              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
             >
               <span>Configure Halls &amp; Benches</span>
               <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
@@ -625,10 +625,10 @@ export default function RootDashboardPage() {
                 : `${assignedInvigilators} faculty assigned on duty`}
             </p>
           </div>
-          <div className="pt-3 mt-3 border-t border-[#2E333D]/60">
+          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
             <Link
               href="/root/invigilators"
-              className="text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
+              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
             >
               <span>Manage Faculty Roster</span>
               <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
@@ -656,10 +656,10 @@ export default function RootDashboardPage() {
                 : `${examSessions.length} session groups • ${activeExams} active`}
             </p>
           </div>
-          <div className="pt-3 mt-3 border-t border-[#2E333D]/60">
+          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
             <Link
               href="/root/exams"
-              className="text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
+              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
             >
               <span>View Exam Timetable</span>
               <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
@@ -699,11 +699,11 @@ export default function RootDashboardPage() {
                 <Layers className="h-4 w-4 text-[#D4B483] shrink-0" />
                 <span className="font-semibold tracking-tight">Target Session:</span>
               </div>
-              <div className="apple-segmented-group p-1 rounded-xl w-full sm:w-auto">
+              <div className="apple-segmented-group p-1 rounded-2xl md:rounded-xl w-full sm:w-auto flex">
                 <button
                   type="button"
                   onClick={() => setAllocationMode("MULTI_EXAM")}
-                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                  className={`flex-1 sm:flex-initial min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl md:rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                     allocationMode === "MULTI_EXAM"
                       ? "apple-segmented-item-active"
                       : "apple-segmented-item-inactive"
@@ -714,7 +714,7 @@ export default function RootDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setAllocationMode("COMMON_EXAM")}
-                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                  className={`flex-1 sm:flex-initial min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl md:rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                     allocationMode === "COMMON_EXAM"
                       ? "apple-segmented-item-active"
                       : "apple-segmented-item-inactive"
@@ -803,7 +803,7 @@ export default function RootDashboardPage() {
               <button
                 onClick={handleRunSeatingEngine}
                 disabled={isAllocating || exams.length === 0}
-                className="w-full sm:flex-1 h-10 flex items-center justify-center gap-2 px-4 rounded-xl apple-btn-primary text-xs shadow-sm shadow-blue-700/20 transition whitespace-nowrap"
+                className="w-full sm:flex-1 min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center gap-2 px-4 rounded-2xl md:rounded-xl apple-btn-primary text-xs shadow-sm shadow-blue-700/20 transition whitespace-nowrap"
               >
                 <Sparkles className={`h-4 w-4 shrink-0 ${isAllocating ? "animate-spin" : ""}`} />
                 <span>
@@ -819,7 +819,7 @@ export default function RootDashboardPage() {
                 <>
                   <Link
                     href="/root/allocation"
-                    className="w-full sm:w-auto h-10 flex items-center justify-center gap-1.5 px-4 rounded-xl bg-[#232730] hover:bg-[#2A2F3A] text-[#D4B483] border border-[#3F4756] font-bold text-xs transition shadow-xs whitespace-nowrap"
+                    className="w-full sm:w-auto min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center gap-1.5 px-4 rounded-2xl md:rounded-xl bg-[#232730] hover:bg-[#2A2F3A] text-[#D4B483] border border-[#3F4756] font-bold text-xs transition shadow-xs whitespace-nowrap"
                   >
                     <span>View Matrix</span>
                     <ArrowRight className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
@@ -828,7 +828,7 @@ export default function RootDashboardPage() {
                     onClick={handleResetAllocations}
                     disabled={isAllocating}
                     title="Reset allocations back to unassigned"
-                    className="w-full sm:w-10 h-10 flex items-center justify-center rounded-xl border border-[#3F4756] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#FDA4AF] hover:border-[#7F1D1D] hover:bg-[#2D1A1E] text-xs font-semibold shadow-2xs transition shrink-0"
+                    className="w-full sm:w-10 min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center rounded-2xl md:rounded-xl border border-[#3F4756] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#FDA4AF] hover:border-[#7F1D1D] hover:bg-[#2D1A1E] text-xs font-semibold shadow-2xs transition shrink-0"
                   >
                     <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                   </button>
@@ -871,7 +871,7 @@ export default function RootDashboardPage() {
                   return (
                     <div
                       key={room.id}
-                      className="p-3 rounded-xl border border-[#2E333D]/90 bg-[#111318] flex items-center gap-3"
+                      className="p-3 rounded-2xl md:rounded-xl border border-[#2E333D]/90 bg-[#111318] flex items-center gap-3"
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -907,7 +907,7 @@ export default function RootDashboardPage() {
                         onClick={() => setDeleteRoomConfirm(room)}
                         disabled={deletingId === room.id}
                         title={`Delete Room ${room.room_number}`}
-                        className="shrink-0 p-1.5 rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40"
+                        className="shrink-0 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 flex items-center justify-center rounded-xl md:rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40"
                       >
                         {deletingId === room.id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -922,7 +922,7 @@ export default function RootDashboardPage() {
             )}
             <Link
               href="/root/rooms"
-              className="h-9 flex items-center justify-center gap-1.5 w-full px-3 rounded-xl apple-btn-secondary text-xs font-semibold transition mt-2 hover:border-[#D4B483] hover:text-[#D4B483] whitespace-nowrap"
+              className="min-h-[44px] md:min-h-0 md:h-9 flex items-center justify-center gap-1.5 w-full px-3 rounded-2xl md:rounded-xl apple-btn-secondary text-xs font-semibold transition mt-2 hover:border-[#D4B483] hover:text-[#D4B483] whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" /> Add Examination Hall
             </Link>
@@ -943,7 +943,7 @@ export default function RootDashboardPage() {
           }
         >
           <div className="space-y-2 py-1 text-xs">
-            <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#111318] border border-[#2E333D]">
+            <div className="flex items-center justify-between gap-3 p-3 md:p-2.5 rounded-2xl md:rounded-xl bg-[#111318] border border-[#2E333D]">
               <div className="flex items-center gap-2.5 min-w-0">
                 <CheckCircle2 className="h-4 w-4 text-[#D4B483] shrink-0" />
                 <span className="text-[#9CA3AF] font-medium">
@@ -955,7 +955,7 @@ export default function RootDashboardPage() {
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#111318] border border-[#2E333D]">
+            <div className="flex items-center justify-between gap-3 p-3 md:p-2.5 rounded-2xl md:rounded-xl bg-[#111318] border border-[#2E333D]">
               <div className="flex items-center gap-2.5 min-w-0">
                 <CheckCircle2 className="h-4 w-4 text-[#D4B483] shrink-0" />
                 <span className="text-[#9CA3AF] font-medium">
@@ -967,7 +967,7 @@ export default function RootDashboardPage() {
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#111318] border border-[#2E333D]">
+            <div className="flex items-center justify-between gap-3 p-3 md:p-2.5 rounded-2xl md:rounded-xl bg-[#111318] border border-[#2E333D]">
               <div className="flex items-center gap-2.5 min-w-0">
                 <CheckCircle2 className="h-4 w-4 text-[#D4B483] shrink-0" />
                 <span className="text-[#9CA3AF] font-medium">
@@ -1003,7 +1003,7 @@ export default function RootDashboardPage() {
               </div>
               <button
                 onClick={() => setShowLaunchModal(false)}
-                className="p-1.5 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730]/80 transition shrink-0"
+                className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 flex items-center justify-center rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730]/80 transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1108,7 +1108,7 @@ export default function RootDashboardPage() {
               </Link>
               <button
                 onClick={() => setShowLaunchModal(false)}
-                className="apple-btn-primary h-9 px-5 rounded-2xl text-xs font-bold whitespace-nowrap"
+                className="apple-btn-primary min-h-[44px] md:min-h-0 md:h-9 px-5 rounded-2xl text-xs font-bold whitespace-nowrap"
               >
                 Done
               </button>
@@ -1135,14 +1135,14 @@ export default function RootDashboardPage() {
             <div className="flex gap-2.5 pt-2">
               <button
                 onClick={() => setDeleteRoomConfirm(null)}
-                className="apple-btn-secondary h-9 flex-1 px-4 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap"
+                className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 flex-1 px-4 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteRoom}
                 disabled={deletingId !== null}
-                className="apple-btn-destructive h-9 flex-1 px-4 rounded-2xl text-xs font-bold transition disabled:opacity-60 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                className="apple-btn-destructive min-h-[44px] md:min-h-0 md:h-9 flex-1 px-4 rounded-2xl text-xs font-bold transition disabled:opacity-60 flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 {deletingId !== null ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -1174,14 +1174,14 @@ export default function RootDashboardPage() {
             <div className="flex gap-2.5 pt-2">
               <button
                 onClick={() => setDeleteInvigConfirm(null)}
-                className="apple-btn-secondary h-9 flex-1 px-4 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap"
+                className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 flex-1 px-4 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteInvigilator}
                 disabled={deletingId !== null}
-                className="apple-btn-destructive h-9 flex-1 px-4 rounded-2xl text-xs font-bold transition disabled:opacity-60 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                className="apple-btn-destructive min-h-[44px] md:min-h-0 md:h-9 flex-1 px-4 rounded-2xl text-xs font-bold transition disabled:opacity-60 flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 {deletingId !== null ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -1213,14 +1213,14 @@ export default function RootDashboardPage() {
             <div className="flex gap-2.5 pt-2">
               <button
                 onClick={() => setDeleteExamConfirm(null)}
-                className="apple-btn-secondary h-9 flex-1 px-4 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap"
+                className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 flex-1 px-4 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteExam}
                 disabled={deletingId !== null}
-                className="apple-btn-destructive h-9 flex-1 px-4 rounded-2xl text-xs font-bold transition disabled:opacity-60 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                className="apple-btn-destructive min-h-[44px] md:min-h-0 md:h-9 flex-1 px-4 rounded-2xl text-xs font-bold transition disabled:opacity-60 flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 {deletingId !== null ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -1258,14 +1258,14 @@ export default function RootDashboardPage() {
               <button
                 type="button"
                 onClick={() => setIsResetConfirmOpen(false)}
-                className="apple-btn-secondary h-9 px-4 font-medium whitespace-nowrap"
+                className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 px-4 font-medium whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={executeResetAllocations}
-                className="h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 whitespace-nowrap transition"
+                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-2xl md:rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 whitespace-nowrap transition"
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                 <span>Confirm Reset</span>

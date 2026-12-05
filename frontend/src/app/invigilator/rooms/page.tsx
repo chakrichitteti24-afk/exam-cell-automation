@@ -233,10 +233,10 @@ function InvigilatorRoomsContent() {
       {/* Header */}
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold tracking-tight text-[#F3F4F6]">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
             Assigned Room Seating Roster
           </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-white/[0.08] whitespace-nowrap">
             Authorized Access
           </span>
         </div>
@@ -246,7 +246,7 @@ function InvigilatorRoomsContent() {
       </div>
 
       {/* Room Selector with Security Capsules */}
-      <div className="flex flex-wrap items-center gap-3 p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D]">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 p-4 rounded-2xl bg-[#1A1D24] border border-white/[0.08]">
         <span className="text-xs font-semibold text-[#9CA3AF] tracking-tight">
           Select Examination Hall:
         </span>
@@ -260,12 +260,12 @@ function InvigilatorRoomsContent() {
               <button
                 key={room.id}
                 onClick={() => setSelectedRoomId(room.id)}
-                className={`flex items-center justify-center sm:justify-start gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition touch-target w-full sm:w-auto whitespace-nowrap ${
+                className={`flex items-center justify-center sm:justify-start gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition touch-target w-full sm:w-auto whitespace-nowrap ${
                   isSelected
                     ? isDutyRoom
                       ? "apple-btn-primary"
                       : "bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D]"
-                    : "bg-[#232730] text-[#9CA3AF] border border-[#3F4756] hover:text-[#F3F4F6]"
+                    : "bg-[#232730] text-[#9CA3AF] border border-white/[0.08] hover:text-[#F3F4F6]"
                 }`}
               >
                 {isDutyRoom ? (
@@ -282,7 +282,7 @@ function InvigilatorRoomsContent() {
 
       {/* Authorization Check Enforcement */}
       {!isAccessDenied && matrix ? (
-        <div className="bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-5 sm:p-7 shadow-lg space-y-4">
+        <div className="bg-[#1A1D24] border border-white/[0.08] rounded-2xl p-4 sm:p-7 shadow-lg space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-3.5 rounded-xl bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] text-xs">
             <div className="flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#86EFAC] mt-0.5" />
@@ -294,7 +294,7 @@ function InvigilatorRoomsContent() {
               type="button"
               onClick={handleMarkRemainingPresent}
               disabled={isMarkingAll || matrix.allocatedCount === 0}
-              className="apple-btn-primary shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-50 whitespace-nowrap"
+              className="apple-btn-primary shrink-0 w-full sm:w-auto min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50 active:scale-[0.98] transition whitespace-nowrap"
             >
               {isMarkingAll ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -326,16 +326,16 @@ function InvigilatorRoomsContent() {
             {assignedRoomId && (
               <button
                 onClick={() => setSelectedRoomId(assignedRoomId)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-[#232730] text-[#D4B483] border border-[#3F4756] hover:bg-[#2E333D] transition"
+                className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-[#232730] text-[#D4B483] border border-white/[0.08] hover:bg-[#2E333D] active:scale-[0.98] transition"
               >
-                <DoorOpen className="h-4 w-4" />
+                <DoorOpen className="h-4 w-4 shrink-0" />
                 <span>Return to Assigned Duty Room</span>
               </button>
             )}
           </div>
         </div>
       ) : (
-        <div className="p-12 text-center text-xs text-[#9CA3AF] bg-[#1A1D24] border border-[#2E333D] rounded-2xl">
+        <div className="p-12 text-center text-xs text-[#9CA3AF] bg-[#1A1D24] border border-white/[0.08] rounded-2xl">
           Loading room roster...
         </div>
       )}
@@ -345,7 +345,7 @@ function InvigilatorRoomsContent() {
 
 export default function InvigilatorRoomsPage() {
   return (
-    <Suspense fallback={<div className="p-12 text-center text-xs text-[#9CA3AF] bg-[#1A1D24] border border-[#2E333D] rounded-2xl">Loading room roster...</div>}>
+    <Suspense fallback={<div className="p-12 text-center text-xs text-[#9CA3AF] bg-[#1A1D24] border border-white/[0.08] rounded-2xl">Loading room roster...</div>}>
       <InvigilatorRoomsContent />
     </Suspense>
   );

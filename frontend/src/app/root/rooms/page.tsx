@@ -298,7 +298,7 @@ export default function RootRoomsPage() {
             type="button"
             onClick={() => void handleExportRoomsXlsx()}
             disabled={isExportingXlsx || rooms.length === 0}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
           >
             {isExportingXlsx ? (
               <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC] shrink-0" />
@@ -310,7 +310,7 @@ export default function RootRoomsPage() {
           <button
             type="button"
             onClick={() => setIsImportModalOpen(true)}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
           >
             <UploadCloud className="h-4 w-4 text-[#D4B483] shrink-0" />
             <span>Import Halls</span>
@@ -330,7 +330,7 @@ export default function RootRoomsPage() {
               });
               setIsAddModalOpen(true);
             }}
-            className="apple-btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target shadow-sm"
+            className="apple-btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target shadow-sm"
           >
             <Plus className="h-4 w-4 shrink-0" />
             <span>Add Examination Hall</span>
@@ -340,7 +340,7 @@ export default function RootRoomsPage() {
 
       {/* Summary KPI Stats (Apple OS / HarmonyOS Service Widgets) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-3xl apple-glass-card h-full flex flex-col justify-between min-w-0">
+        <div className="p-4 rounded-2xl md:rounded-3xl apple-glass-card h-full flex flex-col justify-between min-w-0">
           <div className="flex items-center gap-2.5 text-[#9CA3AF] text-xs font-semibold min-w-0">
             <div className="p-1.5 rounded-xl bg-[#232730] text-[#D4B483] shrink-0">
               <Building2 className="h-4 w-4" />
@@ -426,17 +426,17 @@ export default function RootRoomsPage() {
             placeholder="Search room number, block..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-9 pl-9 pr-3 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-xs focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none placeholder:text-[#6B7280]"
+            className="w-full min-h-[44px] md:min-h-0 md:h-9 pl-9 pr-3 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-xs focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none placeholder:text-[#6B7280]"
           />
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto flex-wrap justify-between sm:justify-end">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto sm:flex-wrap justify-between sm:justify-end">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <span className="text-xs text-[#9CA3AF] font-medium whitespace-nowrap">Filter Block:</span>
             <select
               value={selectedBlock}
               onChange={(e) => setSelectedBlock(e.target.value)}
-              className="text-xs h-9 py-1 px-3 rounded-xl border border-[#2E333D] bg-[#111318] text-[#9CA3AF] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+              className="flex-1 sm:flex-initial text-xs min-h-[44px] md:min-h-0 md:h-9 py-1 px-3 rounded-xl border border-[#2E333D] bg-[#111318] text-[#9CA3AF] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
             >
               <option value="ALL">All Blocks</option>
               {availableBlocks.map((blk) => (
@@ -451,7 +451,7 @@ export default function RootRoomsPage() {
           {filteredRooms.length > 0 && (
             <button
               onClick={toggleSelectAll}
-              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#2E333D] bg-[#111318] text-xs font-medium text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap shrink-0"
+              className="min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#2E333D] bg-[#111318] text-xs font-medium text-[#9CA3AF] hover:bg-[#232730] transition whitespace-nowrap shrink-0"
             >
               {allFilteredSelected ? (
                 <CheckSquare className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
@@ -485,7 +485,7 @@ export default function RootRoomsPage() {
           {filteredRooms.map((room) => (
             <div
               key={room.id}
-              className={`apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between h-full min-w-0 transition-all hover:-translate-y-1 ${
+              className={`apple-glass-card rounded-2xl md:rounded-3xl p-4 sm:p-5.5 shadow-sm flex flex-col justify-between h-full min-w-0 transition-all hover:-translate-y-1 ${
                 selectedIds.has(room.id)
                   ? "border-[#D4B483] ring-2 ring-[#D4B483]/40 bg-[#1A1D24]/95 shadow-black/20"
                   : "hover:border-[#3F4756]/80"
@@ -498,7 +498,7 @@ export default function RootRoomsPage() {
                       <button
                         onClick={() => toggleSelect(room.id)}
                         aria-label={`Select Room ${room.roomNumber}`}
-                        className="mt-1 text-[#6B7280] hover:text-[#D4B483] transition shrink-0"
+                        className="min-h-[44px] min-w-[44px] -ml-2 -mt-2 md:min-h-0 md:min-w-0 md:ml-0 md:mt-1 flex items-center justify-center text-[#6B7280] hover:text-[#D4B483] transition shrink-0"
                       >
                         {selectedIds.has(room.id) ? (
                           <CheckSquare className="h-4 w-4 text-[#D4B483]" />
@@ -526,7 +526,7 @@ export default function RootRoomsPage() {
                         disabled={deletingId === room.id}
                         title={`Delete Room ${room.roomNumber}`}
                         aria-label={`Delete Room ${room.roomNumber}`}
-                        className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40 shrink-0"
+                        className="inline-flex items-center justify-center h-11 w-11 md:h-7 md:w-7 rounded-xl md:rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40 shrink-0"
                       >
                         {deletingId === room.id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -559,7 +559,7 @@ export default function RootRoomsPage() {
               <div className="mt-4 pt-3 border-t border-[#2E333D] flex items-center justify-between gap-2">
                 <button
                   onClick={() => setPreviewRoom(room)}
-                  className="text-xs font-semibold text-[#D4B483] hover:text-[#D4B483] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                  className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#D4B483] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   <Eye className="h-3.5 w-3.5 shrink-0" />
                   <span>Inspect Grid Layout</span>
@@ -569,7 +569,7 @@ export default function RootRoomsPage() {
                     setFormError("");
                     setDeleteConfirmRoom(room);
                   }}
-                  className="text-xs font-semibold text-[#FDA4AF] hover:text-[#FDA4AF] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                  className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#FDA4AF] hover:text-[#FDA4AF] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   <Trash2 className="h-3.5 w-3.5 shrink-0" />
                   <span>Delete Hall</span>
@@ -709,14 +709,14 @@ export default function RootRoomsPage() {
                     setIsAddModalOpen(false);
                     setFormError("");
                   }}
-                  className="h-9 px-4 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium whitespace-nowrap"
+                  className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium whitespace-nowrap"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="h-9 px-4 rounded-xl apple-btn-primary shadow-xs disabled:opacity-50 whitespace-nowrap"
+                  className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-xl apple-btn-primary shadow-xs disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSubmitting ? "Creating..." : "Save Hall"}
                 </button>
@@ -923,7 +923,7 @@ export default function RootRoomsPage() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="h-9 px-4 rounded-xl border border-[#3F4756] bg-[#1A1D24] hover:bg-[#111318] text-[#9CA3AF] font-bold text-xs shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-xl border border-[#3F4756] bg-[#1A1D24] hover:bg-[#111318] text-[#9CA3AF] font-bold text-xs shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Printer className="h-4 w-4 text-[#D4B483] shrink-0" />
                   <span>Print Hall Plan</span>
@@ -931,7 +931,7 @@ export default function RootRoomsPage() {
                 <button
                   type="button"
                   onClick={() => setPreviewRoom(null)}
-                  className="h-9 px-5 rounded-xl apple-btn-primary text-xs shadow-xs transition whitespace-nowrap"
+                  className="min-h-[44px] md:min-h-0 md:h-9 px-5 rounded-xl apple-btn-primary text-xs shadow-xs transition whitespace-nowrap"
                 >
                   Done
                 </button>
@@ -998,7 +998,7 @@ export default function RootRoomsPage() {
                   setFormError("");
                 }}
                 disabled={deletingId === deleteConfirmRoom.id}
-                className="h-9 px-4 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium whitespace-nowrap"
+                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -1006,7 +1006,7 @@ export default function RootRoomsPage() {
                 type="button"
                 onClick={() => handleDeleteRoom(deleteConfirmRoom)}
                 disabled={deletingId === deleteConfirmRoom.id}
-                className="h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
               >
                 {deletingId === deleteConfirmRoom.id ? (
                   <>
@@ -1035,7 +1035,7 @@ export default function RootRoomsPage() {
             <div className="h-4 w-px bg-slate-700 shrink-0" />
             <button
               onClick={() => setIsBulkDeleteOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#7F1D1D] hover:text-white transition text-xs font-semibold whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl md:rounded-lg bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#7F1D1D] hover:text-white transition text-xs font-semibold whitespace-nowrap shrink-0"
             >
               <Trash2 className="h-3.5 w-3.5 shrink-0" />
               <span>Delete Selected</span>
@@ -1043,7 +1043,7 @@ export default function RootRoomsPage() {
             <button
               onClick={() => setSelectedIds(new Set())}
               aria-label="Clear selection"
-              className="p-1.5 text-[#6B7280] hover:text-white transition shrink-0"
+              className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 flex items-center justify-center text-[#6B7280] hover:text-white transition shrink-0"
             >
               <X className="h-4 w-4" />
             </button>
@@ -1105,7 +1105,7 @@ export default function RootRoomsPage() {
                   setFormError("");
                 }}
                 disabled={bulkDeleting}
-                className="h-9 px-4 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium whitespace-nowrap"
+                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-xl border border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730] font-medium whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -1113,7 +1113,7 @@ export default function RootRoomsPage() {
                 type="button"
                 onClick={handleBulkDelete}
                 disabled={bulkDeleting}
-                className="h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
               >
                 {bulkDeleting ? (
                   <>

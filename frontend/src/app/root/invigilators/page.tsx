@@ -583,7 +583,7 @@ export default function RootInvigilatorsPage() {
             type="button"
             onClick={() => void handleExportInvigilatorsXlsx()}
             disabled={isExportingXlsx || invigilators.length === 0}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
           >
             {isExportingXlsx ? (
               <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC] shrink-0" />
@@ -596,7 +596,7 @@ export default function RootInvigilatorsPage() {
           <button
             type="button"
             onClick={() => setIsImportModalOpen(true)}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
           >
             <UploadCloud className="h-4 w-4 text-[#D4B483] shrink-0" />
             <span>Import Faculty</span>
@@ -608,7 +608,7 @@ export default function RootInvigilatorsPage() {
           <button
             onClick={handleAutoAssignDuties}
             disabled={isAssigning || selectedInvigIds.length === 0}
-            className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 rounded-2xl apple-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm shadow-emerald-600/25 transition disabled:opacity-50 touch-target w-full sm:w-auto"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 rounded-2xl apple-btn-primary text-xs font-semibold text-center sm:whitespace-nowrap shrink-0 shadow-sm shadow-emerald-600/25 transition disabled:opacity-50 touch-target w-full sm:w-auto"
           >
             <Shuffle className={`h-3.5 w-3.5 shrink-0 ${isAssigning ? "animate-spin" : ""}`} />
             <span>
@@ -624,7 +624,7 @@ export default function RootInvigilatorsPage() {
               setNewInv((prev) => ({ ...prev, autoAssignToRoomId: 0 }));
               setIsAddModalOpen(true);
             }}
-            className="apple-btn-primary inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition touch-target w-full sm:w-auto"
+            className="apple-btn-primary inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition touch-target w-full sm:w-auto"
           >
             <Plus className="h-4 w-4 shrink-0" />
             <span>Add Faculty</span>
@@ -654,7 +654,7 @@ export default function RootInvigilatorsPage() {
                 setFormError("");
                 setIsAddModalOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#D4B483] hover:bg-[#E2C79D] text-[#111318] font-bold text-xs transition shadow-xs w-full sm:w-auto touch-target active:scale-[0.98] whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-2xl bg-[#D4B483] hover:bg-[#E2C79D] text-[#111318] font-bold text-xs transition shadow-xs w-full sm:w-auto touch-target active:scale-[0.98] whitespace-nowrap"
             >
               <UserPlus className="h-3.5 w-3.5 shrink-0" />
               <span>+ Quick Register Faculty</span>
@@ -688,7 +688,7 @@ export default function RootInvigilatorsPage() {
       )}
 
       {/* Room Coverage & Hold Overview Strip */}
-      <div className="p-5 rounded-3xl apple-glass-card space-y-3.5">
+      <div className="p-4 sm:p-5 rounded-2xl md:rounded-3xl apple-glass-card space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Building className="h-4 w-4 text-[#D4B483] shrink-0" />
@@ -781,13 +781,13 @@ export default function RootInvigilatorsPage() {
       </div>
 
       {/* Multi-Select Toolbar & Search Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 apple-glass-card p-3.5 rounded-3xl shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 apple-glass-card p-3.5 rounded-2xl md:rounded-3xl shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleSelectAll}
-              className="apple-btn-secondary h-9 inline-flex items-center gap-1.5 px-3 rounded-2xl text-xs font-semibold shadow-2xs whitespace-nowrap"
+              className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-3 rounded-2xl text-xs font-semibold shadow-2xs whitespace-nowrap"
             >
               <CheckSquare className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
               <span>Select All ({invigilators.length})</span>
@@ -795,7 +795,7 @@ export default function RootInvigilatorsPage() {
             <button
               type="button"
               onClick={handleDeselectAll}
-              className="apple-btn-secondary h-9 inline-flex items-center gap-1.5 px-3 rounded-2xl text-xs font-semibold shadow-2xs whitespace-nowrap"
+              className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-3 rounded-2xl text-xs font-semibold shadow-2xs whitespace-nowrap"
             >
               <Square className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
               <span>Deselect All</span>
@@ -813,7 +813,7 @@ export default function RootInvigilatorsPage() {
             placeholder="Search by name, employee ID, department..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-9 pl-10 pr-4 text-xs bg-[#1A1D24] rounded-2xl border border-[#2E333D] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition shadow-2xs"
+            className="w-full min-h-[44px] md:min-h-0 md:h-9 pl-10 pr-4 text-xs bg-[#1A1D24] rounded-2xl border border-[#2E333D] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition shadow-2xs"
           />
         </div>
       </div>
@@ -828,7 +828,7 @@ export default function RootInvigilatorsPage() {
             return (
               <div
                 key={inv.id}
-                className={`apple-glass-card rounded-3xl p-5.5 shadow-sm flex flex-col justify-between space-y-4 min-w-0 transition-[transform,border-color,box-shadow,opacity] duration-200 hover:-translate-y-1 cv-auto ${
+                className={`apple-glass-card rounded-2xl md:rounded-3xl p-4 sm:p-5.5 shadow-sm flex flex-col justify-between space-y-4 min-w-0 transition-[transform,border-color,box-shadow,opacity] duration-200 hover:-translate-y-1 cv-auto ${
                   isSelected
                     ? "border-[#D4B483] bg-[#1A1D24] shadow-blue-500/5 ring-1 ring-[#D4B483]/30"
                     : "border-[#2E333D] bg-[#1A1D24] opacity-80"
@@ -837,11 +837,11 @@ export default function RootInvigilatorsPage() {
                 <div className="min-w-0">
                   {/* Top row: Checkbox for selection + Profile info + Delete */}
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => toggleSelectFaculty(inv.id)}
-                        className="mt-1 shrink-0 p-1 rounded-xl text-[#6B7280] hover:text-[#D4B483] focus:outline-none transition active:scale-95"
+                        className="shrink-0 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:mt-1 md:p-1 flex items-center justify-center rounded-xl text-[#6B7280] hover:text-[#D4B483] focus:outline-none transition active:scale-95"
                         title={isSelected ? "Remove from allocation pool" : "Include in allocation pool"}
                       >
                         {isSelected ? (
@@ -887,7 +887,7 @@ export default function RootInvigilatorsPage() {
                       disabled={deletingId === inv.id}
                       title="Delete invigilator"
                       aria-label={`Delete ${inv.name}`}
-                      className="inline-flex items-center justify-center h-7 w-7 rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40 shrink-0 shadow-2xs"
+                      className="inline-flex items-center justify-center h-11 w-11 md:h-7 md:w-7 rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40 shrink-0 shadow-2xs"
                     >
                       {deletingId === inv.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -939,9 +939,9 @@ export default function RootInvigilatorsPage() {
                         type="button"
                         onClick={() => handleHoldDuty(inv)}
                         title="Put this faculty on standby hold"
-                        className="h-8 px-3 rounded-xl border border-[#6B5335] bg-[#2E261B] hover:bg-[#3E3425] text-[#FCD34D] text-[11px] font-bold inline-flex items-center gap-1 transition touch-target active:scale-[0.98] shadow-2xs whitespace-nowrap"
+                        className="min-h-[44px] md:min-h-0 md:h-8 flex-1 sm:flex-initial justify-center px-3 rounded-2xl md:rounded-xl border border-[#6B5335] bg-[#2E261B] hover:bg-[#3E3425] text-[#FCD34D] text-xs md:text-[11px] font-bold inline-flex items-center gap-1 transition touch-target active:scale-[0.98] shadow-2xs whitespace-nowrap"
                       >
-                        <PauseCircle className="h-3 w-3 shrink-0" />
+                        <PauseCircle className="h-3.5 w-3.5 md:h-3 md:w-3 shrink-0" />
                         <span>Hold Duty</span>
                       </button>
                     )}
@@ -958,7 +958,7 @@ export default function RootInvigilatorsPage() {
                           targetRoomId: match ? match.id : 0,
                         });
                       }}
-                      className="apple-btn-secondary h-8 px-3.5 rounded-xl text-[11px] font-semibold transition touch-target whitespace-nowrap inline-flex items-center justify-center"
+                      className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-8 flex-1 sm:flex-initial px-3.5 rounded-2xl md:rounded-xl text-xs md:text-[11px] font-semibold transition touch-target whitespace-nowrap inline-flex items-center justify-center"
                     >
                       {inv.assigned_room ? "Edit Room" : "Assign Room"}
                     </button>
@@ -1345,14 +1345,14 @@ export default function RootInvigilatorsPage() {
               <button
                 type="button"
                 onClick={() => setDeleteConfirmInvig(null)}
-                className="apple-btn-secondary h-9 px-4 font-medium whitespace-nowrap"
+                className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 px-4 font-medium whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => executeDeleteInvigilator(deleteConfirmInvig)}
-                className="h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-2xl md:rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
                 <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Confirm Delete</span>
@@ -1385,14 +1385,14 @@ export default function RootInvigilatorsPage() {
               <button
                 type="button"
                 onClick={() => setHoldConfirmInvig(null)}
-                className="apple-btn-secondary h-9 px-4 font-medium whitespace-nowrap"
+                className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 px-4 font-medium whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => executeHoldDuty(holdConfirmInvig)}
-                className="apple-btn-primary h-9 px-4 font-bold shadow-xs transition whitespace-nowrap"
+                className="apple-btn-primary min-h-[44px] md:min-h-0 md:h-9 px-4 font-bold shadow-xs transition whitespace-nowrap"
               >
                 Confirm Hold
               </button>
