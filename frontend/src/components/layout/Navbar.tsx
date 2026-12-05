@@ -171,13 +171,13 @@ export function Navbar({
                 </div>
               </div>
 
-              {/* ROOT-only Password Change Trigger */}
-              {role === "ROOT" && (
+              {/* ROOT & STUDENT Password Change Trigger */}
+              {(role === "ROOT" || role === "STUDENT") && (
                 <button
                   type="button"
                   onClick={() => setChangePwOpen(true)}
-                  title="Change ROOT Password"
-                  aria-label="Change ROOT Password"
+                  title="Change Password"
+                  aria-label="Change Password"
                   className="flex h-10 w-10 sm:w-auto items-center justify-center gap-1.5 sm:px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] hover:border-[#3F4756] text-[#9CA3AF] hover:text-[#D4B483] text-xs font-semibold transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483]/60 shrink-0 whitespace-nowrap"
                 >
                   <KeyRound className="h-4 w-4 shrink-0" />
@@ -206,16 +206,12 @@ export function Navbar({
         </div>
       </div>
     </header>
-    {isAuthenticated && role === "ROOT" && (
-      <>
-        <CommandPalette />
-        {changePwOpen && (
-          <ChangePasswordModal
-            open={changePwOpen}
-            onClose={() => setChangePwOpen(false)}
-          />
-        )}
-      </>
+    {isAuthenticated && role === "ROOT" && <CommandPalette />}
+    {isAuthenticated && (role === "ROOT" || role === "STUDENT") && changePwOpen && (
+      <ChangePasswordModal
+        open={changePwOpen}
+        onClose={() => setChangePwOpen(false)}
+      />
     )}
     </>
   );

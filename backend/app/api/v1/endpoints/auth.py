@@ -233,14 +233,14 @@ def change_password(
     db: Session = Depends(get_db),
     token: Optional[str] = Depends(reusable_oauth2),
 ):
-    """Allow ROOT administrators to change their password and revoke prior sessions."""
+    """Allow ROOT administrators and STUDENT users to change their password and revoke prior sessions."""
     user, token_payload = authenticate_token_payload(db, token, use_cache=False)
 
-    if user.role != "ROOT":
-        logger.warning("[SECURITY] Non-ROOT password change blocked user_id=%d role=%s", user.id, user.role)
+    if user.role not in ("ROOT", "STUDENT"):
+        logger.warning("[SECURITY] Unauthorized role password change blocked user_id=%d role=%s", user.id, user.role)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only ROOT administrators can change account passwords.",
+            detail="Only ROOT administrators and students can change account passwords.",
         )
 
     if not verify_password(payload.current_password, user.hashed_password):

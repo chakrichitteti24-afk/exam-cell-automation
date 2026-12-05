@@ -70,7 +70,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
       await api.auth.changePassword(currentPassword, newPassword);
       toast({
         title: "Password updated",
-        description: "Please sign in with your new ROOT password.",
+        description: "Please sign in with your new password.",
         variant: "success",
       });
       onClose();
@@ -102,7 +102,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
             </div>
             <div>
               <h2 id="root-change-pw-title" className="text-sm font-bold text-[#F3F4F6]">
-                Change ROOT Password
+                Change Account Password
               </h2>
               <p className="text-[11px] text-[#9CA3AF]">
                 Updating revokes all active sessions immediately.
@@ -144,7 +144,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter current ROOT password"
+                placeholder="Enter current password"
                 className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#15171C] border border-[#2E333D] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition"
               />
               <button

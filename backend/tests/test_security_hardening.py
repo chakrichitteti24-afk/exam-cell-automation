@@ -151,7 +151,7 @@ def test_logout_revokes_token_and_change_password_invalidates_prior_sessions():
         assert client.get("/api/v1/auth/me", headers=h1).status_code == 401
         assert client.get(f"/api/v1/notifications/stream?token={tok1}").status_code == 401
 
-        # 3. Non-ROOT user cannot call change-password (403 Forbidden)
+        # 3. STUDENT user can change password and prior tokens are invalidated
         tok2 = _login("SEC2026001", temp_pw)
         h2 = {"Authorization": f"Bearer {tok2}"}
         stu_cp = client.post(
@@ -159,9 +159,13 @@ def test_logout_revokes_token_and_change_password_invalidates_prior_sessions():
             json={"current_password": temp_pw, "new_password": "NewStrongPass@99"},
             headers=h2,
         )
-        assert stu_cp.status_code == 403
+        assert stu_cp.status_code == 200, stu_cp.text
+        assert client.get("/api/v1/auth/me", headers=h2).status_code == 401
+        assert client.post("/api/v1/auth/login", json={"identifier": "SEC2026001", "password": temp_pw}).status_code == 401
+        tok3 = _login("SEC2026001", "NewStrongPass@99")
+        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tok3}"}).status_code == 200
 
-        # 4. ROOT user can change password and prior ROOT tokens are invalidated
+        # 4. ROOT user can also change password and prior ROOT tokens are invalidated
         db = SessionLocal()
         temp_root_email = "sec_temp_root@gkce.edu.in"
         temp_root_pw = "TempRoot@2026"
