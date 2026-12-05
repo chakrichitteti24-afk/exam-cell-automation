@@ -10,9 +10,9 @@ class Room(Base):
     room_number: Mapped[str] = mapped_column(String(50), index=True, nullable=False) # e.g. "101"
     block: Mapped[str] = mapped_column(String(50), default="Block A")
     floor: Mapped[str] = mapped_column(String(50), default="1st Floor")
-    total_benches: Mapped[int] = mapped_column(Integer, default=32)
+    total_benches: Mapped[int] = mapped_column(Integer, default=24)
     seats_per_bench: Mapped[int] = mapped_column(Integer, default=2)
-    capacity: Mapped[int] = mapped_column(Integer, default=64)
+    capacity: Mapped[int] = mapped_column(Integer, default=48)
     status: Mapped[str] = mapped_column(String(50), default="AVAILABLE")
 
     __table_args__ = (

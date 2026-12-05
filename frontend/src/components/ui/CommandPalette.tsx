@@ -394,7 +394,7 @@ export function CommandPalette() {
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close command palette"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#2E333D] bg-[#1A1D24] px-2 py-1 text-[10px] font-mono text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#3F4756] transition-colors"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#2E333D] bg-[#1A1D24] px-2 py-1 text-[10px] font-mono text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#3F4756] transition-colors shrink-0 whitespace-nowrap"
           >
             <span>ESC</span>
             <X className="h-3 w-3" />
@@ -499,7 +499,7 @@ export function CommandPalette() {
                               </div>
                             </div>
                           </div>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#15171C] border border-[#2E333D] text-[#9CA3AF] shrink-0">
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#15171C] border border-[#2E333D] text-[#9CA3AF] shrink-0 whitespace-nowrap">
                             {room.status}
                           </span>
                         </button>
@@ -547,7 +547,7 @@ export function CommandPalette() {
                               </div>
                             </div>
                           </div>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#15171C] border border-[#2E333D] text-[#D4B483] shrink-0">
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#15171C] border border-[#2E333D] text-[#D4B483] shrink-0 whitespace-nowrap">
                             {exam.status}
                           </span>
                         </button>
@@ -626,7 +626,7 @@ export function CommandPalette() {
                                 handleCopyRoll(e, student.roll_number)
                               }
                               title="Copy Roll Number"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#15171C] border border-[#2E333D] hover:border-[#3F4756] text-[10px] font-medium text-[#9CA3AF] hover:text-[#F3F4F6] shrink-0"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#15171C] border border-[#2E333D] hover:border-[#3F4756] text-[10px] font-medium text-[#9CA3AF] hover:text-[#F3F4F6] shrink-0 whitespace-nowrap"
                             >
                               {isCopied ? (
                                 <>
@@ -652,7 +652,7 @@ export function CommandPalette() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-t border-[#2E333D] bg-[#15171C] text-[10px] text-[#6B7280]">
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-[#2E333D] bg-[#15171C] text-[10px] text-[#6B7280]">
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-[#D4B483]" />
             <span>Root Command Palette</span>

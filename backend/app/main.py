@@ -1,10 +1,13 @@
 from contextlib import asynccontextmanager
 import logging
+import threading
 from typing import Optional
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from app.core.cache import invalidate_cache, is_remote_cache_enabled
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.init_db import init_db
@@ -12,6 +15,18 @@ from app.api.v1.api import api_router
 
 logger = logging.getLogger("audit")
 is_production = (settings.ENVIRONMENT or "development").strip().lower() == "production"
+
+
+def _warm_remote_db_pool() -> None:
+    """Pre-open a secondary pooled connection so first concurrent requests skip TLS cold-start."""
+    try:
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+        finally:
+            db.close()
+    except Exception:
+        pass
 
 
 @asynccontextmanager
@@ -22,6 +37,8 @@ async def lifespan(app: FastAPI):
         init_db(db)
     finally:
         db.close()
+    if is_remote_cache_enabled():
+        threading.Thread(target=_warm_remote_db_pool, daemon=True).start()
     yield
 
 
@@ -78,6 +95,15 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 
+_READONLY_POST_SUFFIXES = (
+    "/auth/login",
+    "/import/validate",
+    "/import/credentials-xlsx",
+    "/notifications/sse-ticket",
+    "/system/test-neon",
+)
+
+
 @app.middleware("http")
 async def add_security_headers_and_audit(request: Request, call_next):
     # 1. Audit Logging for State-Changing Operations (OWASP A09) — path only, never query params
@@ -86,6 +112,13 @@ async def add_security_headers_and_audit(request: Request, call_next):
         logger.info("[AUDIT] %s %s initiated from %s", request.method, request.url.path, client_ip)
 
     response = await call_next(request)
+
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and response.status_code < 400
+        and not request.url.path.endswith(_READONLY_POST_SUFFIXES)
+    ):
+        invalidate_cache("read:")
 
     # 2. OWASP A05 Security Response Headers
     response.headers["X-Content-Type-Options"] = "nosniff"

@@ -4,27 +4,35 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status, BackgroundTasks
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from app.db.session import get_db
 from app.api.deps import require_role
+from app.core.cache import ttl_get, ttl_set
 from app.core.upload_utils import (
+    ImportPreflightResponse,
+    build_export_response,
+    build_preflight_response,
     build_template_response,
-    build_xlsx_bytes,
-    build_xlsx_download_response,
     clean_cell_str,
     coalesce_renamed_columns,
+    find_missing_columns,
     has_formula_prefix,
     parse_semester_value,
     parse_tabular_upload,
     resolve_department_id,
     sanitize_csv_field,
+    validate_required_columns,
 )
 from app.models.user import User
 from app.models.exam import Exam, ExamStudent
-from app.models.academic import Department, Student
-from app.models.seating import StudentAllocation
+from app.models.academic import Department, Invigilator, Student
+from app.models.infrastructure import Room
+from app.models.seating import AttendanceRecord, InvigilatorAllocation, StudentAllocation
 from app.schemas.exam import (
     ExamCreate,
+    ExamEnrolledStudentResponse,
+    ExamEnrollmentUpdateRequest,
+    ExamEnrollmentUpdateSummary,
     ExamImportSummary,
     ExamLaunchRequest,
     ExamLaunchResponse,
@@ -41,6 +49,11 @@ def list_exams(
     """
     List all scheduled examinations with enrollment and allocation counts in a single SQL query.
     """
+    cache_key = "read:exams:list"
+    hit, cached = ttl_get(cache_key)
+    if hit:
+        return cached
+
     from sqlalchemy import func
     enrolled_subq = (
         select(ExamStudent.exam_id, func.count(ExamStudent.id).label("enrolled_cnt"))
@@ -63,7 +76,7 @@ def list_exams(
         .order_by(Exam.exam_date, Exam.id)
     ).all()
 
-    return [
+    result = [
         ExamResponse(
             id=exam.id,
             subject_code=exam.subject_code,
@@ -82,6 +95,162 @@ def list_exams(
         )
         for exam, enrolled_cnt, alloc_cnt in rows
     ]
+    ttl_set(cache_key, result, ttl_seconds=15.0)
+    return result
+
+_MAX_ROLL_RANGE_EXPANSION = 500
+_ROLL_SIDE_RE = re.compile(r"^(.*?)(\d+)$")
+
+
+def _expand_roll_number_tokens(tokens: List[str]) -> List[str]:
+    """
+    Expand hyphenated roll-number ranges with matching alphanumeric prefixes
+    (e.g. '23JK1A0501-23JK1A0510' -> '23JK1A0501'..'23JK1A0510', preserving zero-padding width).
+    Ranges exceeding 500 items or malformed tokens pass through as literals.
+    """
+    expanded: List[str] = []
+    seen: set = set()
+
+    def _add_unique(val: str) -> None:
+        key = val.upper()
+        if key and key not in seen:
+            seen.add(key)
+            expanded.append(val)
+
+    for raw_tok in tokens:
+        tok = clean_cell_str(raw_tok)
+        if not tok:
+            continue
+
+        parts = tok.split("-")
+        if len(parts) >= 2 and len(parts) % 2 == 0:
+            mid = len(parts) // 2
+            left = "-".join(parts[:mid]).strip()
+            right = "-".join(parts[mid:]).strip()
+            m_left = _ROLL_SIDE_RE.fullmatch(left)
+            m_right = _ROLL_SIDE_RE.fullmatch(right)
+            if m_left and m_right:
+                prefix_left, num_left_str = m_left.group(1), m_left.group(2)
+                prefix_right, num_right_str = m_right.group(1), m_right.group(2)
+                if (
+                    prefix_left
+                    and prefix_left.upper() == prefix_right.upper()
+                    and any(ch.isalnum() for ch in prefix_left)
+                ):
+                    start_num = int(num_left_str)
+                    end_num = int(num_right_str)
+                    count = end_num - start_num + 1
+                    if 1 <= count <= _MAX_ROLL_RANGE_EXPANSION:
+                        width = len(num_left_str)
+                        for num in range(start_num, end_num + 1):
+                            _add_unique(f"{prefix_left}{str(num).zfill(width)}")
+                        continue
+
+        _add_unique(tok)
+
+    return expanded
+
+
+def _parse_roll_number_tokens(raw_rolls: Any) -> List[str]:
+    if raw_rolls is None:
+        return []
+    if isinstance(raw_rolls, (list, tuple, set)):
+        tokens = [clean_cell_str(item).upper() for item in raw_rolls]
+    else:
+        text = clean_cell_str(raw_rolls).upper()
+        text = re.sub(r"([A-Z0-9])\s*-\s*([A-Z0-9])", r"\1-\2", text)
+        tokens = [t.strip().upper() for t in re.split(r"[,;\s]+", text)]
+    expanded = _expand_roll_number_tokens(tokens)
+    deduped: List[str] = []
+    seen = set()
+    for tok in expanded:
+        if tok and tok not in seen:
+            seen.add(tok)
+            deduped.append(tok)
+    return deduped
+
+
+def _resolve_roll_numbers_to_student_ids(
+    db: Session,
+    roll_tokens: List[str],
+) -> Tuple[List[int], List[str]]:
+    if not roll_tokens:
+        return [], []
+    rows = db.execute(
+        select(Student.id, Student.roll_number)
+        .outerjoin(User, User.id == Student.user_id)
+        .where(
+            func.upper(Student.roll_number).in_(roll_tokens),
+            or_(Student.user_id.is_(None), User.is_active == True),  # noqa: E712
+        )
+    ).all()
+    roll_to_id = {rn.strip().upper(): sid for sid, rn in rows if rn}
+    matched_ids: List[int] = []
+    not_found: List[str] = []
+    for tok in roll_tokens:
+        sid = roll_to_id.get(tok)
+        if sid is not None:
+            matched_ids.append(sid)
+        else:
+            not_found.append(tok)
+    return matched_ids, not_found
+
+
+def _enroll_roll_numbers_on_exam(
+    db: Session,
+    exam_id: int,
+    roll_tokens: List[str],
+    replace: bool = False,
+) -> ExamEnrollmentUpdateSummary:
+    matched_ids, not_found = _resolve_roll_numbers_to_student_ids(db, roll_tokens)
+    existing_ids = set(
+        db.execute(
+            select(ExamStudent.student_id).where(ExamStudent.exam_id == exam_id)
+        ).scalars().all()
+    )
+
+    matched_set = set(matched_ids)
+    removed_count = 0
+    if replace:
+        to_remove = list(existing_ids - matched_set)
+        if to_remove:
+            db.execute(
+                delete(AttendanceRecord).where(
+                    AttendanceRecord.exam_id == exam_id,
+                    AttendanceRecord.student_id.in_(to_remove),
+                )
+            )
+            db.execute(
+                delete(StudentAllocation).where(
+                    StudentAllocation.exam_id == exam_id,
+                    StudentAllocation.student_id.in_(to_remove),
+                )
+            )
+            db.execute(
+                delete(ExamStudent).where(
+                    ExamStudent.exam_id == exam_id,
+                    ExamStudent.student_id.in_(to_remove),
+                )
+            )
+            removed_count = len(to_remove)
+            existing_ids -= set(to_remove)
+
+    to_add = [sid for sid in matched_ids if sid not in existing_ids]
+    already_enrolled_count = len(matched_ids) - len(to_add)
+    if to_add:
+        db.add_all([ExamStudent(exam_id=exam_id, student_id=sid) for sid in to_add])
+
+    db.commit()
+    total_enrolled = len(existing_ids) + len(to_add)
+    return ExamEnrollmentUpdateSummary(
+        exam_id=exam_id,
+        enrolled_count=total_enrolled,
+        added_count=len(to_add),
+        removed_count=removed_count,
+        already_enrolled_count=already_enrolled_count,
+        not_found_roll_numbers=not_found,
+    )
+
 
 @router.post("/", response_model=ExamResponse, status_code=status.HTTP_201_CREATED)
 def create_exam(
@@ -90,11 +259,63 @@ def create_exam(
     current_user: User = Depends(require_role(["ROOT"]))
 ):
     """
-    Schedule an exam and automatically register students from eligible branches.
+    Schedule an exam and register eligible students.
+    - Regular/Mid exams auto-enroll active students of the target semester & branch(es).
+    - Supplementary (supply) exams do NOT blindly enroll the regular semester unless
+      `student_roll_numbers` are provided or `auto_enroll=True`.
     Restricted to ROOT administrators.
     """
     ex_type = payload.exam_type or "MID"
     ex_subdiv = payload.exam_subdivision or ("MID_1" if ex_type == "MID" else "REGULAR")
+
+    norm_session, _, _, sess_err = _normalize_exam_session(payload.session)
+    effective_session = norm_session if (norm_session and not sess_err) else payload.session.strip()
+
+    # Resolve optional department_codes alongside eligible_department_ids
+    resolved_dept_ids = list(payload.eligible_department_ids or [])
+    if payload.department_codes:
+        dept_rows = db.execute(select(Department)).scalars().all()
+        dept_map: Dict[str, int] = {}
+        for d in dept_rows:
+            dept_map[d.code.strip().upper()] = d.id
+            dept_map[d.name.strip().upper()] = d.id
+        code_dept_ids, dept_err = _resolve_exam_departments(payload.department_codes, dept_map)
+        if dept_err:
+            raise HTTPException(status_code=400, detail=dept_err)
+        if code_dept_ids:
+            for did in code_dept_ids:
+                if did not in resolved_dept_ids:
+                    resolved_dept_ids.append(did)
+
+    roll_tokens = _parse_roll_number_tokens(payload.student_roll_numbers)
+    student_ids: List[int] = []
+    if roll_tokens:
+        student_ids, not_found = _resolve_roll_numbers_to_student_ids(db, roll_tokens)
+        if not_found:
+            preview = ", ".join(not_found[:10])
+            suffix = f" (+{len(not_found) - 10} more)" if len(not_found) > 10 else ""
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown or inactive student roll number(s): {preview}{suffix}",
+            )
+    else:
+        should_auto_enroll = (
+            payload.auto_enroll
+            if payload.auto_enroll is not None
+            else (ex_subdiv != "SUPPLEMENTARY")
+        )
+        if should_auto_enroll:
+            student_query = (
+                select(Student.id)
+                .outerjoin(User, User.id == Student.user_id)
+                .where(or_(Student.user_id.is_(None), User.is_active == True))  # noqa: E712
+            )
+            if payload.semester:
+                student_query = student_query.where(Student.semester == payload.semester)
+            if resolved_dept_ids:
+                student_query = student_query.where(Student.department_id.in_(resolved_dept_ids))
+            student_ids = list(db.execute(student_query).scalars().all())
+
     exam = Exam(
         subject_code=payload.subject_code,
         subject_name=payload.subject_name,
@@ -103,21 +324,13 @@ def create_exam(
         exam_date=payload.exam_date,
         start_time=payload.start_time,
         end_time=payload.end_time,
-        session=payload.session,
+        session=effective_session,
         academic_year=payload.academic_year,
         semester=payload.semester,
         status=payload.status
     )
     db.add(exam)
     db.flush()
-
-    # Register eligible student IDs in bulk (avoid loading full Student ORM objects)
-    student_query = select(Student.id)
-    if payload.semester:
-        student_query = student_query.where(Student.semester == payload.semester)
-    if payload.eligible_department_ids:
-        student_query = student_query.where(Student.department_id.in_(payload.eligible_department_ids))
-    student_ids = db.execute(student_query).scalars().all()
 
     if student_ids:
         db.add_all([ExamStudent(exam_id=exam.id, student_id=sid) for sid in student_ids])
@@ -156,6 +369,8 @@ _EXAM_TEMPLATE_SAMPLE_ROWS = [
         "semester": 5,
         "academic_year": "2026-2027",
         "department": "CSE,ECE",
+        "rooms": "001,002",
+        "invigilators": "",
         "status": "SCHEDULED",
     },
     {
@@ -170,6 +385,8 @@ _EXAM_TEMPLATE_SAMPLE_ROWS = [
         "semester": 5,
         "academic_year": "2026-2027",
         "department": "ALL",
+        "rooms": "101,102,103",
+        "invigilators": "",
         "status": "SCHEDULED",
     },
 ]
@@ -289,6 +506,88 @@ def _resolve_exam_departments(
     return resolved_ids or None, None
 
 
+_AUTO_ROOM_TOKENS = {"AUTO", "AUTO-SELECT", "AUTO_SELECT", "AUTO-ASSIGN", "AUTO_ASSIGN"}
+
+
+def _resolve_exam_rooms(
+    raw_rooms: Any,
+    room_map: Dict[str, int],
+    all_room_ids: List[int],
+) -> Tuple[Optional[List[int]], bool, bool, Optional[str]]:
+    if isinstance(raw_rooms, (list, tuple, set)):
+        tokens = [clean_cell_str(item).upper() for item in raw_rooms if clean_cell_str(item)]
+        raw_text = ",".join(tokens)
+    else:
+        raw_text = clean_cell_str(raw_rooms).upper()
+        tokens = [t.strip().upper() for t in re.split(r"[,;/]+", raw_text) if t.strip()]
+
+    if not raw_text:
+        return None, False, False, None
+    if raw_text in _AUTO_ROOM_TOKENS or (len(tokens) == 1 and tokens[0] in _AUTO_ROOM_TOKENS):
+        return None, False, True, None
+    if raw_text in {"ALL", "ALL ROOMS", "ALL HALLS", "*"}:
+        if not all_room_ids:
+            return None, False, False, "No examination rooms are registered in the system."
+        return list(all_room_ids), True, False, None
+
+    resolved_ids: List[int] = []
+    seen = set()
+    for token in tokens:
+        if token in {"ALL", "ALL ROOMS", "ALL HALLS", "*"}:
+            if not all_room_ids:
+                return None, False, False, "No examination rooms are registered in the system."
+            return list(all_room_ids), True, False, None
+        clean_tok = re.sub(r"^(ROOM|RM|HALL)\s*[-:#]?\s*", "", token).strip()
+        rid = room_map.get(clean_tok)
+        if rid is None and clean_tok.isdigit():
+            rid = room_map.get(clean_tok.zfill(3))
+        if rid is None:
+            return None, False, False, f"Unknown room '{token}'."
+        if rid not in seen:
+            seen.add(rid)
+            resolved_ids.append(rid)
+    return (resolved_ids or None), bool(resolved_ids), False, None
+
+
+def _resolve_exam_invigilators(
+    raw_invig: Any,
+    invig_map: Dict[str, int],
+) -> Tuple[Optional[List[int]], Optional[str]]:
+    if isinstance(raw_invig, (list, tuple, set)):
+        tokens = [clean_cell_str(item).upper() for item in raw_invig if clean_cell_str(item)]
+        raw_text = ",".join(tokens)
+    else:
+        raw_text = clean_cell_str(raw_invig).upper()
+        tokens = [t.strip().upper() for t in re.split(r"[,;/]+", raw_text) if t.strip()]
+
+    if not raw_text or raw_text in {"AUTO", "AUTO-ASSIGN", "AUTO_ASSIGN"}:
+        return None, None
+
+    resolved_ids: List[int] = []
+    seen = set()
+    for token in tokens:
+        if token in {"AUTO", "AUTO-ASSIGN", "AUTO_ASSIGN"}:
+            continue
+        iid = invig_map.get(token)
+        if iid is None:
+            return None, f"Unknown invigilator '{token}' (expected faculty ID or exact name)."
+        if iid not in seen:
+            seen.add(iid)
+            resolved_ids.append(iid)
+    return (resolved_ids or None), None
+
+
+def _parse_auto_allocate_flag(raw_val: Any) -> Tuple[Optional[bool], Optional[str]]:
+    text = clean_cell_str(raw_val).upper()
+    if not text:
+        return None, None
+    if text in {"TRUE", "YES", "1", "Y", "AUTO"}:
+        return True, None
+    if text in {"FALSE", "NO", "0", "N"}:
+        return False, None
+    return None, f"Invalid auto_allocate '{text}' (expected true/false)."
+
+
 @router.get("/import/template")
 def download_exam_import_template(
     format: Literal["csv", "json", "xlsx"] = Query("csv"),
@@ -307,14 +606,14 @@ def download_exam_import_template(
 
 
 @router.get("/export")
-def export_exams_xlsx(
-    format: Literal["xlsx"] = Query("xlsx"),
+def export_exams(
+    format: Literal["xlsx", "csv", "json"] = Query("xlsx"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"])),
 ):
     """
-    Export scheduled examinations and enrollment/allocation counts as an Excel (.xlsx) spreadsheet.
-    Restricted to ROOT administrators.
+    Export scheduled examinations, enrollment/allocation counts, and department scoping
+    in Excel (.xlsx), CSV, or JSON format. Restricted to ROOT administrators.
     """
     enrolled_subq = (
         select(ExamStudent.exam_id, func.count(ExamStudent.id).label("enrolled_cnt"))
@@ -337,8 +636,32 @@ def export_exams_xlsx(
         .order_by(Exam.exam_date, Exam.id)
     ).all()
 
-    xlsx_bytes = build_xlsx_bytes(
+    all_dept_codes = {
+        d.code.strip().upper()
+        for d in db.execute(select(Department)).scalars().all()
+        if d.code and d.code.strip()
+    }
+    exam_dept_rows = db.execute(
+        select(ExamStudent.exam_id, Department.code)
+        .join(Student, Student.id == ExamStudent.student_id)
+        .join(Department, Department.id == Student.department_id)
+        .distinct()
+    ).all()
+    exam_depts_map: Dict[int, set] = {}
+    for ex_id, d_code in exam_dept_rows:
+        if d_code and d_code.strip():
+            exam_depts_map.setdefault(ex_id, set()).add(d_code.strip().upper())
+
+    def _format_exam_depts(exam_id: int) -> str:
+        depts = exam_depts_map.get(exam_id, set())
+        if not depts or (all_dept_codes and depts >= all_dept_codes):
+            return "ALL"
+        return ",".join(sorted(depts))
+
+    return build_export_response(
+        fmt=format,
         sheet_name="Exams",
+        filename_prefix="gkce_exams_export",
         headers=[
             "subject_code",
             "subject_name",
@@ -353,6 +676,7 @@ def export_exams_xlsx(
             "status",
             "enrolled_students_count",
             "allocated_students_count",
+            "department",
         ],
         rows=[
             [
@@ -369,126 +693,183 @@ def export_exams_xlsx(
                 exam.status,
                 int(enrolled_cnt or 0),
                 int(alloc_cnt or 0),
+                _format_exam_depts(exam.id),
             ]
             for exam, enrolled_cnt, alloc_cnt in rows
         ],
     )
-    return build_xlsx_download_response(xlsx_bytes, "gkce_exams_export.xlsx")
 
 
-@router.post("/import", response_model=ExamImportSummary)
-def import_exams_from_file(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["ROOT"])),
+_EXAM_WRAPPER_KEYS = ["exams", "schedule", "timetable", "records", "data", "items", "results"]
+_EXAM_REQUIRED_COLUMNS = ["subject_code", "subject_name", "exam_date"]
+_EXAM_RECOMMENDED_COLUMNS = ["session", "exam_type", "semester", "department"]
+
+EXAM_COL_MAPPING: Dict[str, str] = {
+    "subject_code": "subject_code",
+    "subjectcode": "subject_code",
+    "course_code": "subject_code",
+    "coursecode": "subject_code",
+    "paper_code": "subject_code",
+    "papercode": "subject_code",
+    "sub_code": "subject_code",
+    "subcode": "subject_code",
+    "code": "subject_code",
+    "exam_number": "subject_code",
+    "examnumber": "subject_code",
+    "exam_no": "subject_code",
+    "examno": "subject_code",
+    "exam_code": "subject_code",
+    "examcode": "subject_code",
+    "subject_name": "subject_name",
+    "subjectname": "subject_name",
+    "course_name": "subject_name",
+    "coursename": "subject_name",
+    "paper_name": "subject_name",
+    "papername": "subject_name",
+    "sub_name": "subject_name",
+    "subject_title": "subject_name",
+    "exam_name": "subject_name",
+    "examname": "subject_name",
+    "subject": "subject_name",
+    "title": "subject_name",
+    "name": "subject_name",
+    "exam_date": "exam_date",
+    "examdate": "exam_date",
+    "scheduled_date": "exam_date",
+    "date": "exam_date",
+    "session": "session",
+    "slot": "session",
+    "shift": "session",
+    "start_time": "start_time",
+    "starttime": "start_time",
+    "from_time": "start_time",
+    "end_time": "end_time",
+    "endtime": "end_time",
+    "to_time": "end_time",
+    "exam_type": "exam_type",
+    "examtype": "exam_type",
+    "type": "exam_type",
+    "exam_subdivision": "exam_subdivision",
+    "examsubdivision": "exam_subdivision",
+    "subdivision": "exam_subdivision",
+    "sub_division": "exam_subdivision",
+    "semester": "semester",
+    "sem": "semester",
+    "academic_year": "academic_year",
+    "academicyear": "academic_year",
+    "acad_year": "academic_year",
+    "ay": "academic_year",
+    "batch": "academic_year",
+    "year": "academic_year",
+    "department": "department",
+    "departments": "department",
+    "dept": "department",
+    "depts": "department",
+    "dept_code": "department",
+    "department_code": "department",
+    "branch": "department",
+    "branches": "department",
+    "eligible_departments": "department",
+    "roll_numbers": "roll_numbers",
+    "rollnumbers": "roll_numbers",
+    "student_roll_numbers": "roll_numbers",
+    "candidates": "roll_numbers",
+    "supply_students": "roll_numbers",
+    "roll_no": "roll_numbers",
+    "roll_nos": "roll_numbers",
+    "room": "rooms",
+    "rooms": "rooms",
+    "room_number": "rooms",
+    "room_numbers": "rooms",
+    "roomnumber": "rooms",
+    "roomnumbers": "rooms",
+    "allocated_rooms": "rooms",
+    "allocated_room": "rooms",
+    "hall": "rooms",
+    "halls": "rooms",
+    "hall_number": "rooms",
+    "hall_numbers": "rooms",
+    "classrooms": "rooms",
+    "invigilator": "invigilators",
+    "invigilators": "invigilators",
+    "invigilator_id": "invigilators",
+    "invigilator_ids": "invigilators",
+    "faculty": "invigilators",
+    "faculty_id": "invigilators",
+    "faculty_ids": "invigilators",
+    "supervisor": "invigilators",
+    "supervisors": "invigilators",
+    "auto_allocate": "auto_allocate",
+    "autoallocate": "auto_allocate",
+    "allocate": "auto_allocate",
+    "auto_launch": "auto_allocate",
+    "status": "status",
+}
+
+
+def _prepare_exam_import(
+    df,
+    filename: str,
+    db: Session,
 ):
-    """
-    Bulk import exam schedules from CSV, Excel (.xlsx, .xls), or JSON files.
-    Automatically enrolls matching active students by semester and eligible departments.
-    Restricted to ROOT administrators.
-    """
-    df = parse_tabular_upload(
-        file,
-        wrapper_keys=["exams", "schedule", "timetable", "records", "data", "items", "results"],
-        entity_label="exam records",
-    )
-
-    if df.empty:
-        return ExamImportSummary(
-            total_records=0,
-            imported_count=0,
-            skipped_count=0,
-            errors=[],
-            total_errors=0,
-            exams=[],
-        )
-
-    col_mapping = {
-        "subject_code": "subject_code",
-        "subjectcode": "subject_code",
-        "course_code": "subject_code",
-        "coursecode": "subject_code",
-        "paper_code": "subject_code",
-        "papercode": "subject_code",
-        "sub_code": "subject_code",
-        "code": "subject_code",
-        "subject_name": "subject_name",
-        "subjectname": "subject_name",
-        "course_name": "subject_name",
-        "coursename": "subject_name",
-        "paper_name": "subject_name",
-        "subject": "subject_name",
-        "title": "subject_name",
-        "name": "subject_name",
-        "exam_date": "exam_date",
-        "examdate": "exam_date",
-        "date": "exam_date",
-        "session": "session",
-        "slot": "session",
-        "shift": "session",
-        "start_time": "start_time",
-        "starttime": "start_time",
-        "from_time": "start_time",
-        "end_time": "end_time",
-        "endtime": "end_time",
-        "to_time": "end_time",
-        "exam_type": "exam_type",
-        "examtype": "exam_type",
-        "type": "exam_type",
-        "exam_subdivision": "exam_subdivision",
-        "examsubdivision": "exam_subdivision",
-        "subdivision": "exam_subdivision",
-        "sub_division": "exam_subdivision",
-        "semester": "semester",
-        "sem": "semester",
-        "academic_year": "academic_year",
-        "academicyear": "academic_year",
-        "acad_year": "academic_year",
-        "ay": "academic_year",
-        "batch": "academic_year",
-        "year": "academic_year",
-        "department": "department",
-        "departments": "department",
-        "dept": "department",
-        "depts": "department",
-        "branch": "department",
-        "branches": "department",
-        "eligible_departments": "department",
-        "status": "status",
-    }
-    df = coalesce_renamed_columns(df, col_mapping)
-
+    """Validate and prepare exam schedule rows without mutating the database."""
     departments = db.execute(select(Department)).scalars().all()
     dept_map: Dict[str, int] = {}
     for d in departments:
         dept_map[d.code.strip().upper()] = d.id
         dept_map[d.name.strip().upper()] = d.id
 
+    all_rooms = db.execute(select(Room).order_by(Room.block, Room.room_number)).scalars().all()
+    room_map: Dict[str, int] = {}
+    all_room_ids: List[int] = []
+    for rm in all_rooms:
+        all_room_ids.append(rm.id)
+        if rm.room_number:
+            room_map[rm.room_number.strip().upper()] = rm.id
+
+    all_invigilators = db.execute(select(Invigilator)).scalars().all()
+    invig_map: Dict[str, int] = {}
+    for inv in all_invigilators:
+        if inv.faculty_id:
+            invig_map[inv.faculty_id.strip().upper()] = inv.id
+        if inv.name:
+            invig_map[inv.name.strip().upper()] = inv.id
+
     existing_keys = {
-        (sc.strip().lower(), ed.strip(), sess.strip().lower(), (et or "MID").strip().upper())
-        for sc, ed, sess, et in db.execute(
-            select(Exam.subject_code, Exam.exam_date, Exam.session, Exam.exam_type)
+        (
+            sc.strip().lower(),
+            ed.strip(),
+            sess.strip().lower(),
+            (et or "MID").strip().upper(),
+            (es or ("MID_1" if (et or "MID").strip().upper() == "MID" else "REGULAR")).strip().upper(),
+        )
+        for sc, ed, sess, et, es in db.execute(
+            select(Exam.subject_code, Exam.exam_date, Exam.session, Exam.exam_type, Exam.exam_subdivision)
         ).all()
     }
 
-    # Pre-index active students by (semester, department_id) in one query for O(1) bulk enrollment
+    # Pre-index active students by (semester, department_id) and roll_number in one query
     active_student_rows = db.execute(
-        select(Student.id, Student.semester, Student.department_id)
+        select(Student.id, Student.semester, Student.department_id, Student.roll_number)
         .outerjoin(User, User.id == Student.user_id)
         .where(or_(Student.user_id.is_(None), User.is_active == True))  # noqa: E712
     ).all()
     students_by_sem_dept: Dict[Tuple[int, int], List[int]] = {}
     students_by_sem: Dict[int, List[int]] = {}
-    for sid, s_sem, s_dept in active_student_rows:
+    students_by_roll: Dict[str, int] = {}
+    for sid, s_sem, s_dept, s_roll in active_student_rows:
         students_by_sem_dept.setdefault((s_sem, s_dept), []).append(sid)
         students_by_sem.setdefault(s_sem, []).append(sid)
+        if s_roll:
+            students_by_roll[s_roll.strip().upper()] = sid
 
-    total_records = len(df)
     skipped = 0
     errors: List[str] = []
+    blocking_errors: List[str] = []
+    non_blocking_warnings: List[str] = []
     seen_keys = set()
-    pending_entries: List[Tuple[Exam, List[int]]] = []
-    is_json_input = (file.filename or "").lower().endswith(".json")
+    pending_entries: List[Dict[str, Any]] = []
+    is_json_input = filename.lower().endswith(".json")
     row_offset = 1 if is_json_input else 2
 
     for idx, row in df.iterrows():
@@ -498,24 +879,32 @@ def import_exams_from_file(
             subj_name_raw = clean_cell_str(row.get("subject_name", ""))
             if not subj_code_raw or not subj_name_raw:
                 skipped += 1
-                errors.append(f"Row {row_num}: Missing required 'subject_code' or 'subject_name' — skipped.")
+                msg = f"Row {row_num}: Missing required 'subject_code' or 'subject_name' — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             if has_formula_prefix(subj_code_raw):
                 skipped += 1
-                errors.append(f"Row {row_num}: Subject code '{subj_code_raw}' contains disallowed prefix — skipped.")
+                msg = f"Row {row_num}: Subject code '{subj_code_raw}' contains disallowed prefix — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             exam_date_str, date_err = _parse_exam_date(row.get("exam_date"))
             if date_err or not exam_date_str:
                 skipped += 1
-                errors.append(f"Row {row_num}: {date_err} — skipped.")
+                msg = f"Row {row_num}: {date_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             sess_str, def_start, def_end, sess_err = _normalize_exam_session(row.get("session"))
             if sess_err or not sess_str:
                 skipped += 1
-                errors.append(f"Row {row_num}: {sess_err} — skipped.")
+                msg = f"Row {row_num}: {sess_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             ex_type, ex_subdiv, type_err = _normalize_exam_type_and_subdivision(
@@ -523,35 +912,71 @@ def import_exams_from_file(
             )
             if type_err or not ex_type or not ex_subdiv:
                 skipped += 1
-                errors.append(f"Row {row_num}: {type_err} — skipped.")
+                msg = f"Row {row_num}: {type_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             sem, sem_err = parse_semester_value(row.get("semester"))
             if sem_err or sem is None:
                 skipped += 1
-                errors.append(f"Row {row_num}: {sem_err} — skipped.")
+                msg = f"Row {row_num}: {sem_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             eligible_dept_ids, dept_err = _resolve_exam_departments(row.get("department"), dept_map)
             if dept_err:
                 skipped += 1
-                errors.append(f"Row {row_num}: {dept_err} — skipped.")
+                msg = f"Row {row_num}: {dept_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
+                continue
+
+            room_ids, has_explicit_rooms, auto_rooms_requested, room_err = _resolve_exam_rooms(
+                row.get("rooms"), room_map, all_room_ids
+            )
+            if room_err:
+                skipped += 1
+                msg = f"Row {row_num}: {room_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
+                continue
+
+            invig_ids, invig_err = _resolve_exam_invigilators(row.get("invigilators"), invig_map)
+            if invig_err:
+                skipped += 1
+                msg = f"Row {row_num}: {invig_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
+                continue
+
+            auto_alloc_flag, auto_alloc_err = _parse_auto_allocate_flag(row.get("auto_allocate"))
+            if auto_alloc_err:
+                skipped += 1
+                msg = f"Row {row_num}: {auto_alloc_err} — skipped."
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             status_raw = clean_cell_str(row.get("status", "SCHEDULED"), default="SCHEDULED").upper()
             if status_raw not in {"SCHEDULED", "ACTIVE", "COMPLETED"}:
                 skipped += 1
-                errors.append(
+                msg = (
                     f"Row {row_num}: Invalid status '{status_raw}' (expected SCHEDULED, ACTIVE, or COMPLETED) — skipped."
                 )
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
-            dup_key = (subj_code_raw.lower(), exam_date_str, sess_str.lower(), ex_type)
+            dup_key = (subj_code_raw.lower(), exam_date_str, sess_str.lower(), ex_type, ex_subdiv)
             if dup_key in existing_keys or dup_key in seen_keys:
                 skipped += 1
-                errors.append(
+                msg = (
                     f"Row {row_num}: Exam '{subj_code_raw}' on {exam_date_str} ({sess_str}) already exists — skipped."
                 )
+                errors.append(msg)
+                blocking_errors.append(msg)
                 continue
 
             subj_code = sanitize_csv_field(subj_code_raw)[:50]
@@ -562,7 +987,26 @@ def import_exams_from_file(
                 clean_cell_str(row.get("academic_year", "2026-2027"), default="2026-2027")
             )[:50]
 
-            if eligible_dept_ids is None:
+            row_rolls = _parse_roll_number_tokens(row.get("roll_numbers"))
+            if row_rolls:
+                enrolled_ids = []
+                unknown_rolls = []
+                for tok in row_rolls:
+                    sid = students_by_roll.get(tok)
+                    if sid is not None:
+                        enrolled_ids.append(sid)
+                    else:
+                        unknown_rolls.append(tok)
+                if unknown_rolls:
+                    warn_msg = (
+                        f"Row {row_num}: Unknown roll number(s) ignored: {', '.join(unknown_rolls[:5])}"
+                    )
+                    errors.append(warn_msg)
+                    non_blocking_warnings.append(warn_msg)
+            elif ex_subdiv == "SUPPLEMENTARY":
+                # Supply exams must enroll specific backlog candidates, never the whole regular semester by default
+                enrolled_ids = []
+            elif eligible_dept_ids is None:
                 enrolled_ids = list(students_by_sem.get(sem, []))
             else:
                 enrolled_ids = []
@@ -583,51 +1027,356 @@ def import_exams_from_file(
                 status=status_raw,
             )
             seen_keys.add(dup_key)
-            pending_entries.append((exam_obj, enrolled_ids))
+            should_allocate = (
+                auto_alloc_flag
+                if auto_alloc_flag is not None
+                else (has_explicit_rooms or auto_rooms_requested or bool(invig_ids))
+            )
+            pending_entries.append({
+                "exam": exam_obj,
+                "enrolled_ids": enrolled_ids,
+                "room_ids": room_ids,
+                "auto_rooms": auto_rooms_requested,
+                "auto_alloc_flag": auto_alloc_flag,
+                "invig_ids": invig_ids,
+                "should_allocate": should_allocate,
+            })
         except Exception:
-            errors.append(f"Row {row_num}: Invalid row data.")
+            msg = f"Row {row_num}: Invalid row data."
+            errors.append(msg)
+            blocking_errors.append(msg)
             skipped += 1
 
+    return skipped, errors, blocking_errors, non_blocking_warnings, pending_entries
+
+
+@router.post("/import/validate", response_model=ImportPreflightResponse)
+def validate_exam_import_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Pre-validate an exam timetable bulk import file without modifying the database.
+    Restricted to ROOT administrators.
+    """
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_EXAM_WRAPPER_KEYS,
+        entity_label="exam records",
+    )
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, EXAM_COL_MAPPING)
+
+    missing_required = find_missing_columns(df, _EXAM_REQUIRED_COLUMNS) if (not df.empty or len(df.columns) > 0) else []
+    row_errors: List[str] = []
+    warnings: List[str] = []
+    if not df.empty and not missing_required:
+        _, _, row_errors, warnings, _ = _prepare_exam_import(df, file.filename or "", db)
+
+    return build_preflight_response(
+        df=df,
+        required_cols=_EXAM_REQUIRED_COLUMNS,
+        recommended_cols=_EXAM_RECOMMENDED_COLUMNS,
+        col_mapping=EXAM_COL_MAPPING,
+        row_errors=row_errors,
+        warnings=warnings,
+    )
+
+
+@router.post("/import", response_model=ExamImportSummary)
+def import_exams_from_file(
+    file: UploadFile = File(...),
+    auto_allocate: Optional[bool] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Bulk import exam schedules from CSV, Excel (.xlsx, .xls), or JSON files.
+    Automatically enrolls matching active students by semester/branch (or roll_numbers),
+    and when `rooms` / `invigilators` / `auto_allocate=true` are specified in the import data,
+    automatically allocates seating across those rooms and assigns invigilators.
+    Restricted to ROOT administrators.
+    """
+    from collections import defaultdict
+    from app.algorithms.seating_engine import SeatingEngine
+
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_EXAM_WRAPPER_KEYS,
+        entity_label="exam records",
+    )
+
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, EXAM_COL_MAPPING)
+
+    validate_required_columns(
+        df,
+        required_cols=_EXAM_REQUIRED_COLUMNS,
+        col_mapping=EXAM_COL_MAPPING,
+        entity_label="exams",
+    )
+
+    if df.empty:
+        return ExamImportSummary(
+            total_records=0,
+            imported_count=0,
+            skipped_count=0,
+            errors=[],
+            total_errors=0,
+            exams=[],
+        )
+
+    total_records = len(df)
+    skipped, errors, _, _, pending_entries = _prepare_exam_import(df, file.filename or "", db)
+
     created_responses: List[ExamResponse] = []
+    auto_allocated_exams_count = 0
+    total_students_allocated = 0
+    utilized_room_ids_total = set()
+    invigilators_assigned_count = 0
+    allocation_warnings: List[str] = []
+
     if pending_entries:
         try:
-            exam_objs = [entry[0] for entry in pending_entries]
+            exam_objs = [entry["exam"] for entry in pending_entries]
             db.add_all(exam_objs)
             db.flush()
 
             enrollment_objs = [
-                ExamStudent(exam_id=exam_obj.id, student_id=sid)
-                for exam_obj, sids in pending_entries
-                for sid in sids
+                ExamStudent(exam_id=entry["exam"].id, student_id=sid)
+                for entry in pending_entries
+                for sid in entry["enrolled_ids"]
             ]
             if enrollment_objs:
                 db.add_all(enrollment_objs)
 
             db.commit()
-            for exam_obj, sids in pending_entries:
-                created_responses.append(
-                    ExamResponse(
-                        id=exam_obj.id,
-                        subject_code=exam_obj.subject_code,
-                        subject_name=exam_obj.subject_name,
-                        exam_type=exam_obj.exam_type,
-                        exam_subdivision=exam_obj.exam_subdivision,
-                        exam_date=exam_obj.exam_date,
-                        start_time=exam_obj.start_time,
-                        end_time=exam_obj.end_time,
-                        session=exam_obj.session,
-                        academic_year=exam_obj.academic_year,
-                        semester=exam_obj.semester,
-                        status=exam_obj.status,
-                        enrolled_students_count=len(sids),
-                        allocated_students_count=0,
-                    )
-                )
         except IntegrityError:
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Bulk exam import conflicted with existing exam records. No records were saved.",
+            )
+
+        # Group entries that should automatically allocate rooms & invigilators
+        alloc_groups: Dict[Tuple[str, str, Tuple[int, ...]], List[Dict[str, Any]]] = defaultdict(list)
+        for entry in pending_entries:
+            should_run = (
+                auto_allocate
+                if auto_allocate is not None
+                else entry["should_allocate"]
+            )
+            if should_run:
+                ex = entry["exam"]
+                r_key = tuple(sorted(entry["room_ids"] or []))
+                alloc_groups[(ex.exam_date, ex.session, r_key)].append(entry)
+
+        if alloc_groups:
+            engine = SeatingEngine(db)
+            all_invigilators = list(db.execute(select(Invigilator)).scalars().all())
+            inv_by_id = {inv.id: inv for inv in all_invigilators}
+            all_rooms_ordered = list(
+                db.execute(select(Room).order_by(Room.room_number, Room.id)).scalars().all()
+            )
+            claimed_rooms_by_slot: Dict[Tuple[str, str], set] = defaultdict(set)
+
+            # Process explicit-room groups before AUTO-room groups so AUTO groups exclude claimed rooms
+            ordered_groups = sorted(
+                alloc_groups.items(),
+                key=lambda kv: (kv[0][0], kv[0][1], 0 if kv[0][2] else 1, kv[0][2]),
+            )
+
+            for (dt, sess, r_key), group_entries in ordered_groups:
+                group_exam_ids = [e["exam"].id for e in group_entries]
+                group_room_ids: Optional[List[int]] = list(r_key) if r_key else None
+                merged_invig_ids: List[int] = []
+                for e in group_entries:
+                    for iid in (e["invig_ids"] or []):
+                        if iid not in merged_invig_ids:
+                            merged_invig_ids.append(iid)
+
+                is_auto_rooms_group = (not r_key) and any(
+                    e["auto_rooms"]
+                    or (e["auto_alloc_flag"] is True)
+                    or (auto_allocate is True)
+                    for e in group_entries
+                )
+
+                if is_auto_rooms_group:
+                    unique_candidate_ids = {
+                        sid
+                        for e in group_entries
+                        for sid in (e["enrolled_ids"] or [])
+                    }
+                    required_seats = len(unique_candidate_ids)
+
+                    if required_seats > 0:
+                        is_sem_group = any(
+                            (e["exam"].exam_type or "MID").upper() == "SEM"
+                            for e in group_entries
+                        )
+                        per_bench = 1 if is_sem_group else 2
+
+                        occupied_room_ids = set(
+                            db.execute(
+                                select(StudentAllocation.room_id)
+                                .join(Exam, Exam.id == StudentAllocation.exam_id)
+                                .where(Exam.exam_date == dt, Exam.session == sess)
+                                .distinct()
+                            ).scalars().all()
+                        )
+                        excluded_room_ids = occupied_room_ids | claimed_rooms_by_slot[(dt, sess)]
+
+                        free_rooms = [
+                            rm for rm in all_rooms_ordered if rm.id not in excluded_room_ids
+                        ]
+                        if not free_rooms:
+                            allocation_warnings.append(
+                                f"Auto-room selection: No free rooms available for {dt} ({sess}) "
+                                f"({required_seats} candidate(s) unallocated)."
+                            )
+                            continue
+
+                        selected_rooms: List[Room] = []
+                        accumulated_cap = 0
+                        for rm in free_rooms:
+                            benches = int(getattr(rm, "total_benches", None) or 24)
+                            if benches <= 0:
+                                benches = 24
+                            rm_cap = benches * per_bench
+                            selected_rooms.append(rm)
+                            accumulated_cap += rm_cap
+                            if accumulated_cap >= required_seats:
+                                break
+
+                        if accumulated_cap < required_seats:
+                            allocation_warnings.append(
+                                f"Insufficient free room capacity for {dt} ({sess}): "
+                                f"needed {required_seats} seat(s), available {accumulated_cap} "
+                                f"across {len(selected_rooms)} free room(s)."
+                            )
+
+                        group_room_ids = [rm.id for rm in selected_rooms]
+
+                try:
+                    use_manual_multi_invig = len(merged_invig_ids) > 1
+                    summary = engine.run_allocation(
+                        exam_ids=group_exam_ids,
+                        room_ids=group_room_ids,
+                        auto_assign_invigilators=(not use_manual_multi_invig),
+                        invigilator_id=(merged_invig_ids[0] if len(merged_invig_ids) == 1 else None),
+                    )
+                    auto_allocated_exams_count += len(group_exam_ids)
+                    if summary.warnings:
+                        allocation_warnings.extend(summary.warnings)
+
+                    group_utilized_rids = [
+                        int(rid_str)
+                        for rid_str, cnt in summary.details_by_room.items()
+                        if cnt and int(cnt) > 0
+                    ]
+                    utilized_room_ids_total.update(group_utilized_rids)
+                    claimed_rooms_by_slot[(dt, sess)].update(group_utilized_rids)
+
+                    if use_manual_multi_invig and group_utilized_rids:
+                        # Assign explicit invigilators to utilized rooms, auto-assign any extras
+                        slot_exam_ids = list(
+                            db.execute(
+                                select(Exam.id).where(Exam.exam_date == dt, Exam.session == sess)
+                            ).scalars().all()
+                        )
+                        already_busy = set(
+                            db.execute(
+                                select(InvigilatorAllocation.invigilator_id).where(
+                                    InvigilatorAllocation.exam_id.in_(slot_exam_ids)
+                                )
+                            ).scalars().all()
+                        )
+                        room_exam_rows = db.execute(
+                            select(StudentAllocation.room_id, StudentAllocation.exam_id)
+                            .where(StudentAllocation.exam_id.in_(group_exam_ids))
+                            .distinct()
+                        ).all()
+                        eids_by_room: Dict[int, List[int]] = defaultdict(list)
+                        for rm_id, ex_id in room_exam_rows:
+                            eids_by_room[rm_id].append(ex_id)
+
+                        inv_allocs_to_add = []
+                        explicit_queue = [iid for iid in merged_invig_ids if iid not in already_busy]
+                        for rm_id in group_utilized_rids:
+                            chosen_iid: Optional[int] = None
+                            if explicit_queue:
+                                chosen_iid = explicit_queue.pop(0)
+                            else:
+                                fallback_inv = next(
+                                    (inv for inv in all_invigilators if inv.id not in already_busy),
+                                    None,
+                                )
+                                if fallback_inv:
+                                    chosen_iid = fallback_inv.id
+                            if chosen_iid is not None and chosen_iid in inv_by_id:
+                                already_busy.add(chosen_iid)
+                                for eid in (eids_by_room.get(rm_id) or group_exam_ids):
+                                    inv_allocs_to_add.append(
+                                        InvigilatorAllocation(
+                                            exam_id=eid,
+                                            invigilator_id=chosen_iid,
+                                            room_id=rm_id,
+                                        )
+                                    )
+                            else:
+                                allocation_warnings.append(
+                                    f"Invigilator Shortage: No free supervisor available for Room ID {rm_id} on {dt} ({sess})."
+                                )
+                        if inv_allocs_to_add:
+                            db.add_all(inv_allocs_to_add)
+                            db.commit()
+                except ValueError as alloc_err:
+                    db.rollback()
+                    allocation_warnings.append(
+                        f"Auto-allocation skipped for {dt} ({sess}): {alloc_err}"
+                    )
+
+        # Fetch actual allocated counts & invigilator count after auto-allocation
+        imported_exam_ids = [entry["exam"].id for entry in pending_entries]
+        alloc_cnt_map = dict(
+            db.execute(
+                select(StudentAllocation.exam_id, func.count(StudentAllocation.id))
+                .where(StudentAllocation.exam_id.in_(imported_exam_ids))
+                .group_by(StudentAllocation.exam_id)
+            ).all()
+        )
+        total_students_allocated = sum(int(c or 0) for c in alloc_cnt_map.values())
+        if imported_exam_ids and auto_allocated_exams_count > 0:
+            invigilators_assigned_count = len(
+                db.execute(
+                    select(InvigilatorAllocation.room_id, InvigilatorAllocation.invigilator_id)
+                    .where(InvigilatorAllocation.exam_id.in_(imported_exam_ids))
+                    .distinct()
+                ).all()
+            )
+
+        for entry in pending_entries:
+            exam_obj = entry["exam"]
+            db.refresh(exam_obj)
+            created_responses.append(
+                ExamResponse(
+                    id=exam_obj.id,
+                    subject_code=exam_obj.subject_code,
+                    subject_name=exam_obj.subject_name,
+                    exam_type=exam_obj.exam_type,
+                    exam_subdivision=exam_obj.exam_subdivision,
+                    exam_date=exam_obj.exam_date,
+                    start_time=exam_obj.start_time,
+                    end_time=exam_obj.end_time,
+                    session=exam_obj.session,
+                    academic_year=exam_obj.academic_year,
+                    semester=exam_obj.semester,
+                    status=exam_obj.status,
+                    enrolled_students_count=len(entry["enrolled_ids"]),
+                    allocated_students_count=int(alloc_cnt_map.get(exam_obj.id, 0)),
+                )
             )
     else:
         db.commit()
@@ -639,6 +1388,11 @@ def import_exams_from_file(
         errors=errors[:50],
         total_errors=len(errors),
         exams=created_responses,
+        auto_allocated_exams_count=auto_allocated_exams_count,
+        total_students_allocated=total_students_allocated,
+        rooms_utilized=len(utilized_room_ids_total),
+        invigilators_assigned=invigilators_assigned_count,
+        allocation_warnings=allocation_warnings[:20],
     )
 
 @router.post("/launch", response_model=ExamLaunchResponse)
@@ -680,19 +1434,23 @@ def launch_exam_session(
 
     # Execute seating and invigilation engine
     engine = SeatingEngine(db)
-    summary = engine.run_allocation(
-        exam_id=payload.exam_id,
-        exam_ids=target_exam_ids,
-        room_ids=payload.room_ids,
-        department_codes=payload.department_codes,
-        exam_type=payload.exam_type,
-        exam_subdivision=payload.exam_subdivision,
-        strategy=payload.strategy or "MULTI_BRANCH_MIXING",
-        arrangement_direction=payload.arrangement_direction or "COLUMN_WISE",
-        auto_assign_invigilators=payload.auto_assign_invigilators if payload.auto_assign_invigilators is not None else True,
-        invigilator_id=payload.invigilator_id,
-        shuffle_students=payload.shuffle_students or False
-    )
+    try:
+        summary = engine.run_allocation(
+            exam_id=payload.exam_id,
+            exam_ids=target_exam_ids,
+            room_ids=payload.room_ids,
+            department_codes=payload.department_codes,
+            exam_type=payload.exam_type,
+            exam_subdivision=payload.exam_subdivision,
+            strategy=payload.strategy or "MULTI_BRANCH_MIXING",
+            arrangement_direction=payload.arrangement_direction or "COLUMN_WISE",
+            auto_assign_invigilators=payload.auto_assign_invigilators if payload.auto_assign_invigilators is not None else True,
+            invigilator_id=payload.invigilator_id,
+            shuffle_students=payload.shuffle_students or False
+        )
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
 
     from sqlalchemy import func
     enrolled_subq = (
@@ -909,5 +1667,184 @@ def delete_exam(
     db.commit()
 
     return {"message": f"Examination '{subj_code}' (ID: {exam_id}) and all associated records permanently deleted."}
+
+
+_SUPPLY_ROLLS_TEMPLATE_SAMPLE_ROWS = [
+    {"roll_number": "23CS001"},
+    {"roll_number": "23EC004"},
+    {"roll_number": "24F81A0501"},
+]
+
+
+@router.get("/{exam_id}/students/template")
+def download_exam_students_template(
+    exam_id: int,
+    format: Literal["csv", "json", "xlsx"] = Query("csv"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Download a ready-to-fill roll-number enrollment template (useful for Supplementary exams).
+    Restricted to ROOT administrators.
+    """
+    exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+    if not exam:
+        raise HTTPException(status_code=404, detail=f"Examination with ID {exam_id} not found.")
+
+    return build_template_response(
+        fmt=format,
+        sample_rows=_SUPPLY_ROLLS_TEMPLATE_SAMPLE_ROWS,
+        sheet_name="Candidates",
+        filename_prefix=f"{exam.subject_code.lower()}_candidates_template",
+    )
+
+
+@router.get("/{exam_id}/students", response_model=List[ExamEnrolledStudentResponse])
+def list_exam_enrolled_students(
+    exam_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    List all students enrolled for a specific examination (regular or supplementary).
+    Restricted to ROOT administrators.
+    """
+    exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+    if not exam:
+        raise HTTPException(status_code=404, detail=f"Examination with ID {exam_id} not found.")
+
+    rows = db.execute(
+        select(Student, Department.code)
+        .join(ExamStudent, ExamStudent.student_id == Student.id)
+        .outerjoin(Department, Department.id == Student.department_id)
+        .where(ExamStudent.exam_id == exam_id)
+        .order_by(Department.code, Student.roll_number)
+    ).all()
+
+    return [
+        ExamEnrolledStudentResponse(
+            student_id=st.id,
+            roll_number=st.roll_number,
+            name=st.name,
+            department_id=st.department_id,
+            department_code=dept_code or "GEN",
+            semester=st.semester,
+            section=st.section,
+            academic_year=st.academic_year,
+            email=st.email,
+        )
+        for st, dept_code in rows
+    ]
+
+
+@router.post("/{exam_id}/students", response_model=ExamEnrollmentUpdateSummary)
+def enroll_students_by_roll_numbers(
+    exam_id: int,
+    payload: ExamEnrollmentUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Enroll specific students (across any semester/branch) into an exam by roll number.
+    Ideal for Supplementary / Backlog candidate registration.
+    Restricted to ROOT administrators.
+    """
+    exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+    if not exam:
+        raise HTTPException(status_code=404, detail=f"Examination with ID {exam_id} not found.")
+
+    roll_tokens = _parse_roll_number_tokens(payload.roll_numbers)
+    if not roll_tokens and not payload.replace:
+        raise HTTPException(status_code=400, detail="Please provide at least one student roll number.")
+
+    return _enroll_roll_numbers_on_exam(db, exam_id, roll_tokens, replace=payload.replace)
+
+
+@router.post("/{exam_id}/students/import", response_model=ExamEnrollmentUpdateSummary)
+def import_exam_enrolled_students(
+    exam_id: int,
+    replace: bool = Query(False),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Bulk enroll supply/backlog candidates for an exam from a CSV, Excel (.xlsx/.xls), or JSON file.
+    Restricted to ROOT administrators.
+    """
+    exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+    if not exam:
+        raise HTTPException(status_code=404, detail=f"Examination with ID {exam_id} not found.")
+
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=["students", "candidates", "roll_numbers", "records", "data", "items"],
+        entity_label="student roll numbers",
+    )
+    if df.empty:
+        return _enroll_roll_numbers_on_exam(db, exam_id, [], replace=replace)
+
+    col_mapping = {
+        "roll_number": "roll_number",
+        "rollnumber": "roll_number",
+        "roll_no": "roll_number",
+        "rollno": "roll_number",
+        "roll": "roll_number",
+        "htno": "roll_number",
+        "hall_ticket": "roll_number",
+        "hallticket": "roll_number",
+        "reg_no": "roll_number",
+        "regno": "roll_number",
+        "usn": "roll_number",
+    }
+    df = coalesce_renamed_columns(df, col_mapping)
+    if "roll_number" not in df.columns:
+        # Fallback: use the first column if headers weren't standard
+        first_col = df.columns[0]
+        df["roll_number"] = df[first_col]
+
+    roll_tokens = _parse_roll_number_tokens(df["roll_number"].tolist())
+    return _enroll_roll_numbers_on_exam(db, exam_id, roll_tokens, replace=replace)
+
+
+@router.delete("/{exam_id}/students/{student_id}", status_code=status.HTTP_200_OK)
+def remove_enrolled_student_from_exam(
+    exam_id: int,
+    student_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Remove a specific student from an exam's candidate roster (and clear any existing seat allocation for this exam).
+    Restricted to ROOT administrators.
+    """
+    exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+    if not exam:
+        raise HTTPException(status_code=404, detail=f"Examination with ID {exam_id} not found.")
+
+    existing = db.execute(
+        select(ExamStudent).where(
+            ExamStudent.exam_id == exam_id,
+            ExamStudent.student_id == student_id,
+        )
+    ).scalar_one_or_none()
+    if not existing:
+        raise HTTPException(status_code=404, detail="Student is not enrolled in this examination.")
+
+    db.execute(
+        delete(AttendanceRecord).where(
+            AttendanceRecord.exam_id == exam_id,
+            AttendanceRecord.student_id == student_id,
+        )
+    )
+    db.execute(
+        delete(StudentAllocation).where(
+            StudentAllocation.exam_id == exam_id,
+            StudentAllocation.student_id == student_id,
+        )
+    )
+    db.delete(existing)
+    db.commit()
+    return {"message": "Student removed from examination roster."}
 
 

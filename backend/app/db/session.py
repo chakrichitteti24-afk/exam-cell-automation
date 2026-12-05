@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, event, exc
 from sqlalchemy.orm import sessionmaker, Session
 from app.core.config import settings
 
-_PRE_PING_IDLE_SECONDS = 45.0
+_PRE_PING_IDLE_SECONDS = 150.0
 
 # Common engine kwargs
 engine_kwargs = {
@@ -17,8 +17,8 @@ if settings.DATABASE_URL.startswith("sqlite"):
 elif "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL:
     # Neon Serverless PgBouncer: larger warm pool avoids TLS+SCRAM cold connects on parallel requests,
     # and idle-age pre-ping skips redundant WAN SELECT 1 round-trips on active connections.
-    engine_kwargs["pool_size"] = 10
-    engine_kwargs["max_overflow"] = 15
+    engine_kwargs["pool_size"] = 12
+    engine_kwargs["max_overflow"] = 20
     engine_kwargs["pool_timeout"] = 30
     engine_kwargs["pool_recycle"] = 180
     engine_kwargs["connect_args"] = {

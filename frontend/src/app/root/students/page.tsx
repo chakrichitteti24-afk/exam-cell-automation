@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import dynamic from "next/dynamic";
 import {
   Search,
   Plus,
@@ -16,7 +17,138 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { api, ApiStudent, ApiDepartment, isAbortError } from "@/lib/api";
-import { BulkImportModal, triggerBlobDownload } from "@/components/import/BulkImportModal";
+import {
+  ImportAttributeSpec,
+  triggerBlobDownload,
+  validateNoFormulaPrefix,
+  validateOptionalEmail,
+  validateOptionalPassword,
+  validateOptionalSemester,
+} from "@/components/import/BulkImportModal";
+
+const BulkImportModal = dynamic(
+  () => import("@/components/import/BulkImportModal").then((mod) => mod.BulkImportModal),
+  { ssr: false }
+);
+import { useToast } from "@/components/ui/ToastProvider";
+
+const STUDENT_IMPORT_ATTRIBUTES: ImportAttributeSpec[] = [
+  {
+    key: "roll_number",
+    label: "Roll Number",
+    required: true,
+    uniqueInFile: true,
+    aliases: [
+      "roll_number",
+      "roll_no",
+      "rollno",
+      "roll",
+      "rollnumber",
+      "reg_no",
+      "regno",
+      "regd_no",
+      "registration_no",
+      "registration_number",
+      "registrationnumber",
+      "htno",
+      "ht_no",
+      "hall_ticket",
+      "hallticket",
+      "hall_ticket_no",
+      "hall_ticket_number",
+    ],
+    validateCell: (v) => validateNoFormulaPrefix(v, "Roll Number"),
+  },
+  {
+    key: "name",
+    label: "Student Name",
+    required: true,
+    aliases: [
+      "name",
+      "student_name",
+      "studentname",
+      "full_name",
+      "fullname",
+      "candidate_name",
+      "candidatename",
+    ],
+  },
+  {
+    key: "department",
+    label: "Department / Branch",
+    required: false,
+    hint: "Defaults to CSE if omitted.",
+    aliases: [
+      "department",
+      "dept",
+      "dept_code",
+      "deptcode",
+      "dept_name",
+      "department_code",
+      "departmentcode",
+      "branch",
+      "branch_code",
+      "branchcode",
+      "branch_name",
+    ],
+  },
+  {
+    key: "semester",
+    label: "Semester",
+    required: false,
+    hint: "Defaults to 5 (accepted: 1-8).",
+    aliases: ["semester", "sem"],
+    validateCell: validateOptionalSemester,
+  },
+  {
+    key: "section",
+    label: "Section",
+    required: false,
+    hint: 'Defaults to "A".',
+    aliases: ["section", "sec"],
+  },
+  {
+    key: "email",
+    label: "Email Address",
+    required: false,
+    uniqueInFile: true,
+    hint: "Auto-generated as <roll_number>@gkce.edu.in if omitted.",
+    aliases: ["email", "email_id", "emailid", "email_address", "student_email", "mail"],
+    validateCell: validateOptionalEmail,
+  },
+  {
+    key: "academic_year",
+    label: "Academic Year",
+    required: false,
+    hint: 'Defaults to "2026-2027".',
+    aliases: ["academic_year", "academicyear", "acad_year", "ay", "batch", "year"],
+  },
+  {
+    key: "phone",
+    label: "Phone",
+    required: false,
+    hint: "Optional contact number.",
+    aliases: ["phone", "phone_no", "phone_number", "phonenumber", "mobile", "mobile_no", "contact"],
+  },
+  {
+    key: "password",
+    label: "Password",
+    required: false,
+    hint: "Auto-generated if omitted (min 8 chars if provided).",
+    aliases: [
+      "password",
+      "temp_password",
+      "temppassword",
+      "initial_password",
+      "initialpassword",
+      "default_password",
+      "pass",
+    ],
+    validateCell: validateOptionalPassword,
+  },
+];
+
+const STUDENT_JSON_WRAPPER_KEYS = ["students", "candidates", "records", "data", "items", "results"];
 
 const DEPT_STYLES: Record<string, { color: string; bgColor: string }> = {
   CSE: { color: "text-[#93C5FD]", bgColor: "bg-[#1E293B]" },
@@ -30,6 +162,7 @@ const DEPT_STYLES: Record<string, { color: string; bgColor: string }> = {
 };
 
 export default function RootStudentsPage() {
+  const { toast } = useToast();
   const [students, setStudents] = useState<ApiStudent[]>([]);
   const [departments, setDepartments] = useState<ApiDepartment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -214,14 +347,11 @@ export default function RootStudentsPage() {
       const blob = await api.students.exportXlsx();
       triggerBlobDownload(blob, `gkce_students_${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (err: unknown) {
-      window.dispatchEvent(
-        new CustomEvent("gkce-notification-received", {
-          detail: {
-            title: "Export Failed",
-            body: err instanceof Error ? err.message : "Could not export students to Excel.",
-          },
-        })
-      );
+      toast({
+        variant: "error",
+        title: "Export Failed",
+        description: err instanceof Error ? err.message : "Could not export students to Excel.",
+      });
     } finally {
       setIsExportingXlsx(false);
     }
@@ -248,12 +378,12 @@ export default function RootStudentsPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-black tracking-tight text-[#F3F4F6]">
               Student Directory
             </h1>
-            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap shrink-0">
               {students.length} Database Records
             </span>
           </div>
@@ -262,27 +392,28 @@ export default function RootStudentsPage() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center md:justify-end gap-2.5 w-full md:w-auto shrink-0">
           <button
             type="button"
             onClick={() => void handleExportStudentsXlsx()}
             disabled={isExportingXlsx || students.length === 0}
-            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto disabled:opacity-50"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
           >
             {isExportingXlsx ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC]" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC] shrink-0" />
             ) : (
-              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC]" />
+              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC] shrink-0" />
             )}
             <span>{isExportingXlsx ? "Exporting..." : "Export Excel"}</span>
           </button>
           <button
+            type="button"
             onClick={() => setIsImportModalOpen(true)}
-            className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
           >
-            <UploadCloud className="h-4 w-4 text-[#D4B483]" />
+            <UploadCloud className="h-4 w-4 text-[#D4B483] shrink-0" />
             <span>Import Candidates</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#111318] text-[#D4B483] border border-[#3F4756]">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 leading-none rounded bg-[#111318] text-[#D4B483] border border-[#3F4756] whitespace-nowrap shrink-0">
               JSON · Excel · CSV
             </span>
           </button>
@@ -291,9 +422,9 @@ export default function RootStudentsPage() {
               setFormError("");
               setIsAddModalOpen(true);
             }}
-            className="apple-btn-primary flex items-center justify-center gap-2 px-4.5 py-2.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
+            className="apple-btn-primary inline-flex items-center justify-center gap-2 min-h-[42px] px-4.5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 shrink-0" />
             <span>Add Student</span>
           </button>
         </div>
@@ -302,12 +433,12 @@ export default function RootStudentsPage() {
       {/* One-time generated credential notice */}
       {generatedCredential && (
         <div className="p-4 rounded-2xl bg-[#232730] border border-[#3F4756] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <p className="font-bold text-[#D4B483] flex items-center gap-1.5">
-              <KeyRound className="h-4 w-4" />
-              One-Time Student Temporary Password Generated (Shown Once)
+              <KeyRound className="h-4 w-4 shrink-0" />
+              <span>One-Time Student Temporary Password Generated (Shown Once)</span>
             </p>
-            <p className="text-[#9CA3AF]">
+            <p className="text-[#9CA3AF] break-words">
               Roll No: <strong className="font-mono text-[#F3F4F6]">{generatedCredential.rollNumber}</strong> · Email:{" "}
               <span className="font-mono text-[#F3F4F6]">{generatedCredential.email}</span> · Password:{" "}
               <code className="font-mono text-[#D4B483] bg-[#15171C] px-2 py-0.5 rounded border border-[#2E333D]">
@@ -318,7 +449,7 @@ export default function RootStudentsPage() {
           <button
             type="button"
             onClick={() => setGeneratedCredential(null)}
-            className="apple-btn-secondary px-3 py-1.5 text-[11px] font-semibold shrink-0"
+            className="apple-btn-secondary px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 self-start sm:self-center"
           >
             Dismiss
           </button>
@@ -327,8 +458,8 @@ export default function RootStudentsPage() {
 
       {/* Filter and Search Bar with Apple Glass and Segmented Controls */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5 apple-glass-card p-3.5 sm:p-4 rounded-3xl">
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6B7280]" />
+        <div className="relative w-full sm:w-80 shrink-0">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6B7280] pointer-events-none" />
           <input
             type="text"
             placeholder="Search by Roll No, Name or Email..."
@@ -337,13 +468,13 @@ export default function RootStudentsPage() {
               setSearch(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full pl-10 pr-4 py-2 text-xs bg-[#1A1D24] backdrop-blur-md rounded-2xl border border-[#2E333D] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition"
+            className="w-full h-9 pl-10 pr-4 text-xs bg-[#1A1D24] backdrop-blur-md rounded-2xl border border-[#2E333D] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-          <span className="text-xs text-[#6B7280] font-semibold tracking-tight whitespace-nowrap">Branch:</span>
-          <div className="apple-segmented-group p-1 rounded-xl">
+        <div className="flex items-center gap-2 w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+          <span className="text-xs text-[#6B7280] font-semibold tracking-tight whitespace-nowrap shrink-0">Branch:</span>
+          <div className="apple-segmented-group p-1 rounded-xl inline-flex items-center gap-0.5 shrink-0">
             {branchOptions.map((branch) => (
               <button
                 key={branch}
@@ -351,7 +482,7 @@ export default function RootStudentsPage() {
                   setSelectedBranch(branch);
                   setCurrentPage(1);
                 }}
-                className={`px-3 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap shrink-0 ${
                   selectedBranch === branch
                     ? "apple-segmented-item-active"
                     : "apple-segmented-item-inactive"
@@ -366,17 +497,17 @@ export default function RootStudentsPage() {
 
       {/* Students Data Table */}
       <div className="overflow-hidden rounded-3xl border border-[#2E333D] apple-glass-card shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[650px] text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[#2E333D] bg-[#111318]/70 font-bold text-[#9CA3AF]">
-                <th className="py-3 px-4">Roll Number</th>
-                <th className="py-3 px-4">Student Name</th>
-                <th className="py-3 px-4">Department</th>
-                <th className="py-3 px-4">Semester</th>
-                <th className="py-3 px-4">Batch</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Action</th>
+        <div className="overflow-x-auto max-h-[68vh] overflow-y-auto">
+          <table className="w-full min-w-[680px] text-left border-collapse text-xs">
+            <thead className="sticky top-0 z-10 bg-[#111318]/95 backdrop-blur-md">
+              <tr className="border-b border-[#2E333D] font-bold text-[#9CA3AF]">
+                <th className="py-3 px-4 whitespace-nowrap">Roll Number</th>
+                <th className="py-3 px-4 whitespace-nowrap">Student Name</th>
+                <th className="py-3 px-4 whitespace-nowrap">Department</th>
+                <th className="py-3 px-4 whitespace-nowrap">Semester</th>
+                <th className="py-3 px-4 whitespace-nowrap">Batch</th>
+                <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E333D] text-[#9CA3AF]">
@@ -395,35 +526,36 @@ export default function RootStudentsPage() {
                       key={student.id}
                       className="hover:bg-[#111318] transition-colors cv-auto"
                     >
-                      <td className="py-3 px-4 font-mono font-bold text-[#F3F4F6]">
+                      <td className="py-3 px-4 font-mono font-bold text-[#F3F4F6] whitespace-nowrap">
                         {student.roll_number}
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[#F3F4F6]">
+                      <td className="py-3 px-4 max-w-[240px]">
+                        <div className="font-semibold text-[#F3F4F6] truncate">
                           {student.name}
                         </div>
-                        <div className="text-[11px] text-[#6B7280]">{student.email}</div>
+                        <div className="text-[11px] text-[#6B7280] truncate">{student.email}</div>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${style.bgColor} ${style.color}`}
+                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${style.bgColor} ${style.color}`}
                         >
                           {dept}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-medium">Sem {student.semester}</td>
-                      <td className="py-3 px-4 text-[#6B7280]">{student.academic_year}</td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#86EFAC]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          ACTIVE
+                      <td className="py-3 px-4 font-medium whitespace-nowrap">Sem {student.semester}</td>
+                      <td className="py-3 px-4 text-[#6B7280] whitespace-nowrap">{student.academic_year}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#86EFAC] whitespace-nowrap">
+                          <CheckCircle2 className="h-3 w-3 shrink-0" />
+                          <span>ACTIVE</span>
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
                         <button
                           onClick={() => handleDeleteStudent(student)}
                           disabled={deletingId === student.id}
                           title="Delete student"
+                          aria-label={`Delete ${student.name}`}
                           className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40"
                         >
                           {deletingId === student.id ? (
@@ -449,26 +581,28 @@ export default function RootStudentsPage() {
 
         {/* Pagination Controls */}
         <div className="p-3 border-t border-[#2E333D] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#9CA3AF]">
-          <div>
-            Showing <span className="font-bold">{paginatedStudents.length}</span> of{" "}
-            <span className="font-bold">{filteredStudents.length}</span> students
+          <div className="whitespace-nowrap">
+            Showing <span className="font-bold tabular-nums">{paginatedStudents.length}</span> of{" "}
+            <span className="font-bold tabular-nums">{filteredStudents.length}</span> students
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="p-1.5 rounded-lg border border-[#2E333D] disabled:opacity-40 hover:bg-[#111318] transition"
+              aria-label="Previous page"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-[#2E333D] disabled:opacity-40 hover:bg-[#111318] transition"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="font-mono font-bold text-[#9CA3AF] px-1">
+            <span className="font-mono font-bold text-[#9CA3AF] px-1.5 whitespace-nowrap tabular-nums">
               {currentPage} / {totalPages}
             </span>
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="p-1.5 rounded-lg border border-[#2E333D] disabled:opacity-40 hover:bg-[#111318] transition"
+              aria-label="Next page"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-[#2E333D] disabled:opacity-40 hover:bg-[#111318] transition"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -479,139 +613,143 @@ export default function RootStudentsPage() {
       {/* Add Student Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto border border-[#2E333D]">
-            <div className="flex items-center justify-between">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-[#2E333D]">
+            <div className="px-6 py-4 sm:px-7 border-b border-[#2E333D] flex items-start justify-between gap-3 shrink-0">
               <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
                 Register New Student
               </h3>
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="p-1 text-[#6B7280] hover:text-[#9CA3AF]"
+                aria-label="Close modal"
+                className="p-1 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {formError && (
-              <div className="p-2.5 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
+            <form onSubmit={handleAddStudent} className="flex-1 flex flex-col min-h-0 text-xs">
+              <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-3.5">
+                {formError && (
+                  <div className="p-2.5 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] text-xs flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
 
-            <form onSubmit={handleAddStudent} className="space-y-3 text-xs">
-              <div>
-                <label className="font-semibold text-[#9CA3AF]">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Ch. Tharun Kumar"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-[#9CA3AF]">
-                    Roll Number
+                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    Full Name
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. 23CS099"
-                    value={formData.rollNumber}
-                    onChange={(e) =>
-                      setFormData({ ...formData, rollNumber: e.target.value })
-                    }
-                    className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] uppercase focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    placeholder="e.g. Ch. Tharun Kumar"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="font-semibold text-[#9CA3AF]">
-                    Branch / Dept
-                  </label>
-                  <select
-                    value={formData.departmentCode}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        departmentCode: e.target.value,
-                      })
-                    }
-                    className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
-                  >
-                    {branchOptions
-                      .filter((b) => b !== "ALL")
-                      .map((code) => (
-                        <option key={code} value={code}>
-                          {code}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                      Roll Number
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. 23CS099"
+                      value={formData.rollNumber}
+                      onChange={(e) =>
+                        setFormData({ ...formData, rollNumber: e.target.value })
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] uppercase focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                      Branch / Dept
+                    </label>
+                    <select
+                      value={formData.departmentCode}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          departmentCode: e.target.value,
+                        })
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    >
+                      {branchOptions
+                        .filter((b) => b !== "ALL")
+                        .map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                      Semester
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={8}
+                      value={formData.semester}
+                      onChange={(e) =>
+                        setFormData({ ...formData, semester: Number(e.target.value) })
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                      Academic Year
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.academicYear}
+                      onChange={(e) =>
+                        setFormData({ ...formData, academicYear: e.target.value })
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
                 <div>
-                  <label className="font-semibold text-[#9CA3AF]">
-                    Semester
+                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    Temporary Password (Optional)
                   </label>
                   <input
-                    type="number"
-                    min={1}
-                    max={8}
-                    value={formData.semester}
-                    onChange={(e) =>
-                      setFormData({ ...formData, semester: Number(e.target.value) })
-                    }
-                    className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#9CA3AF]">
-                    Academic Year
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.academicYear}
-                    onChange={(e) =>
-                      setFormData({ ...formData, academicYear: e.target.value })
-                    }
-                    className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Leave blank to auto-generate a secure temporary password"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="font-semibold text-[#9CA3AF]">
-                  Temporary Password (Optional)
-                </label>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Leave blank to auto-generate a secure temporary password"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  className="mt-1 w-full p-2 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2.5">
+              <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="apple-btn-secondary px-4 py-2 text-xs font-semibold"
+                  className="apple-btn-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="apple-btn-primary px-5 py-2 text-xs font-semibold shadow-xs disabled:opacity-50"
+                  className="apple-btn-primary px-5 py-2 text-xs font-semibold shadow-xs disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSubmitting ? "Creating..." : "Add to Database"}
                 </button>
@@ -629,6 +767,9 @@ export default function RootStudentsPage() {
         entityLabel="candidates"
         columnsText="roll_number, name, department, semester, section, email, academic_year, password"
         requiredHint="Required: roll_number (or roll_no) and name (or full_name). Email auto-generates if omitted; optional password (>= 8 chars) is securely auto-generated if blank."
+        attributes={STUDENT_IMPORT_ATTRIBUTES}
+        jsonWrapperKeys={STUDENT_JSON_WRAPPER_KEYS}
+        onPreflight={(file) => api.students.validateImportFile(file)}
         onUpload={async (file) => {
           const res = await api.students.importFile(file);
           if (res.imported_count > 0) setCurrentPage(1);
@@ -659,11 +800,11 @@ export default function RootStudentsPage() {
       {deleteConfirmStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
           <div className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
-            <div className="flex items-center gap-3 text-[#FDA4AF]">
-              <div className="p-2.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D]">
+            <div className="flex items-start gap-3 text-[#FDA4AF]">
+              <div className="p-2.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] shrink-0">
                 <Trash2 className="h-5 w-5 text-[#FDA4AF]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-bold text-sm text-[#F3F4F6]">Confirm Student Removal</h3>
                 <p className="text-xs text-[#9CA3AF]">This action cannot be undone.</p>
               </div>
@@ -684,12 +825,12 @@ export default function RootStudentsPage() {
               </ul>
             </div>
 
-            <div className="pt-2 flex justify-end gap-2 text-xs">
+            <div className="pt-2 flex items-center justify-end gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setDeleteConfirmStudent(null)}
                 disabled={deletingId === deleteConfirmStudent.id}
-                className="apple-btn-secondary px-4 py-2 font-medium"
+                className="apple-btn-secondary h-9 px-4 font-medium whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -697,16 +838,16 @@ export default function RootStudentsPage() {
                 type="button"
                 onClick={() => executeDeleteStudent(deleteConfirmStudent)}
                 disabled={deletingId === deleteConfirmStudent.id}
-                className="px-4 py-2 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition"
+                className="h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 transition whitespace-nowrap"
               >
                 {deletingId === deleteConfirmStudent.id ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
                     <span>Deleting...</span>
                   </>
                 ) : (
                   <>
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
                     <span>Confirm Delete</span>
                   </>
                 )}

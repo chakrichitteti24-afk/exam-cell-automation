@@ -18,14 +18,13 @@ import {
   Rocket,
   Shield,
   X,
-  CheckSquare,
-  Square,
   UserPlus,
   PauseCircle,
   AlertTriangle,
   Printer,
   ChevronDown,
   ChevronUp,
+  UploadCloud,
 } from "lucide-react";
 import {
   api,
@@ -72,6 +71,8 @@ function RootAllocationContent() {
   const [examType, setExamType] = useState<"MID" | "SEM">("MID");
   const [examSubdivision, setExamSubdivision] = useState<"MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY">("MID_1");
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
+  const [selectedSlotKey, setSelectedSlotKey] = useState<string>("");
+  const [selectedSlotExamIds, setSelectedSlotExamIds] = useState<number[]>([]);
   const [arrangementDirection, setArrangementDirection] = useState<"COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW">("COLUMN_WISE");
   const [strictBranchMixing, setStrictBranchMixing] = useState(true);
   const [shuffleStudents, setShuffleStudents] = useState(true);
@@ -82,28 +83,80 @@ function RootAllocationContent() {
   const [activeRoomId, setActiveRoomId] = useState<number | null>(null);
   const [currentMatrix, setCurrentMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [summary, setSummary] = useState<ApiAllocationSummary | null>(null);
-  const [qpBreakdown, setQpBreakdown] = useState<Record<string, number> | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [isSaved, setIsSaved] = useState(false);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [seatInteractionMode, setSeatInteractionMode] = useState<"INSPECT" | "SWAP">("INSPECT");
 
-  // Exams available for multi-exam concurrent session
-  const departmentalExams = exams.filter((e) => e.status !== "COMPLETED");
+  // Group non-completed examinations by (exam_date, session) so Morning (FN) and Afternoon (AN) stay strictly isolated
+  const departmentalExams = React.useMemo(
+    () => exams.filter((e) => e.status !== "COMPLETED"),
+    [exams]
+  );
+
+  const sessionSlots = React.useMemo(() => {
+    const map = new Map<string, { key: string; examDate: string; session: string; exams: ApiExam[] }>();
+    departmentalExams.forEach((ex) => {
+      const dt = ex.exam_date || "";
+      const sess = ex.session || "Morning (FN)";
+      const key = `${dt}__${sess}`;
+      if (!map.has(key)) {
+        map.set(key, { key, examDate: dt, session: sess, exams: [] });
+      }
+      map.get(key)!.exams.push(ex);
+    });
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.examDate !== b.examDate) return a.examDate.localeCompare(b.examDate);
+      const aIsFn = a.session.toUpperCase().includes("MORNING") || a.session.toUpperCase().includes("(FN)");
+      const bIsFn = b.session.toUpperCase().includes("MORNING") || b.session.toUpperCase().includes("(FN)");
+      if (aIsFn !== bIsFn) return aIsFn ? -1 : 1;
+      return a.session.localeCompare(b.session);
+    });
+  }, [departmentalExams]);
+
+  const currentSlot = React.useMemo(() => {
+    return sessionSlots.find((s) => s.key === selectedSlotKey) || sessionSlots[0] || null;
+  }, [sessionSlots, selectedSlotKey]);
+
+  const currentSlotExams = React.useMemo(
+    () => currentSlot?.exams ?? [],
+    [currentSlot]
+  );
+
+  const selectSessionSlot = React.useCallback(
+    (slotKey: string) => {
+      const slot = sessionSlots.find((s) => s.key === slotKey);
+      if (!slot) return;
+      setSelectedSlotKey(slot.key);
+      setSelectedSlotExamIds(slot.exams.map((e) => e.id));
+      const firstEx = slot.exams[0];
+      if (firstEx) {
+        setSelectedExamId(firstEx.id);
+        if (firstEx.exam_type === "SEM" || firstEx.exam_type === "MID") {
+          setExamType(firstEx.exam_type);
+        }
+        if (firstEx.exam_subdivision) {
+          setExamSubdivision(firstEx.exam_subdivision);
+        }
+      }
+    },
+    [sessionSlots]
+  );
+
+  const paramExamId = searchParams.get("examId");
 
   // Initial load
   useEffect(() => {
     const controller = new AbortController();
     async function initData() {
       try {
-        const [exList, rmList, invList, deptList, sysStatus, firstStudentsBatch, sumRes] = await Promise.all([
+        const [exList, rmList, invList, deptList, sysStatus, firstStudentsBatch] = await Promise.all([
           api.exams.list(),
           api.rooms.list(),
           api.invigilators.list().catch(() => [] as ApiInvigilator[]),
           api.departments.list().catch(() => [] as ApiDepartment[]),
           api.system.getStatus().catch(() => null),
           api.students.list({ limit: 500 }, controller.signal).catch(() => []),
-          api.allocation.getSummary(controller.signal).catch(() => null),
         ]);
         if (controller.signal.aborted) return;
         setExams(exList);
@@ -111,9 +164,6 @@ function RootAllocationContent() {
         setSelectedRoomIds(rmList.map((r) => r.id));
         setInvigilators(invList);
         setDepartments(deptList);
-        if (sumRes) {
-          setSummary(sumRes);
-        }
         if (deptList.length > 0) {
           setSelectedBranches(deptList.map((d) => d.code));
         }
@@ -128,14 +178,37 @@ function RootAllocationContent() {
           sysStatus?.records_summary?.students ?? firstStudentsBatch.length
         );
 
-        if (exList.length > 0) {
-          const activeEx = exList.find((e) => e.status === "ACTIVE") || exList[0];
+        const activePool = exList.filter((e) => e.status !== "COMPLETED");
+        const poolToPick = activePool.length > 0 ? activePool : exList;
+        if (poolToPick.length > 0) {
+          const requestedEx = paramExamId ? poolToPick.find((e) => e.id === Number(paramExamId)) : undefined;
+          const activeEx = requestedEx || poolToPick.find((e) => e.status === "ACTIVE") || poolToPick[0];
+          const initSlotKey = `${activeEx.exam_date}__${activeEx.session || "Morning (FN)"}`;
+          const initSlotExams = poolToPick.filter(
+            (e) => `${e.exam_date}__${e.session || "Morning (FN)"}` === initSlotKey
+          );
+          setSelectedSlotKey(initSlotKey);
+          setSelectedSlotExamIds(initSlotExams.map((e) => e.id));
           setSelectedExamId(activeEx.id);
           if (activeEx.exam_type === "SEM" || activeEx.exam_type === "MID") {
             setExamType(activeEx.exam_type as "MID" | "SEM");
           }
           if (activeEx.exam_subdivision) {
             setExamSubdivision(activeEx.exam_subdivision as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY");
+          }
+          const sumRes = await api.allocation
+            .getSummary(controller.signal, {
+              exam_date: activeEx.exam_date,
+              session: activeEx.session || "Morning (FN)",
+            })
+            .catch(() => null);
+          if (sumRes && !controller.signal.aborted) {
+            setSummary(sumRes);
+          }
+        } else {
+          const sumRes = await api.allocation.getSummary(controller.signal).catch(() => null);
+          if (sumRes && !controller.signal.aborted) {
+            setSummary(sumRes);
           }
         }
         if (rmList.length > 0) {
@@ -152,7 +225,38 @@ function RootAllocationContent() {
     }
     initData();
     return () => controller.abort();
-  }, [toast]);
+  }, [toast, paramExamId]);
+
+  // Refresh session-scoped summary & invigilators when switching Date/Session slot
+  useEffect(() => {
+    if (!currentSlot) return;
+    const controller = new AbortController();
+    async function refreshSessionScope() {
+      try {
+        const [sumRes, invRes] = await Promise.all([
+          api.allocation
+            .getSummary(controller.signal, {
+              exam_date: currentSlot!.examDate,
+              session: currentSlot!.session,
+            })
+            .catch(() => null),
+          api.invigilators
+            .list({
+              exam_date: currentSlot!.examDate,
+              session: currentSlot!.session,
+            })
+            .catch(() => null),
+        ]);
+        if (controller.signal.aborted) return;
+        if (sumRes) setSummary(sumRes);
+        if (invRes) setInvigilators(invRes);
+      } catch (err) {
+        if (!isAbortError(err)) console.warn("Failed to refresh session summary:", err);
+      }
+    }
+    refreshSessionScope();
+    return () => controller.abort();
+  }, [currentSlot]);
 
   // Pre-select room from URL search params (?room=id or ?roomNumber=code)
   const paramRoomId = searchParams.get("room");
@@ -206,7 +310,6 @@ function RootAllocationContent() {
     return rooms.filter((r) => selectedRoomIdSet.has(r.id) || occupiedRoomIdSet.has(r.id));
   }, [rooms, selectedRoomIdSet, occupiedRoomIdSet]);
 
-  const effectiveSelectedRooms = visibleRooms;
   const activeRoom = visibleRooms.find((r) => r.id === activeRoomId) || (visibleRooms.length > 0 ? visibleRooms[0] : null);
   const activeRoomInvigilator = React.useMemo(() => {
     if (!activeRoom) return undefined;
@@ -286,20 +389,25 @@ function RootAllocationContent() {
     if (!activeRoomId) return;
     setIsAssigningInvig(true);
     try {
+      const targetExId = selectedExamId || currentSlotExams[0]?.id || undefined;
       if (selectedInvigId > 0) {
         const res = await api.invigilators.assign({
           invigilator_id: selectedInvigId,
           room_id: activeRoomId,
+          exam_id: targetExId,
         });
         window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Invigilator duty updated successfully." } }));
       } else if (activeRoomInvigilator) {
         const res = await api.invigilators.assign({
           invigilator_id: activeRoomInvigilator.id,
           room_id: 0,
+          exam_id: targetExId,
         });
         window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Invigilator unassigned from room." } }));
       }
-      const updatedInv = await api.invigilators.list();
+      const updatedInv = await api.invigilators.list(
+        currentSlot ? { exam_date: currentSlot.examDate, session: currentSlot.session } : undefined
+      );
       setInvigilators(updatedInv);
       setIsInvigModalOpen(false);
     } catch (err: unknown) {
@@ -313,11 +421,15 @@ function RootAllocationContent() {
     if (!activeRoomInvigilator) return;
     setIsAssigningInvig(true);
     try {
+      const targetExId = selectedExamId || currentSlotExams[0]?.id || undefined;
       const res = await api.invigilators.assign({
         invigilator_id: activeRoomInvigilator.id,
         room_id: 0,
+        exam_id: targetExId,
       });
-      const updatedInv = await api.invigilators.list();
+      const updatedInv = await api.invigilators.list(
+        currentSlot ? { exam_date: currentSlot.examDate, session: currentSlot.session } : undefined
+      );
       setInvigilators(updatedInv);
       setIsInvigModalOpen(false);
       window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Invigilator Hold", body: res.message || `Supervisor ${activeRoomInvigilator.name} put on HOLD (Standby). Room ${activeRoom?.room_number} is now unassigned.` } }));
@@ -349,9 +461,12 @@ function RootAllocationContent() {
       await api.invigilators.assign({
         invigilator_id: created.id,
         room_id: activeRoomId,
+        exam_id: selectedExamId || currentSlotExams[0]?.id || undefined,
       });
 
-      const updatedInv = await api.invigilators.list();
+      const updatedInv = await api.invigilators.list(
+        currentSlot ? { exam_date: currentSlot.examDate, session: currentSlot.session } : undefined
+      );
       setInvigilators(updatedInv);
       setShowQuickRegister(false);
       setQuickInv({
@@ -403,10 +518,30 @@ function RootAllocationContent() {
     return () => controller.abort();
   }, [selectedExamId, activeRoomId]);
 
+  const resolveTargetExamIds = (): number[] => {
+    if (targetMode === "MULTI_SESSION" && currentSlotExams.length > 0) {
+      const validIds = new Set(currentSlotExams.map((e) => e.id));
+      const picked = selectedSlotExamIds.filter((id) => validIds.has(id));
+      return picked.length > 0 ? picked : currentSlotExams.map((e) => e.id);
+    }
+    if (selectedExamId) return [selectedExamId];
+    return currentSlotExams[0] ? [currentSlotExams[0].id] : [];
+  };
+
   const handleGenerate = async () => {
     if (rooms.length === 0) return;
     if (selectedRoomIds.length === 0) {
       window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one examination hall for seating allocation." } }));
+      return;
+    }
+
+    const targetExamIds = resolveTargetExamIds();
+    if (targetExamIds.length === 0) {
+      toast({
+        title: "No Examination Selected",
+        description: "Schedule or select an examination session before running allocation.",
+        variant: "warning",
+      });
       return;
     }
 
@@ -419,90 +554,54 @@ function RootAllocationContent() {
       const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
 
-      let res;
-      if (targetMode === "MULTI_SESSION" && departmentalExams.length > 0) {
-        // Target all concurrent departmental exams (CS301, EC301, EE301, ME301, CE301)
-        let targetExams = departmentalExams.filter((e) =>
-          ["CS301", "EC301", "EE301", "ME301", "CE301"].includes(e.subject_code.toUpperCase())
-        );
-        if (targetExams.length === 0) {
-          const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
-          const sessionDate = activeEx?.exam_date;
-          targetExams = departmentalExams.filter((e) => !sessionDate || e.exam_date === sessionDate);
-        }
-        if (targetExams.length === 0) {
-          targetExams = departmentalExams;
-        }
-        if (branchCodesToAllocate) {
-          const filtered = targetExams.filter((e) =>
-            branchCodesToAllocate.some((code) => {
-              if (code === "CIVIL") return e.subject_code.startsWith("CE");
-              if (code === "MECH") return e.subject_code.startsWith("ME");
-              return e.subject_code.toUpperCase().startsWith(code.slice(0, 2).toUpperCase()) || e.subject_code.toUpperCase().includes(code.toUpperCase());
-            })
-          );
-          if (filtered.length > 0) targetExams = filtered;
-        }
-        const examIds = targetExams.map((e) => e.id);
-        res = await api.allocation.generate({
-          exam_ids: examIds,
-          room_ids: roomIdsToAllocate,
-          department_codes: branchCodesToAllocate,
-          strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
-          arrangement_direction: arrangementDirection,
-          exam_type: examType,
-          exam_subdivision: examSubdivision,
-          shuffle_students: shuffleStudents,
-        });
-      } else {
-        // Single exam allocation
-        if (!selectedExamId) return;
-        res = await api.allocation.generate({
-          exam_id: selectedExamId,
-          room_ids: roomIdsToAllocate,
-          department_codes: branchCodesToAllocate,
-          strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
-          arrangement_direction: arrangementDirection,
-          exam_type: examType,
-          exam_subdivision: examSubdivision,
-          shuffle_students: shuffleStudents,
-        });
-      }
+      const res = await api.allocation.generate({
+        exam_id: targetExamIds.length === 1 ? targetExamIds[0] : undefined,
+        exam_ids: targetExamIds.length > 1 ? targetExamIds : undefined,
+        room_ids: roomIdsToAllocate,
+        department_codes: branchCodesToAllocate,
+        strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
+        arrangement_direction: arrangementDirection,
+        exam_type: examType,
+        exam_subdivision: examSubdivision,
+        shuffle_students: shuffleStudents,
+      });
 
       setGenerationStep(4);
       setWarnings(res.warnings || []);
-      if (res.question_paper_breakdown) {
-        setQpBreakdown(res.question_paper_breakdown);
-      }
 
-      // Reload matrix for allocated room
+      // Reload matrix for allocated room and refresh session summary
       const targetRoomId = roomIdsToAllocate.includes(activeRoomId || 0)
         ? (activeRoomId as number)
         : (roomIdsToAllocate.length > 0 ? roomIdsToAllocate[0] : null);
       if (targetRoomId !== activeRoomId) {
         setActiveRoomId(targetRoomId);
       }
-      const displayExamId = res.exam_id || selectedExamId;
+      const displayExamId = res.exam_id || targetExamIds[0] || selectedExamId;
       if (displayExamId && displayExamId !== selectedExamId) {
         setSelectedExamId(displayExamId);
       }
+      const summaryScope = currentSlot
+        ? { exam_date: currentSlot.examDate, session: currentSlot.session }
+        : undefined;
       if (targetRoomId && displayExamId) {
-        const [updatedApiMatrix, sum] = await Promise.all([
+        const [updatedApiMatrix, sum, refreshedExams] = await Promise.all([
           api.allocation.getRoomMatrix(targetRoomId, displayExamId),
-          api.allocation.getSummary(),
+          api.allocation.getSummary(undefined, summaryScope),
+          api.exams.list().catch(() => exams),
         ]);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
         setSummary(sum);
+        setExams(refreshedExams);
       } else {
         setCurrentMatrix(null);
-        const sum = await api.allocation.getSummary();
+        const sum = await api.allocation.getSummary(undefined, summaryScope);
         setSummary(sum);
       }
 
       setGenerationStep(5);
       toast({
         title: "Seating Allocation Generated",
-        description: `Successfully seated candidates across ${roomIdsToAllocate.length} selected hall(s).`,
+        description: `Successfully seated ${res.total_students_allocated} candidate(s) across ${res.rooms_utilized} hall(s).`,
         variant: "success",
       });
     } catch (err: unknown) {
@@ -523,58 +622,34 @@ function RootAllocationContent() {
       window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one examination hall before launching the examination session." } }));
       return;
     }
+
+    const targetExamIds = resolveTargetExamIds();
+    if (targetExamIds.length === 0) {
+      toast({
+        title: "No Examination Selected",
+        description: "Schedule or select an examination session before launching.",
+        variant: "warning",
+      });
+      return;
+    }
+
     setIsGenerating(true);
     setGenerationStep(1);
     try {
       const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
 
-      let res;
-      if (targetMode === "MULTI_SESSION" && departmentalExams.length > 0) {
-        let targetExams = departmentalExams.filter((e) =>
-          ["CS301", "EC301", "EE301", "ME301", "CE301"].includes(e.subject_code.toUpperCase())
-        );
-        if (targetExams.length === 0) {
-          const activeEx = exams.find((e) => e.id === selectedExamId) || departmentalExams[0];
-          const sessionDate = activeEx?.exam_date;
-          targetExams = departmentalExams.filter((e) => !sessionDate || e.exam_date === sessionDate);
-        }
-        if (targetExams.length === 0) {
-          targetExams = departmentalExams;
-        }
-        if (branchCodesToAllocate) {
-          const filtered = targetExams.filter((e) =>
-            branchCodesToAllocate.some((code) => {
-              if (code === "CIVIL") return e.subject_code.startsWith("CE");
-              if (code === "MECH") return e.subject_code.startsWith("ME");
-              return e.subject_code.toUpperCase().startsWith(code.slice(0, 2).toUpperCase()) || e.subject_code.toUpperCase().includes(code.toUpperCase());
-            })
-          );
-          if (filtered.length > 0) targetExams = filtered;
-        }
-        res = await api.exams.launch({
-          exam_ids: targetExams.map((e) => e.id),
-          room_ids: roomIdsToAllocate,
-          department_codes: branchCodesToAllocate,
-          strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
-          arrangement_direction: arrangementDirection,
-          auto_assign_invigilators: true,
-          exam_type: examType,
-          exam_subdivision: examSubdivision,
-        });
-      } else {
-        if (!selectedExamId) return;
-        res = await api.exams.launch({
-          exam_id: selectedExamId,
-          room_ids: roomIdsToAllocate,
-          department_codes: branchCodesToAllocate,
-          strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
-          arrangement_direction: arrangementDirection,
-          auto_assign_invigilators: true,
-          exam_type: examType,
-          exam_subdivision: examSubdivision,
-        });
-      }
+      const res = await api.exams.launch({
+        exam_id: targetExamIds.length === 1 ? targetExamIds[0] : undefined,
+        exam_ids: targetExamIds.length > 1 ? targetExamIds : undefined,
+        room_ids: roomIdsToAllocate,
+        department_codes: branchCodesToAllocate,
+        strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
+        arrangement_direction: arrangementDirection,
+        auto_assign_invigilators: true,
+        exam_type: examType,
+        exam_subdivision: examSubdivision,
+      });
 
       const targetRoomId = roomIdsToAllocate.includes(activeRoomId || 0)
         ? (activeRoomId as number)
@@ -582,20 +657,27 @@ function RootAllocationContent() {
       if (targetRoomId !== activeRoomId) {
         setActiveRoomId(targetRoomId);
       }
-      const displayExamId = res.launched_exams?.[0]?.id || selectedExamId;
+      const displayExamId = res.launched_exams?.[0]?.id || targetExamIds[0] || selectedExamId;
       if (displayExamId && displayExamId !== selectedExamId) {
         setSelectedExamId(displayExamId);
       }
+      const summaryScope = currentSlot
+        ? { exam_date: currentSlot.examDate, session: currentSlot.session }
+        : undefined;
       if (targetRoomId && displayExamId) {
-        const [updatedApiMatrix, sum] = await Promise.all([
+        const [updatedApiMatrix, sum, invRes, refreshedExams] = await Promise.all([
           api.allocation.getRoomMatrix(targetRoomId, displayExamId),
-          api.allocation.getSummary(),
+          api.allocation.getSummary(undefined, summaryScope),
+          api.invigilators.list(summaryScope).catch(() => invigilators),
+          api.exams.list().catch(() => exams),
         ]);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
         setSummary(sum);
+        setInvigilators(invRes);
+        setExams(refreshedExams);
       } else {
         setCurrentMatrix(null);
-        const sum = await api.allocation.getSummary();
+        const sum = await api.allocation.getSummary(undefined, summaryScope);
         setSummary(sum);
       }
 
@@ -622,17 +704,38 @@ function RootAllocationContent() {
 
   const executeResetAllocations = async () => {
     setIsResetConfirmOpen(false);
+    setIsResetting(true);
     try {
-      await api.allocation.reset();
+      const summaryScope = currentSlot
+        ? { examDate: currentSlot.examDate, session: currentSlot.session }
+        : undefined;
+      await api.allocation.reset(summaryScope);
       setCurrentMatrix(null);
-      setQpBreakdown(null);
-      const sum = await api.allocation.getSummary();
+      const [sum, invRes, refreshedExams] = await Promise.all([
+        api.allocation.getSummary(
+          undefined,
+          currentSlot ? { exam_date: currentSlot.examDate, session: currentSlot.session } : undefined
+        ),
+        api.invigilators
+          .list(currentSlot ? { exam_date: currentSlot.examDate, session: currentSlot.session } : undefined)
+          .catch(() => invigilators),
+        api.exams.list().catch(() => exams),
+      ]);
       setSummary(sum);
+      setInvigilators(invRes);
+      setExams(refreshedExams);
       window.dispatchEvent(new CustomEvent('gkce-notification-received', {
-        detail: { title: "Reset Complete", body: "All seating allocations have been reset to unassigned state." }
+        detail: {
+          title: "Reset Complete",
+          body: currentSlot
+            ? `Seating allocations cleared for ${currentSlot.examDate} (${currentSlot.session}).`
+            : "All seating allocations have been reset to unassigned state."
+        }
       }));
     } catch (err: unknown) {
       window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Reset failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -738,13 +841,13 @@ function RootAllocationContent() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#2E333D] pb-5 print:hidden">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-[#2E333D] pb-5 print:hidden">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-[#F3F4F6]">
               Seating Allocation Engine
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#232730] text-[#9CA3AF] border border-[#2E333D]">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#232730] text-[#9CA3AF] border border-[#2E333D] whitespace-nowrap shrink-0">
               Multi-Exam Session
             </span>
           </div>
@@ -753,39 +856,46 @@ function RootAllocationContent() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center xl:justify-end gap-2.5 w-full xl:w-auto shrink-0">
           <button
             onClick={handleReset}
-            className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold text-[#FDA4AF] hover:text-[#FDA4AF] hover:bg-[#2D1A1E]/80 touch-target w-full sm:w-auto"
+            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold text-[#FDA4AF] hover:text-[#FDA4AF] hover:bg-[#2D1A1E]/80 touch-target w-full sm:w-auto whitespace-nowrap"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
             <span>Reset Allocation</span>
           </button>
           <Link
-            href="/root/reports"
-            className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
+            href="/root/exams?upload=1"
+            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold border border-[#3B5E52] text-[#86EFAC] hover:border-[#86EFAC]/70 touch-target w-full sm:w-auto whitespace-nowrap"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#9CA3AF]" />
+            <UploadCloud className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
+            <span>Upload Exam &amp; Auto-Allocate</span>
+          </Link>
+          <Link
+            href="/root/reports"
+            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto whitespace-nowrap"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
             <span>Door Notices</span>
           </Link>
           <button
             onClick={() => window.print()}
             disabled={!currentMatrix || currentMatrix.allocatedCount === 0}
-            className="apple-btn-secondary flex items-center justify-center gap-1.5 px-4 py-2 rounded-2xl text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed touch-target w-full sm:w-auto"
+            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-4 rounded-2xl text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed touch-target w-full sm:w-auto whitespace-nowrap"
             title={
               currentMatrix && currentMatrix.allocatedCount > 0
                 ? "Print official 2D Seating Grid for current room"
                 : "No seating allocated yet to print"
             }
           >
-            <Printer className="h-3.5 w-3.5 text-[#D4B483]" />
+            <Printer className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
             <span>Print Seating Grid</span>
           </button>
           <button
             onClick={handleSave}
-            className="apple-btn-primary flex items-center justify-center gap-1.5 px-4.5 py-2 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto"
+            className="apple-btn-primary h-9 flex items-center justify-center gap-1.5 px-4.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto whitespace-nowrap"
           >
-            {isSaved ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Save className="h-3.5 w-3.5" />}
+            {isSaved ? <Check className="h-3.5 w-3.5 text-emerald-300 shrink-0" /> : <Save className="h-3.5 w-3.5 shrink-0" />}
             <span>{isSaved ? "Saved & Published" : "Publish Roster"}</span>
           </button>
         </div>
@@ -795,10 +905,113 @@ function RootAllocationContent() {
       <div className="space-y-4 print:hidden">
         {/* Quick Run & Configuration Card */}
         <div className="apple-glass-card squircle-2xl p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Session Slot (Date + Morning FN / Afternoon AN) & Paper Picker */}
+          <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-3">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <label className="text-[10.5px] font-bold uppercase tracking-wider text-[#9CA3AF] block mb-1">
+                  Target Date &amp; Session Slot (Morning FN / Afternoon AN)
+                </label>
+                {sessionSlots.length === 0 ? (
+                  <p className="text-xs text-[#FCD34D]">
+                    No scheduled examinations found. Schedule exams first from the Examinations page.
+                  </p>
+                ) : (
+                  <select
+                    value={currentSlot?.key || ""}
+                    onChange={(e) => selectSessionSlot(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:border-[#D4B483]"
+                  >
+                    {sessionSlots.map((slot) => {
+                      const codes = slot.exams.map((ex) => ex.subject_code).join(", ");
+                      return (
+                        <option key={slot.key} value={slot.key}>
+                          {slot.examDate} • {slot.session} — {slot.exams.length} Exam(s): {codes}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#1A1D24] border border-[#2E333D] shrink-0 self-start md:self-end">
+                <button
+                  type="button"
+                  onClick={() => setTargetMode("MULTI_SESSION")}
+                  className={`h-7 flex items-center px-3 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
+                    targetMode === "MULTI_SESSION"
+                      ? "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
+                      : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                  }`}
+                >
+                  All Papers in Slot ({currentSlotExams.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTargetMode("SINGLE_EXAM")}
+                  className={`h-7 flex items-center px-3 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
+                    targetMode === "SINGLE_EXAM"
+                      ? "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
+                      : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                  }`}
+                >
+                  Single Exam Only
+                </button>
+              </div>
+            </div>
+
+            {currentSlotExams.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#2E333D]/70">
+                <span className="text-[10.5px] font-semibold text-[#9CA3AF] mr-1">
+                  {targetMode === "MULTI_SESSION" ? "Session Papers:" : "Active Paper:"}
+                </span>
+                {currentSlotExams.map((ex) => {
+                  const isChecked =
+                    targetMode === "MULTI_SESSION"
+                      ? selectedSlotExamIds.includes(ex.id)
+                      : selectedExamId === ex.id;
+                  return (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      onClick={() => {
+                        if (targetMode === "SINGLE_EXAM") {
+                          setSelectedExamId(ex.id);
+                          if (ex.exam_type === "SEM" || ex.exam_type === "MID") setExamType(ex.exam_type);
+                          if (ex.exam_subdivision) setExamSubdivision(ex.exam_subdivision);
+                        } else {
+                          setSelectedSlotExamIds((prev) => {
+                            if (prev.includes(ex.id)) {
+                              return prev.length > 1 ? prev.filter((id) => id !== ex.id) : prev;
+                            }
+                            return [...prev, ex.id];
+                          });
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 transition whitespace-nowrap ${
+                        isChecked
+                          ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
+                          : "bg-[#1A1D24] text-[#6B7280] border-[#2E333D] hover:text-[#F3F4F6]"
+                      }`}
+                    >
+                      <span className="font-mono font-bold">{ex.subject_code}</span>
+                      <span className="text-[10px] opacity-80">({ex.enrolled_students_count})</span>
+                      {ex.exam_subdivision === "SUPPLEMENTARY" && (
+                        <span className="text-[9px] px-1 rounded bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] shrink-0">
+                          SUPPLY
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             {/* Left: Regulation Mode Selector */}
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#111318] border border-[#2E333D]">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1 rounded-xl bg-[#111318] border border-[#2E333D]">
                 <button
                   type="button"
                   onClick={() => {
@@ -807,15 +1020,15 @@ function RootAllocationContent() {
                       setExamSubdivision("MID_1");
                     }
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
                     examType === "MID"
                       ? "bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-xs"
                       : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                   }`}
                 >
                   <span>Mid Exam (MID)</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#111318] text-[#9CA3AF] border border-[#2E333D]">
-                    2/Bench · 64 Cap
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#111318] text-[#9CA3AF] border border-[#2E333D] shrink-0">
+                    2/Bench · 48 Cap
                   </span>
                 </button>
                 <button
@@ -826,15 +1039,15 @@ function RootAllocationContent() {
                       setExamSubdivision("REGULAR");
                     }
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
                     examType === "SEM"
                       ? "bg-[#262130] text-[#D8B4FE] border border-[#554869] shadow-xs"
                       : "text-[#9CA3AF] hover:text-[#F3F4F6]"
                   }`}
                 >
                   <span>Semester (SEM)</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#111318] text-[#9CA3AF] border border-[#2E333D]">
-                    1/Bench · 32 Cap
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#111318] text-[#9CA3AF] border border-[#2E333D] shrink-0">
+                    1/Bench · 24 Cap
                   </span>
                 </button>
               </div>
@@ -846,7 +1059,7 @@ function RootAllocationContent() {
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("MID_1")}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
                         examSubdivision === "MID_1"
                           ? "bg-[#D4B483] text-[#111318] font-bold"
                           : "text-[#9CA3AF] hover:text-[#F3F4F6]"
@@ -857,7 +1070,7 @@ function RootAllocationContent() {
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("MID_2")}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
                         examSubdivision === "MID_2"
                           ? "bg-[#D4B483] text-[#111318] font-bold"
                           : "text-[#9CA3AF] hover:text-[#F3F4F6]"
@@ -871,7 +1084,7 @@ function RootAllocationContent() {
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("REGULAR")}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
                         examSubdivision === "REGULAR"
                           ? "bg-[#262130] text-[#D8B4FE] font-bold"
                           : "text-[#9CA3AF] hover:text-[#F3F4F6]"
@@ -882,7 +1095,7 @@ function RootAllocationContent() {
                     <button
                       type="button"
                       onClick={() => setExamSubdivision("SUPPLEMENTARY")}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
                         examSubdivision === "SUPPLEMENTARY"
                           ? "bg-[#262130] text-[#D8B4FE] font-bold"
                           : "text-[#9CA3AF] hover:text-[#F3F4F6]"
@@ -895,35 +1108,39 @@ function RootAllocationContent() {
               </div>
 
               {/* Session Type Pill */}
-              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#111318] border border-[#2E333D] text-xs text-[#9CA3AF]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#86EFAC]" />
-                <span>Concurrent Multi-Exam Session (5 QPs)</span>
+              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#111318] border border-[#2E333D] text-xs text-[#9CA3AF] whitespace-nowrap shrink-0">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
+                <span>
+                  {currentSlot
+                    ? `${currentSlot.session} • ${resolveTargetExamIds().length} Paper(s)`
+                    : "Concurrent Multi-Exam Session"}
+                </span>
               </div>
             </div>
 
             {/* Right: Primary Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowAdvancedSettings(!showAdvancedSettings)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                className={`h-9 flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition whitespace-nowrap ${
                   showAdvancedSettings
                     ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
                     : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:bg-[#1A1D24] hover:text-[#F3F4F6]"
                 }`}
               >
-                <Sliders className="h-3.5 w-3.5" />
+                <Sliders className="h-3.5 w-3.5 shrink-0" />
                 <span>Advanced Parameters</span>
-                {showAdvancedSettings ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                {showAdvancedSettings ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
               </button>
 
               <button
                 onClick={handleGenerate}
                 disabled={isGenerating || selectedRoomIds.length === 0}
-                className="apple-btn-primary flex items-center justify-center gap-2 py-2 px-5 rounded-2xl font-bold text-xs shadow-sm transition disabled:opacity-50"
+                className="apple-btn-primary h-9 flex items-center justify-center gap-2 px-5 rounded-xl font-bold text-xs shadow-sm transition whitespace-nowrap disabled:opacity-50"
                 title="Execute Seating Allocation Algorithm"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${isGenerating ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${isGenerating ? "animate-spin" : ""}`} />
                 <span>
                   {isGenerating
                     ? "Running Seating Engine..."
@@ -936,10 +1153,10 @@ function RootAllocationContent() {
               <button
                 onClick={handleLaunchSession}
                 disabled={isGenerating || selectedRoomIds.length === 0}
-                className="flex items-center justify-center gap-1.5 py-2 px-4 rounded-2xl font-bold text-xs bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] transition disabled:opacity-50"
+                className="h-9 flex items-center justify-center gap-1.5 px-4 rounded-xl font-bold text-xs bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] transition whitespace-nowrap disabled:opacity-50"
                 title="Launch session & broadcast mobile notifications"
               >
-                <Rocket className="h-3.5 w-3.5" />
+                <Rocket className="h-3.5 w-3.5 shrink-0" />
                 <span>Launch &amp; Notify</span>
               </button>
             </div>
@@ -951,7 +1168,7 @@ function RootAllocationContent() {
               <div className="font-semibold text-[#F3F4F6]">
                 Seating Engine Execution Steps:
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-1">
                 <div className={`flex items-center gap-1.5 ${generationStep >= 1 ? "text-[#86EFAC] font-medium" : "text-[#6B7280]"}`}>
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>1. Querying cands</span>
                 </div>
@@ -976,23 +1193,23 @@ function RootAllocationContent() {
             <div className="pt-4 border-t border-[#2E333D] space-y-4 animate-in fade-in-50 duration-200">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* Halls Selection & Presets */}
-                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5">
-                  <div className="flex items-center justify-between">
+                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5 min-w-0 flex flex-col">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-1.5">
-                      <DoorOpen className="h-3.5 w-3.5 text-[#9CA3AF]" />
-                      Target Examination Halls ({selectedRoomIds.length}/{rooms.length})
+                      <DoorOpen className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
+                      <span>Target Examination Halls ({selectedRoomIds.length}/{rooms.length})</span>
                     </span>
-                    <div className="flex items-center gap-1 text-[10px]">
-                      <button type="button" onClick={selectAllRooms} className="text-[#D4B483] hover:underline px-1">All</button>
+                    <div className="flex items-center gap-1 text-[10px] shrink-0">
+                      <button type="button" onClick={selectAllRooms} className="text-[#D4B483] hover:underline px-1 whitespace-nowrap">All</button>
                       <span className="text-slate-600">|</span>
-                      <button type="button" onClick={select1stYearRooms} className="text-[#9CA3AF] hover:underline px-1">1st Yr</button>
+                      <button type="button" onClick={select1stYearRooms} className="text-[#9CA3AF] hover:underline px-1 whitespace-nowrap">1st Yr</button>
                       <span className="text-slate-600">|</span>
-                      <button type="button" onClick={selectSeniorRooms} className="text-[#9CA3AF] hover:underline px-1">Seniors</button>
+                      <button type="button" onClick={selectSeniorRooms} className="text-[#9CA3AF] hover:underline px-1 whitespace-nowrap">Seniors</button>
                       <span className="text-slate-600">|</span>
-                      <button type="button" onClick={clearAllRooms} className="text-[#FDA4AF] hover:underline px-1">Clear</button>
+                      <button type="button" onClick={clearAllRooms} className="text-[#FDA4AF] hover:underline px-1 whitespace-nowrap">Clear</button>
                     </div>
                   </div>
-                  <div className="max-h-36 overflow-y-auto pr-1 grid grid-cols-3 gap-1 text-[11px]">
+                  <div className="max-h-36 overflow-y-auto pr-1 grid grid-cols-3 gap-1.5 text-[11px]">
                     {rooms.map((rm) => {
                       const isChecked = selectedRoomIds.includes(rm.id);
                       return (
@@ -1014,16 +1231,16 @@ function RootAllocationContent() {
                 </div>
 
                 {/* Branch Selection */}
-                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5">
-                  <div className="flex items-center justify-between">
+                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5 min-w-0 flex flex-col">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-1.5">
-                      <Layers className="h-3.5 w-3.5 text-[#9CA3AF]" />
-                      Branches ({selectedBranches.length}/{availableBranches.length})
+                      <Layers className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
+                      <span>Branches ({selectedBranches.length}/{availableBranches.length})</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setSelectedBranches(availableBranches)}
-                      className="text-[10px] text-[#D4B483] hover:underline"
+                      className="text-[10px] text-[#D4B483] hover:underline whitespace-nowrap shrink-0"
                     >
                       Select All
                     </button>
@@ -1036,7 +1253,7 @@ function RootAllocationContent() {
                           key={code}
                           type="button"
                           onClick={() => toggleBranchSelection(code)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition whitespace-nowrap ${
                             isSelected
                               ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
                               : "bg-[#1A1D24] border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730]"
@@ -1053,7 +1270,7 @@ function RootAllocationContent() {
                 </div>
 
                 {/* Seating Flow & Security */}
-                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5">
+                <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] space-y-2.5 min-w-0 flex flex-col">
                   <span className="font-semibold text-xs text-[#F3F4F6] block">
                     Seating Flow &amp; Security Controls
                   </span>
@@ -1099,17 +1316,28 @@ function RootAllocationContent() {
         {(() => {
           const selectedRoomsCapacity = rooms
             .filter((r) => selectedRoomIds.includes(r.id))
-            .reduce((acc, r) => acc + (isSemMode ? (r.total_benches || 32) : (r.capacity || 64)), 0);
+            .reduce((acc, r) => acc + (isSemMode ? (r.total_benches || 24) : (r.capacity || 48)), 0);
+
+          const activeRunIds = new Set(resolveTargetExamIds());
+          const activeRunExams = currentSlotExams.filter((e) => activeRunIds.has(e.id));
+          const slotEnrolledSum = activeRunExams.reduce(
+            (sum, e) => sum + (e.enrolled_students_count || 0),
+            0
+          );
 
           const hasDeptBreakdown = Object.keys(deptStudentCounts).length > 0;
           const selectedStudentsEstimate = hasDeptBreakdown
             ? selectedBranches.reduce((sum, code) => sum + (deptStudentCounts[code] || 0), 0)
             : totalRegisteredStudents;
-          const effectiveCandidateCount =
+          const fallbackEstimate =
             totalRegisteredStudents > Object.values(deptStudentCounts).reduce((a, b) => a + b, 0) &&
             selectedBranches.length === availableBranches.length
               ? totalRegisteredStudents
               : selectedStudentsEstimate;
+          const effectiveCandidateCount =
+            activeRunExams.length > 0 && (slotEnrolledSum > 0 || examSubdivision === "SUPPLEMENTARY")
+              ? slotEnrolledSum
+              : fallbackEstimate;
 
           const deficit = Math.max(0, effectiveCandidateCount - selectedRoomsCapacity);
           const topBranchEntry = selectedBranches
@@ -1140,7 +1368,7 @@ function RootAllocationContent() {
                   <span>
                     Pre-Allocation Readiness: {effectiveCandidateCount} Candidates vs {selectedRoomsCapacity} Selected Seats
                   </span>
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#111318]/70 border border-current/20">
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#111318]/70 border border-current/20 whitespace-nowrap shrink-0">
                     {utilizationPct}% Fill
                   </span>
                 </div>
@@ -1166,7 +1394,7 @@ function RootAllocationContent() {
 
         {/* ── KPI Metrics Strip (4 Sleek Cards) ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
             <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Total Candidates</span>
             <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">
               {summary?.total_students_allocated ?? 0}
@@ -1176,7 +1404,7 @@ function RootAllocationContent() {
             </span>
           </div>
 
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
             <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Branch Mixing</span>
             <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">
               {summary?.branch_mixing_compliance_percent ?? 0}%
@@ -1186,7 +1414,7 @@ function RootAllocationContent() {
             </span>
           </div>
 
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
             <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Active Halls</span>
             <div className="flex items-baseline gap-1.5 mt-1">
               <span className="text-3xl font-black font-mono text-[#F3F4F6]">
@@ -1199,7 +1427,7 @@ function RootAllocationContent() {
             </span>
           </div>
 
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition">
+          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
             <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Seat Collisions</span>
             <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">0</p>
             <span className="text-[10px] text-[#86EFAC] font-bold mt-1 block">Zero Double-Booking</span>
@@ -1234,13 +1462,13 @@ function RootAllocationContent() {
             visibleRooms.map((room) => {
               const isActive = activeRoomId === room.id;
               const isSem = currentMatrix?.examType === "SEM" || examType === "SEM";
-              const effectiveCapacity = isSem ? 32 : (room.capacity || 64);
+              const effectiveCapacity = isSem ? (room.total_benches || 24) : (room.capacity || 48);
               const seatedCount = summary?.room_occupancy?.[room.id] ?? (activeRoomId === room.id ? (currentMatrix?.allocatedCount ?? 0) : 0);
               return (
                 <button
                   key={room.id}
                   onClick={() => setActiveRoomId(room.id)}
-                  className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition whitespace-nowrap touch-target flex items-center gap-2 ${
+                  className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition whitespace-nowrap shrink-0 touch-target flex items-center gap-2 ${
                     isActive
                       ? "apple-btn-primary shadow-xs font-bold"
                       : "apple-glass border border-[#2E333D] text-[#9CA3AF] hover:text-[#F3F4F6] shadow-2xs"
@@ -1249,7 +1477,7 @@ function RootAllocationContent() {
                   <DoorOpen className="h-3.5 w-3.5 shrink-0" />
                   <span>Room {room.room_number}</span>
                   {seatedCount > 0 ? (
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
                       isActive
                         ? "bg-[#111318]/40 text-[#111318]"
                         : "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
@@ -1257,7 +1485,7 @@ function RootAllocationContent() {
                       {seatedCount} seated
                     </span>
                   ) : (
-                    <span className="text-[10px] opacity-75 font-normal">
+                    <span className="text-[10px] opacity-75 font-normal shrink-0">
                       (0/{effectiveCapacity}s)
                     </span>
                   )}
@@ -1281,33 +1509,35 @@ function RootAllocationContent() {
         ) : (
           <>
             {/* Room Header & Invigilator Assignment Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#2E333D] print:hidden">
-              <div>
-                <div className="flex items-center gap-2">
-                  <DoorOpen className="h-5 w-5 text-[#9CA3AF]" />
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-[#2E333D] print:hidden">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DoorOpen className="h-5 w-5 text-[#9CA3AF] shrink-0" />
                   <h2 className="text-base font-bold text-[#F3F4F6]">
                     Room {activeRoom.room_number} ({activeRoom.block})
                   </h2>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
                     examType === "SEM"
                       ? "bg-[#262130] text-[#D8B4FE] border border-[#554869]"
                       : "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
                   }`}>
-                    {examType === "SEM" ? "SEM Single-Seater (32)" : "MID Dual-Seater (64)"}
+                    {examType === "SEM"
+                      ? `SEM Single-Seater (${activeRoom.total_benches || 24})`
+                      : `MID Dual-Seater (${activeRoom.capacity || 48})`}
                   </span>
                 </div>
                 <p className="text-xs text-[#9CA3AF] mt-0.5">
-                  Floor {activeRoom.floor || 1} • {activeRoom.total_benches || 32} Benches • {currentMatrix?.allocatedCount || 0} Candidates Seated
+                  Floor {activeRoom.floor || 1} • {activeRoom.total_benches || 24} Benches • {currentMatrix?.allocatedCount || 0} Candidates Seated
                 </p>
               </div>
 
               {/* Assigned Invigilator Badge & Change Button */}
               <div className="flex flex-wrap items-center gap-2 print:hidden">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-xs h-9">
+                <div className="flex items-center gap-2 px-3 py-1 rounded-xl border border-[#2E333D] bg-[#111318] text-xs h-9 min-w-0 max-w-full sm:max-w-[260px]">
                   <Users className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-[9.5px] uppercase font-bold text-[#6B7280] block leading-none">Hall Supervisor</span>
-                    <span className="font-semibold text-[#F3F4F6] truncate">
+                    <span className="font-semibold text-[#F3F4F6] truncate block">
                       {activeRoomInvigilator ? (
                         `${activeRoomInvigilator.name} (${activeRoomInvigilator.department_code || "Faculty"})`
                       ) : (
@@ -1319,7 +1549,7 @@ function RootAllocationContent() {
 
                 <button
                   onClick={openInvigModal}
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#232730] hover:bg-[#232730] text-[#D4B483] border border-[#3F4756] text-xs font-semibold shadow-2xs transition touch-target"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#232730] hover:bg-[#2A2F3A] text-[#D4B483] border border-[#3F4756] text-xs font-semibold shadow-2xs transition touch-target whitespace-nowrap shrink-0"
                 >
                   <Users className="h-3.5 w-3.5 shrink-0" />
                   <span>Change Supervisor</span>
@@ -1327,18 +1557,18 @@ function RootAllocationContent() {
 
                 <Link
                   href="/root/invigilators"
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#232730] hover:bg-[#232730] text-[#9CA3AF] text-xs font-semibold border border-[#2E333D] shadow-2xs transition touch-target"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#232730] hover:bg-[#2A2F3A] text-[#9CA3AF] hover:text-[#F3F4F6] text-xs font-semibold border border-[#2E333D] shadow-2xs transition touch-target whitespace-nowrap shrink-0"
                   title="Add new invigilators or delete existing faculty"
                 >
                   <UserPlus className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
                   <span>Manage / Add Faculty</span>
                 </Link>
 
-                <div className="inline-flex items-center rounded-xl bg-[#111318] border border-[#2E333D] p-0.5 text-xs">
+                <div className="inline-flex items-center rounded-xl bg-[#111318] border border-[#2E333D] p-0.5 text-xs shrink-0">
                   <button
                     type="button"
                     onClick={() => setSeatInteractionMode("INSPECT")}
-                    className={`h-8 px-3 rounded-lg font-semibold transition ${
+                    className={`h-8 px-3 rounded-lg font-semibold transition whitespace-nowrap ${
                       seatInteractionMode === "INSPECT"
                         ? "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
                         : "text-[#9CA3AF] hover:text-[#F3F4F6]"
@@ -1349,7 +1579,7 @@ function RootAllocationContent() {
                   <button
                     type="button"
                     onClick={() => setSeatInteractionMode("SWAP")}
-                    className={`h-8 px-3 rounded-lg font-semibold transition ${
+                    className={`h-8 px-3 rounded-lg font-semibold transition whitespace-nowrap ${
                       seatInteractionMode === "SWAP"
                         ? "bg-[#D4B483] text-[#111318] font-bold"
                         : "text-[#9CA3AF] hover:text-[#F3F4F6]"
@@ -1362,7 +1592,7 @@ function RootAllocationContent() {
                 <button
                   onClick={() => window.print()}
                   disabled={!currentMatrix || currentMatrix.allocatedCount === 0}
-                  className="h-9 flex items-center gap-1.5 px-3.5 rounded-xl apple-btn-primary text-xs font-semibold shadow-xs transition touch-target disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="h-9 flex items-center gap-1.5 px-3.5 rounded-xl apple-btn-primary text-xs font-semibold shadow-xs transition touch-target whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   title={`Print 2D Seating Grid for Room ${activeRoom.room_number}`}
                 >
                   <Printer className="h-3.5 w-3.5 shrink-0" />
@@ -1405,10 +1635,10 @@ function RootAllocationContent() {
       {/* Manual Invigilator Assignment Modal */}
       {isInvigModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-modal squircle-2xl w-full max-w-lg p-6 sm:p-7 shadow-2xl border border-[#2E333D] space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#2E333D]">
-              <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-[#D4B483]" />
+          <div className="apple-glass-modal squircle-2xl w-full max-w-lg shadow-2xl border border-[#2E333D] max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex items-start justify-between gap-3 p-5 sm:px-7 sm:py-5 border-b border-[#2E333D] shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Users className="h-5 w-5 text-[#D4B483] shrink-0" />
                 <h3 className="font-bold text-[#F3F4F6] text-sm">
                   Supervisor Duty — Room {activeRoom?.room_number} ({activeRoom?.block})
                 </h3>
@@ -1418,195 +1648,197 @@ function RootAllocationContent() {
                   setShowQuickRegister(false);
                   setIsInvigModalOpen(false);
                 }}
-                className="p-1 rounded-lg text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730]/80 transition"
+                className="p-1 rounded-lg text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730]/80 transition shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Current Hall Supervisor Status Card */}
-            <div className="p-4 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md flex items-center justify-between gap-3 text-xs shadow-2xs">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-[#6B7280] block leading-none">
-                  Current Hall Status
-                </span>
-                <div className="font-bold text-[#F3F4F6] mt-1">
-                  {activeRoomInvigilator ? (
-                    <div className="flex items-center gap-1.5 text-[#D4B483]">
-                      <Shield className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
-                      <span>{activeRoomInvigilator.name} ({activeRoomInvigilator.faculty_id})</span>
-                    </div>
-                  ) : (
-                    <span className="text-[#FCD34D] font-bold">⚠️ On HOLD (No Supervisor Assigned)</span>
-                  )}
-                </div>
-              </div>
-
-              {activeRoomInvigilator && (
-                <button
-                  type="button"
-                  disabled={isAssigningInvig || Boolean(isFacultyConflicted)}
-                  onClick={handleHoldSupervisor}
-                  className="px-3 py-1.5 rounded-xl border border-[#6B5335] bg-[#2E261B] hover:bg-[#3E3425] text-[#FCD34D] font-bold text-[11px] flex items-center gap-1 transition"
-                  title="Put current supervisor on hold / unassign hall"
-                >
-                  <PauseCircle className="h-3.5 w-3.5" />
-                  <span>Put on HOLD</span>
-                </button>
-              )}
-            </div>
-
-            {/* Reassign From Standby Dropdown */}
-            <div className="space-y-2 text-xs">
-              <label className="font-bold text-[#9CA3AF] block tracking-tight">
-                Assign from Registered Faculty Pool
-              </label>
-              <select
-                value={selectedInvigId}
-                onChange={(e) => setSelectedInvigId(Number(e.target.value))}
-                className="w-full p-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-medium text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
-              >
-                <option value={0}>-- Put on Standby (Unassigned / HOLD) --</option>
-                {invigilators.map((inv) => (
-                  <option key={inv.id} value={inv.id}>
-                    {inv.name} ({inv.department_code || "Faculty"} • {inv.faculty_id}){" "}
-                    {inv.assigned_room ? `[Currently: ${inv.assigned_room}]` : "[Standby / Free]"}
-                  </option>
-                ))}
-              </select>
-              {facultyConflictWarning && (
-                <div className="p-3.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] text-xs text-[#F87171] flex items-start gap-2.5 mt-2 shadow-xs">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#F87171] mt-0.5" />
-                  <div>
-                    <strong className="block font-bold">Strict Subject-Conflict Policy Violation</strong>
-                    <span>{facultyConflictWarning}</span>
+            <div className="flex-1 overflow-y-auto min-h-0 p-5 sm:px-7 space-y-4">
+              {/* Current Hall Supervisor Status Card */}
+              <div className="p-4 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
+                <div className="min-w-0">
+                  <span className="text-[10px] uppercase font-bold text-[#6B7280] block leading-none">
+                    Current Hall Status
+                  </span>
+                  <div className="font-bold text-[#F3F4F6] mt-1">
+                    {activeRoomInvigilator ? (
+                      <div className="flex items-center gap-1.5 text-[#D4B483]">
+                        <Shield className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                        <span className="truncate">{activeRoomInvigilator.name} ({activeRoomInvigilator.faculty_id})</span>
+                      </div>
+                    ) : (
+                      <span className="text-[#FCD34D] font-bold">⚠️ On HOLD (No Supervisor Assigned)</span>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Quick Register Accordion Button */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => setShowQuickRegister(!showQuickRegister)}
-                className="w-full flex items-center justify-between p-3 rounded-2xl border border-[#3F4756] bg-[#232730] hover:bg-[#232730]/80 text-[#D4B483] text-xs font-bold transition shadow-2xs"
-              >
-                <span className="flex items-center gap-1.5">
-                  <UserPlus className="h-4 w-4 text-[#D4B483]" />
-                  <span>+ Quick Register New Faculty (Shortage Solution)</span>
-                </span>
-                <span className="text-[#D4B483] font-mono text-[11px]">
-                  {showQuickRegister ? "▲ Hide" : "▼ Expand Form"}
-                </span>
-              </button>
-            </div>
+                {activeRoomInvigilator && (
+                  <button
+                    type="button"
+                    disabled={isAssigningInvig || Boolean(isFacultyConflicted)}
+                    onClick={handleHoldSupervisor}
+                    className="h-8 px-3 rounded-xl border border-[#6B5335] bg-[#2E261B] hover:bg-[#3E3425] text-[#FCD34D] font-bold text-[11px] flex items-center gap-1 transition whitespace-nowrap shrink-0 self-start sm:self-center"
+                    title="Put current supervisor on hold / unassign hall"
+                  >
+                    <PauseCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>Put on HOLD</span>
+                  </button>
+                )}
+              </div>
 
-            {/* Quick Register On-the-Fly Form */}
-            {showQuickRegister && (
-              <form
-                onSubmit={handleQuickRegisterAndAssign}
-                className="p-4 rounded-2xl border border-[#3F4756] bg-[#1A1D24] backdrop-blur-md space-y-3 text-xs animate-in fade-in duration-200 shadow-2xs"
-              >
-                <div className="font-bold text-[#F3F4F6] text-xs flex items-center justify-between">
-                  <span>Register &amp; Assign Immediately to Room {activeRoom?.room_number}</span>
-                </div>
+              {/* Reassign From Standby Dropdown */}
+              <div className="space-y-2 text-xs">
+                <label className="font-bold text-[#9CA3AF] block tracking-tight">
+                  Assign from Registered Faculty Pool
+                </label>
+                <select
+                  value={selectedInvigId}
+                  onChange={(e) => setSelectedInvigId(Number(e.target.value))}
+                  className="w-full p-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-medium text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
+                >
+                  <option value={0}>-- Put on Standby (Unassigned / HOLD) --</option>
+                  {invigilators.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.name} ({inv.department_code || "Faculty"} • {inv.faculty_id}){" "}
+                      {inv.assigned_room ? `[Currently: ${inv.assigned_room}]` : "[Standby / Free]"}
+                    </option>
+                  ))}
+                </select>
+                {facultyConflictWarning && (
+                  <div className="p-3.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] text-xs text-[#F87171] flex items-start gap-2.5 mt-2 shadow-xs">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-[#F87171] mt-0.5" />
+                    <div>
+                      <strong className="block font-bold">Strict Subject-Conflict Policy Violation</strong>
+                      <span>{facultyConflictWarning}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
 
-                <div>
-                  <label className="font-semibold text-[#9CA3AF] block mb-1">Faculty Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Dr. Rajesh Verma"
-                    value={quickInv.name}
-                    onChange={(e) => setQuickInv({ ...quickInv, name: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
-                  />
-                </div>
+              {/* Quick Register Accordion Button */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickRegister(!showQuickRegister)}
+                  className="w-full flex items-center justify-between gap-2 p-3 rounded-2xl border border-[#3F4756] bg-[#232730] hover:bg-[#232730]/80 text-[#D4B483] text-xs font-bold transition shadow-2xs"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <UserPlus className="h-4 w-4 text-[#D4B483] shrink-0" />
+                    <span className="truncate">+ Quick Register New Faculty (Shortage Solution)</span>
+                  </span>
+                  <span className="text-[#D4B483] font-mono text-[11px] whitespace-nowrap shrink-0">
+                    {showQuickRegister ? "▲ Hide" : "▼ Expand Form"}
+                  </span>
+                </button>
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {/* Quick Register On-the-Fly Form */}
+              {showQuickRegister && (
+                <form
+                  onSubmit={handleQuickRegisterAndAssign}
+                  className="p-4 rounded-2xl border border-[#3F4756] bg-[#1A1D24] backdrop-blur-md space-y-3 text-xs animate-in fade-in duration-200 shadow-2xs"
+                >
+                  <div className="font-bold text-[#F3F4F6] text-xs flex items-center justify-between">
+                    <span>Register &amp; Assign Immediately to Room {activeRoom?.room_number}</span>
+                  </div>
+
                   <div>
-                    <label className="font-semibold text-[#9CA3AF] block mb-1">Faculty ID</label>
+                    <label className="font-semibold text-[#9CA3AF] block mb-1">Faculty Name</label>
                     <input
                       type="text"
                       required
-                      placeholder="FAC-MECH-009"
-                      value={quickInv.facultyId}
-                      onChange={(e) => setQuickInv({ ...quickInv, facultyId: e.target.value })}
-                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] uppercase focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
+                      placeholder="e.g. Dr. Rajesh Verma"
+                      value={quickInv.name}
+                      onChange={(e) => setQuickInv({ ...quickInv, name: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                     />
                   </div>
-                  <div>
-                    <label className="font-semibold text-[#9CA3AF] block mb-1">Department</label>
-                    <select
-                      value={quickInv.departmentCode}
-                      onChange={(e) => setQuickInv({ ...quickInv, departmentCode: e.target.value })}
-                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
-                    >
-                      <option value="CSE">CSE</option>
-                      <option value="ECE">ECE</option>
-                      <option value="EEE">EEE</option>
-                      <option value="MECH">MECH</option>
-                      <option value="CIVIL">CIVIL</option>
-                    </select>
-                  </div>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="font-semibold text-[#9CA3AF] block mb-1">Faculty ID</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="FAC-MECH-009"
+                        value={quickInv.facultyId}
+                        onChange={(e) => setQuickInv({ ...quickInv, facultyId: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] uppercase focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-[#9CA3AF] block mb-1">Department</label>
+                      <select
+                        value={quickInv.departmentCode}
+                        onChange={(e) => setQuickInv({ ...quickInv, departmentCode: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
+                      >
+                        <option value="CSE">CSE</option>
+                        <option value="ECE">ECE</option>
+                        <option value="EEE">EEE</option>
+                        <option value="MECH">MECH</option>
+                        <option value="CIVIL">CIVIL</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="font-semibold text-[#9CA3AF] block mb-1">Designation</label>
+                      <input
+                        type="text"
+                        placeholder="Assistant Professor"
+                        value={quickInv.designation}
+                        onChange={(e) => setQuickInv({ ...quickInv, designation: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-[#9CA3AF] block mb-1">Phone</label>
+                      <input
+                        type="text"
+                        placeholder="+91 98765 43210"
+                        value={quickInv.phone}
+                        onChange={(e) => setQuickInv({ ...quickInv, phone: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
+                      />
+                    </div>
+                  </div>
+
                   <div>
-                    <label className="font-semibold text-[#9CA3AF] block mb-1">Designation</label>
+                    <label className="font-semibold text-[#9CA3AF] block mb-1">Temporary Password (Optional)</label>
                     <input
-                      type="text"
-                      placeholder="Assistant Professor"
-                      value={quickInv.designation}
-                      onChange={(e) => setQuickInv({ ...quickInv, designation: e.target.value })}
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="Enter initial password (or leave blank if auto-generated)"
+                      value={quickInv.password}
+                      onChange={(e) => setQuickInv({ ...quickInv, password: e.target.value })}
                       className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                     />
                   </div>
-                  <div>
-                    <label className="font-semibold text-[#9CA3AF] block mb-1">Phone</label>
-                    <input
-                      type="text"
-                      placeholder="+91 98765 43210"
-                      value={quickInv.phone}
-                      onChange={(e) => setQuickInv({ ...quickInv, phone: e.target.value })}
-                      className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
-                    />
-                  </div>
-                </div>
 
-                <div>
-                  <label className="font-semibold text-[#9CA3AF] block mb-1">Temporary Password (Optional)</label>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="Enter initial password (or leave blank if auto-generated)"
-                    value={quickInv.password}
-                    onChange={(e) => setQuickInv({ ...quickInv, password: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
-                  />
-                </div>
+                  <button
+                    type="submit"
+                    disabled={isRegisteringQuick}
+                    className="apple-btn-primary w-full h-9 rounded-xl font-bold text-xs shadow-xs disabled:opacity-50 transition mt-1 whitespace-nowrap"
+                  >
+                    {isRegisteringQuick
+                      ? "Registering & Assigning..."
+                      : `Register & Assign to Room ${activeRoom?.room_number}`}
+                  </button>
+                </form>
+              )}
+            </div>
 
-                <button
-                  type="submit"
-                  disabled={isRegisteringQuick}
-                  className="apple-btn-primary w-full py-2.5 rounded-xl font-bold text-xs shadow-xs disabled:opacity-50 transition mt-1"
-                >
-                  {isRegisteringQuick
-                    ? "Registering & Assigning..."
-                    : `Register & Assign to Room ${activeRoom?.room_number}`}
-                </button>
-              </form>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#2E333D]">
+            <div className="flex items-center justify-end gap-2.5 p-5 sm:px-7 sm:py-4 border-t border-[#2E333D] shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setShowQuickRegister(false);
                   setIsInvigModalOpen(false);
                 }}
-                className="apple-btn-secondary px-4 py-2 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730]/80"
+                className="apple-btn-secondary h-9 px-4 rounded-2xl text-xs font-semibold text-[#9CA3AF] hover:bg-[#232730]/80 whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -1614,7 +1846,7 @@ function RootAllocationContent() {
                 type="button"
                 disabled={isAssigningInvig || Boolean(isFacultyConflicted)}
                 onClick={handleAssignRoomInvigilator}
-                className="apple-btn-primary px-4.5 py-2 rounded-2xl text-xs font-semibold disabled:opacity-50"
+                className="apple-btn-primary h-9 px-4.5 rounded-2xl text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
               >
                 {isAssigningInvig ? "Saving Duty..." : "Confirm Duty Assignment"}
               </button>
@@ -1627,18 +1859,23 @@ function RootAllocationContent() {
       {isResetConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
           <div className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
-            <div className="flex items-center gap-3 text-[#FDA4AF]">
-              <div className="p-2.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D]">
+            <div className="flex items-start gap-3 text-[#FDA4AF]">
+              <div className="p-2.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] shrink-0">
                 <RotateCcw className="h-5 w-5 text-[#FDA4AF]" />
               </div>
-              <div>
-                <h3 className="font-bold text-sm text-[#F3F4F6]">Reset All Allocations</h3>
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm text-[#F3F4F6]">
+                  {currentSlot ? `Reset ${currentSlot.examDate} (${currentSlot.session})` : "Reset All Allocations"}
+                </h3>
                 <p className="text-xs text-[#9CA3AF]">Reversible only by re-running allocation.</p>
               </div>
             </div>
 
             <p className="text-xs text-[#9CA3AF]">
-              Are you sure you want to reset all candidate seating allocations back to <span className="font-mono text-[#FDA4AF]">UNALLOCATED</span>?
+              {currentSlot
+                ? `Are you sure you want to reset candidate seating allocations for ${currentSlot.examDate} (${currentSlot.session}) back to `
+                : "Are you sure you want to reset all candidate seating allocations back to "}
+              <span className="font-mono text-[#FDA4AF]">UNALLOCATED</span>?
             </p>
 
             <div className="p-3 rounded-xl bg-[#2D1A1E]/70 border border-[#7F1D1D] text-[#FDA4AF] text-[11px] space-y-1">
@@ -1654,7 +1891,7 @@ function RootAllocationContent() {
               <button
                 type="button"
                 onClick={() => setIsResetConfirmOpen(false)}
-                className="apple-btn-secondary px-4 py-2 font-medium"
+                className="apple-btn-secondary h-9 px-4 font-medium whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -1662,9 +1899,9 @@ function RootAllocationContent() {
                 type="button"
                 onClick={executeResetAllocations}
                 disabled={isResetting}
-                className="px-4 py-2 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition"
+                className="h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition whitespace-nowrap"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                 <span>Confirm Reset</span>
               </button>
             </div>

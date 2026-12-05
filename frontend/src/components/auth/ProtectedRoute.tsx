@@ -54,7 +54,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
           </div>
 
           <div className="space-y-2">
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D]">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] whitespace-nowrap">
               403 Forbidden Access
             </span>
             <h2 className="text-xl font-bold text-[#F3F4F6]">
@@ -73,7 +73,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
               className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl apple-btn-primary text-xs shadow-md transition"
             >
               <span>Go to your {role} Dashboard</span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 shrink-0" />
             </button>
 
             <button
@@ -83,7 +83,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
               }}
               className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl apple-btn-secondary text-xs font-semibold transition"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Sign In with a Different Account</span>
             </button>
           </div>

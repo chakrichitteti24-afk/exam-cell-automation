@@ -1,0 +1,75 @@
+"""
+Lightweight thread-safe in-memory TTL micro-cache for remote PostgreSQL / Neon deployments.
+
+Disabled automatically on local SQLite and during pytest runs so local tests and
+session-scoped SQLite fixtures remain 100% uncached and immediately consistent.
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+import time
+from typing import Any, Tuple
+
+from app.core.config import settings
+
+_LOCK = threading.RLock()
+_STORE: dict[str, Tuple[float, Any]] = {}
+_MAX_ENTRIES = 512
+
+
+def is_remote_cache_enabled() -> bool:
+    """Return True only when serving against a remote DB outside automated tests."""
+    db_url = (settings.DATABASE_URL or "").strip().lower()
+    env = (settings.ENVIRONMENT or "").strip().lower()
+    if db_url.startswith("sqlite") or env == "test" or "pytest" in sys.modules:
+        return False
+    return True
+
+
+def ttl_get(key: str) -> Tuple[bool, Any]:
+    """Look up a cached entry by key, returning (hit, value)."""
+    if not is_remote_cache_enabled():
+        return False, None
+    now = time.monotonic()
+    with _LOCK:
+        entry = _STORE.get(key)
+        if entry is None:
+            return False, None
+        expires_at, value = entry
+        if expires_at <= now:
+            _STORE.pop(key, None)
+            return False, None
+        return True, value
+
+
+def ttl_set(key: str, value: Any, ttl_seconds: float = 12.0) -> None:
+    """Store a value under key with a short monotonic TTL."""
+    if not is_remote_cache_enabled() or ttl_seconds <= 0:
+        return
+    now = time.monotonic()
+    expires_at = now + ttl_seconds
+    with _LOCK:
+        if len(_STORE) >= _MAX_ENTRIES:
+            expired_keys = [k for k, (exp, _) in _STORE.items() if exp <= now]
+            for k in expired_keys:
+                _STORE.pop(k, None)
+            if len(_STORE) >= _MAX_ENTRIES:
+                oldest_key = next(iter(_STORE), None)
+                if oldest_key is not None:
+                    _STORE.pop(oldest_key, None)
+        _STORE[key] = (expires_at, value)
+
+
+def invalidate_cache(*prefixes: str) -> None:
+    """Invalidate keys matching any prefix, or clear the entire cache when empty."""
+    with _LOCK:
+        if not prefixes:
+            _STORE.clear()
+            return
+        to_delete = [
+            k for k in _STORE.keys() if any(k.startswith(prefix) for prefix in prefixes)
+        ]
+        for k in to_delete:
+            _STORE.pop(k, None)

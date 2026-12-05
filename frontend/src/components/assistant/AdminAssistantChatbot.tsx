@@ -43,19 +43,19 @@ interface ChatItem {
 }
 
 const QUICK_COMMANDS = [
+  "Schedule MID-1 exam CS501 DBMS for CSE section A, B in Room 101, 102.",
   "What is today's examination?",
   "Allocate all students to available rooms automatically.",
   "Assign invigilators to all examination rooms.",
   "Show me Room 101 details.",
   "Show allocation report and unallocated students.",
-  "Check invigilator duty conflicts.",
 ];
 
 const INITIAL_MESSAGE: ChatItem = {
   id: "welcome-msg",
   role: "assistant",
   content:
-    "Welcome to the GKCE Exam Cell AI Assistant. I can inspect today's examinations, preview automatic room allocations, validate invigilator availability & conflicts, and generate allocation reports. All database changes require your explicit confirmation before saving.",
+    "Welcome to the GKCE Exam Cell AI Assistant. You can schedule MID or SEM exams by typing the exam, sections, and rooms (e.g. 'Schedule MID-1 exam CS501 DBMS for CSE section A, B in Room 101, 102'), inspect today's examinations, preview room allocations, and manage invigilators. All database changes require your confirmation before saving.",
   suggestedCommands: QUICK_COMMANDS,
   timestamp: "",
 };
@@ -235,7 +235,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                   sec.rows.length > 0 && (
                     <div className="overflow-x-auto max-h-60">
                       <table className="w-full text-left border-collapse text-[11px]">
-                        <thead className="bg-[#1A1D24] sticky top-0 border-b border-[#2E333D]">
+                        <thead className="bg-[#1A1D24] sticky top-0 z-10 border-b border-[#2E333D]">
                           <tr>
                             {sec.columns.map((col) => (
                               <th
@@ -281,12 +281,12 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
         {msg.pendingAction && (
           <div className="mt-3 p-3 rounded-xl bg-[#15171C] border border-[#6B5335] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-xs text-[#FCD34D]">
+              <span className="font-bold text-xs text-[#FCD34D] min-w-0">
                 {msg.pendingAction.title}
               </span>
               <span
                 className={cn(
-                  "px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                  "px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 whitespace-nowrap",
                   msg.pendingAction.status === "CONFIRMED"
                     ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
                     : msg.pendingAction.status === "CANCELLED"
@@ -330,19 +330,19 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
             )}
 
             {msg.pendingAction.status === "PENDING" && (
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
                   disabled={!msg.pendingAction.can_confirm || isConfirmingThis}
                   onClick={() =>
                     onConfirmProposal(msg.pendingAction!.proposal_id, true)
                   }
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] text-xs font-bold transition disabled:opacity-45"
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] text-xs font-bold transition disabled:opacity-45 whitespace-nowrap"
                 >
                   {isConfirmingThis ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
                   ) : (
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   )}
                   <span>Confirm &amp; Save</span>
                 </button>
@@ -352,9 +352,9 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                   onClick={() =>
                     onConfirmProposal(msg.pendingAction!.proposal_id, false)
                   }
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2D1A1E] text-[#9CA3AF] hover:text-[#FDA4AF] border border-[#3F4756] hover:border-[#7F1D1D] text-xs font-semibold transition disabled:opacity-45"
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2D1A1E] text-[#9CA3AF] hover:text-[#FDA4AF] border border-[#3F4756] hover:border-[#7F1D1D] text-xs font-semibold transition disabled:opacity-45 whitespace-nowrap"
                 >
-                  <XCircle className="h-3.5 w-3.5" />
+                  <XCircle className="h-3.5 w-3.5 shrink-0" />
                   <span>Cancel</span>
                 </button>
               </div>
@@ -713,11 +713,11 @@ export function AdminAssistantChatbot() {
                   <Sparkles className="h-4.5 w-4.5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <h2 className="text-sm font-bold text-[#F3F4F6] truncate">
                       Exam Cell AI Assistant
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#232730] text-[#D4B483] border border-[#3F4756] shrink-0 whitespace-nowrap">
                       Admin Only
                     </span>
                   </div>
@@ -824,12 +824,12 @@ export function AdminAssistantChatbot() {
                         className="p-3 rounded-xl bg-[#1A1D24] border border-[#2E333D] text-xs space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-[#F3F4F6]">
+                          <span className="font-mono font-bold text-[#F3F4F6] truncate min-w-0">
                             {log.action}
                           </span>
                           <span
                             className={cn(
-                              "px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                              "px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 whitespace-nowrap",
                               log.status === "SUCCESS"
                                 ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
                                 : log.status === "CANCELLED"
@@ -895,7 +895,7 @@ export function AdminAssistantChatbot() {
                 type="submit"
                 disabled={isSending || !input.trim()}
                 aria-label="Send message"
-                className="apple-btn-primary px-3.5 py-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold disabled:opacity-45"
+                className="apple-btn-primary px-3.5 py-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold disabled:opacity-45 shrink-0"
               >
                 {isSending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

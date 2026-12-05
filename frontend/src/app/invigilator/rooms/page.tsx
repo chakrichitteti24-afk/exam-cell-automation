@@ -232,11 +232,11 @@ function InvigilatorRoomsContent() {
     <div className="space-y-6 text-[#F3F4F6]">
       {/* Header */}
       <div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold tracking-tight text-[#F3F4F6]">
             Assigned Room Seating Roster
           </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
             Authorized Access
           </span>
         </div>
@@ -251,7 +251,7 @@ function InvigilatorRoomsContent() {
           Select Examination Hall:
         </span>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {rooms.map((room) => {
             const isDutyRoom = room.id === assignedRoomId;
             const isSelected = selectedRoomId === room.id;
@@ -260,7 +260,7 @@ function InvigilatorRoomsContent() {
               <button
                 key={room.id}
                 onClick={() => setSelectedRoomId(room.id)}
-                className={`flex items-center justify-center sm:justify-start gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition touch-target w-full sm:w-auto ${
+                className={`flex items-center justify-center sm:justify-start gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition touch-target w-full sm:w-auto whitespace-nowrap ${
                   isSelected
                     ? isDutyRoom
                       ? "apple-btn-primary"
@@ -269,9 +269,9 @@ function InvigilatorRoomsContent() {
                 }`}
               >
                 {isDutyRoom ? (
-                  <ShieldCheck className="h-4 w-4" />
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
                 ) : (
-                  <Lock className="h-4 w-4 text-[#9CA3AF]" />
+                  <Lock className="h-4 w-4 text-[#9CA3AF] shrink-0" />
                 )}
                 <span>Room {room.room_number} {isDutyRoom ? "(Assigned Duty)" : "(Other Hall)"}</span>
               </button>
@@ -287,19 +287,19 @@ function InvigilatorRoomsContent() {
             <div className="flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#86EFAC] mt-0.5" />
               <span>
-                <strong>Access Granted:</strong> You are the verified duty supervisor for <strong>Room {matrix.roomNumber} ({matrix.block})</strong>. {matrix.totalBenches || 32}-bench layout and candidate attendance register are active.
+                <strong>Access Granted:</strong> You are the verified duty supervisor for <strong>Room {matrix.roomNumber} ({matrix.block})</strong>. {matrix.totalBenches || 24}-bench layout and candidate attendance register are active.
               </span>
             </div>
             <button
               type="button"
               onClick={handleMarkRemainingPresent}
               disabled={isMarkingAll || matrix.allocatedCount === 0}
-              className="apple-btn-primary shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-50"
+              className="apple-btn-primary shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-50 whitespace-nowrap"
             >
               {isMarkingAll ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
               ) : (
-                <CheckCheck className="h-3.5 w-3.5" />
+                <CheckCheck className="h-3.5 w-3.5 shrink-0" />
               )}
               <span>{isMarkingAll ? "Marking..." : "Mark Remaining Present"}</span>
             </button>

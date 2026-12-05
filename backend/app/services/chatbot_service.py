@@ -33,14 +33,15 @@ audit_logger = logging.getLogger("audit")
 
 DEFAULT_SUGGESTIONS = [
     "What is today's examination?",
+    "Schedule MID-1 exam CS501 DBMS for CSE section A, B in Room 101, 102.",
     "Allocate all students to available rooms automatically.",
     "Assign invigilators to all examination rooms.",
     "Show me Room 101 details.",
     "Show allocation report and unallocated students.",
-    "Check invigilator duty conflicts.",
 ]
 
 CAPABILITIES = [
+    "Schedule MID or SEM exams by department, sections, and rooms with automatic seating & invigilator assignment",
     "Today's examination schedule, subjects, timings, rooms, and registration totals",
     "Dry-run automatic room allocation with capacity/duplicate checks and confirmation gate",
     "Invigilator availability, duty schedules, conflict detection, additions, and room assignments",
@@ -49,14 +50,31 @@ CAPABILITIES = [
 
 
 def _extract_room_numbers(msg: str) -> List[str]:
-    """Extract room identifiers like 'Room 101', 'room to 102', or 'Room AV-1'."""
-    stop_words = {"TO", "IN", "FOR", "OF", "IS", "ARE", "ALL", "THE", "A", "AN", "AND", "OR", "DETAILS", "STATUS", "INFO"}
-    matches = re.findall(
-        r"\broom(?:\s+(?:no\.?|number|to|#|is))?\s+([A-Za-z0-9\-]+)",
-        msg,
+    """Extract room identifiers like 'Room 101', 'rooms 101, 102', or 'Room AV-1'."""
+    stop_words = {
+        "TO", "IN", "FOR", "OF", "IS", "ARE", "ALL", "THE", "A", "AN", "AND", "OR",
+        "DETAILS", "STATUS", "INFO", "MID", "MID1", "MID2", "SEM", "SEMESTER",
+        "SEC", "SECTION", "SECTIONS", "EXAM", "ON", "AT", "MORNING", "AFTERNOON",
+        "FN", "AN", "WITH", "BY", "FROM",
+    }
+    rooms: List[str] = []
+    seen: Set[str] = set()
+    # Match 'room(s)/hall(s) [no/number/to/#] <list>'
+    group_pattern = re.compile(
+        r"\b(?:rooms?|halls?)(?:\s+(?:nos?\.?|numbers?|to|#|is|are))?\s+([A-Za-z0-9\-]+(?:\s*(?:,|&|/|\band\b)\s*[A-Za-z0-9\-]+)*)",
         re.IGNORECASE,
     )
-    return [m for m in matches if m.upper() not in stop_words]
+    for group in group_pattern.findall(msg):
+        tokens = re.split(r"\s*(?:,|&|/|\band\b)\s*", group.strip(), flags=re.IGNORECASE)
+        for tok in tokens:
+            clean = tok.strip(" .:;()")
+            if not clean or clean.upper() in stop_words or not re.search(r"\d", clean):
+                continue
+            key = clean.upper()
+            if key not in seen:
+                seen.add(key)
+                rooms.append(clean)
+    return rooms
 
 
 def _faculty_teaches_subjects(inv: Invigilator, subject_codes: Set[str]) -> bool:
@@ -236,6 +254,8 @@ class ExamCellChatbotService:
             return self._handle_exams_overview(msg, only_today=False, engine_mode=engine_mode)
         if intent == "ROOM_DETAILS":
             return self._handle_room_details(msg, engine_mode=engine_mode)
+        if intent == "SCHEDULE_EXAM":
+            return self._handle_schedule_exam_preview(msg, current_user, engine_mode=engine_mode)
         if intent == "AUTO_ALLOCATE":
             return self._handle_auto_allocate_preview(msg, current_user, engine_mode=engine_mode)
         if intent == "ADD_INVIGILATOR":
@@ -383,6 +403,14 @@ class ExamCellChatbotService:
         if any(k in lower for k in ["available invigilator", "list invigilator", "show invigilator", "all invigilator", "standby invigilator", "available faculty"]):
             return "LIST_INVIGILATORS"
 
+        # Schedule / create a new exam with sections, rooms, and MID/SEM auto-allocation
+        if (
+            any(k in lower for k in ["schedule", "create", "add", "conduct", "arrange", "set up", "setup", "book"])
+            and any(k in lower for k in ["exam", "examination", "mid", "mid-1", "mid 1", "mid-2", "mid 2", "sem", "semester", "test", "paper"])
+            and not any(k in lower for k in ["duty schedule", "invigilator schedule", "what is", "show ", "list ", "view "])
+        ):
+            return "SCHEDULE_EXAM"
+
         # Automatic room allocation
         if any(k in lower for k in ["allocate", "allot", "auto-allocate", "auto allocate", "seating arrangement", "generate seating"]):
             if any(k in lower for k in ["report", "summary", "unallocated", "unassigned"]):
@@ -429,6 +457,7 @@ class ExamCellChatbotService:
             "TODAYS_EXAMS",
             "LIST_EXAMS",
             "ROOM_DETAILS",
+            "SCHEDULE_EXAM",
             "AUTO_ALLOCATE",
             "ADD_INVIGILATOR",
             "ASSIGN_INVIGILATOR",
@@ -710,6 +739,350 @@ class ExamCellChatbotService:
         first_session = pool[0].session
         grouped = [e for e in pool if e.exam_date == first_date and e.session == first_session]
         return grouped, f"Session {first_date} ({first_session})"
+
+    def _parse_schedule_exam_prompt(self, msg: str) -> Dict[str, Any]:
+        lower = msg.lower()
+
+        # 1. Exam Type & Subdivision (MID / SEM)
+        if re.search(r"\b(?:mid[\s\-_]*2|2nd\s*mid|ii\s*mid)\b", lower):
+            exam_type, exam_subdivision = "MID", "MID_2"
+        elif re.search(r"\b(?:mid[\s\-_]*1|1st\s*mid|i\s*mid)\b", lower):
+            exam_type, exam_subdivision = "MID", "MID_1"
+        elif re.search(r"\b(?:supp(?:ly|lementary)?)\b", lower):
+            exam_type, exam_subdivision = "SEM", "SUPPLEMENTARY"
+        elif re.search(r"\b(?:sem(?:ester)?|end[\s\-_]*sem|regular|external)\b", lower):
+            exam_type, exam_subdivision = "SEM", "REGULAR"
+        elif re.search(r"\b(?:mid|midterm|mid[\s\-_]*term|internal)\b", lower):
+            exam_type, exam_subdivision = "MID", "MID_1"
+        else:
+            exam_type, exam_subdivision = "MID", "MID_1"
+
+        # 2. Semester (1-8)
+        semester: Optional[int] = None
+        sem_match = re.search(r"\bsem(?:ester)?[\s\-:]*([1-8])\b", lower)
+        if sem_match:
+            semester = int(sem_match.group(1))
+
+        # 3. Exam Date
+        exam_date_str = date.today().isoformat()
+        iso_match = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", msg)
+        dmy_match = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b", msg)
+        if iso_match:
+            exam_date_str = iso_match.group(1)
+        elif dmy_match:
+            d_i, m_i, y_i = int(dmy_match.group(1)), int(dmy_match.group(2)), int(dmy_match.group(3))
+            try:
+                exam_date_str = date(y_i, m_i, d_i).isoformat()
+            except ValueError:
+                pass
+        elif "tomorrow" in lower:
+            exam_date_str = (date.today() + timedelta(days=1)).isoformat()
+
+        # 4. Session & Timings
+        if re.search(r"\b(?:afternoon|an|pm)\b", lower):
+            session = "Afternoon (AN)"
+            start_time = "02:00 PM"
+            end_time = "04:00 PM" if exam_type == "MID" else "05:00 PM"
+        else:
+            session = "Morning (FN)"
+            start_time = "10:00 AM"
+            end_time = "12:00 PM" if exam_type == "MID" else "01:00 PM"
+
+        # 5. Departments
+        all_depts = list(self.db.execute(select(Department).order_by(Department.code)).scalars().all())
+        dept_codes: List[str] = []
+        for d in all_depts:
+            if re.search(rf"\b{re.escape(d.code)}\b", msg, re.IGNORECASE):
+                dept_codes.append(d.code.upper())
+
+        # 6. Sections (e.g. "section A, B", "sec A & B", "sections A, B, C")
+        sections: List[str] = []
+        sec_stop = {
+            "IN", "ON", "AT", "FOR", "ROOM", "ROOMS", "HALL", "HALLS", "MID", "SEM",
+            "SEMESTER", "EXAM", "EXAMINATION", "MORNING", "AFTERNOON", "FN", "AN",
+        }
+        for sec_group in re.findall(
+            r"\b(?:sections?|sec)[\s\-:]*([A-Za-z0-9]+(?:\s*(?:,|&|/|\band\b)\s*[A-Za-z0-9]+)*)",
+            msg,
+            re.IGNORECASE,
+        ):
+            for tok in re.split(r"\s*(?:,|&|/|\band\b)\s*", sec_group.strip(), flags=re.IGNORECASE):
+                clean = tok.strip(" .:;()").upper()
+                if clean and clean not in sec_stop and len(clean) <= 4 and clean not in sections:
+                    sections.append(clean)
+
+        # 7. Rooms
+        requested_rooms = _extract_room_numbers(msg)
+
+        # 8. Subject Code & Subject Name
+        subject_code: Optional[str] = None
+        code_candidates = re.findall(r"\b([A-Za-z]{2,6}[\-]?\d{2,4}[A-Za-z]?)\b", msg)
+        excluded_codes = {r.upper() for r in requested_rooms} | {"MID1", "MID2", "MID-1", "MID-2", "SEM1", "SEM2", "SEM3", "SEM4", "SEM5", "SEM6", "SEM7", "SEM8"}
+        for cand in code_candidates:
+            up = cand.upper()
+            if up not in excluded_codes and not re.fullmatch(r"\d{4}", up):
+                subject_code = up
+                break
+
+        # Extract subject name cleanly
+        subject_name: Optional[str] = None
+        if subject_code:
+            after_code = re.search(
+                rf"\b{re.escape(subject_code)}\b[\s:\-\(\)]*([A-Za-z0-9\s&\-\./]+?)(?=\b(?:for|in|on|at|sec|section|sections|room|rooms|hall|halls|mid|sem|semester|morning|afternoon)\b|$)",
+                msg,
+                re.IGNORECASE,
+            )
+            if after_code and after_code.group(1).strip():
+                subject_name = after_code.group(1).strip(" -:()")
+
+        if not subject_name:
+            between_exam_and_for = re.search(
+                r"\b(?:exam|examination|paper|test)\b(?:\s+(?:for|on|of))?\s+([A-Za-z][A-Za-z0-9\s&\-\.]+?)(?=\b(?:for|in|on|at|sec|section|sections|room|rooms|hall|halls|mid|sem|semester|morning|afternoon)\b|$)",
+                msg,
+                re.IGNORECASE,
+            )
+            if between_exam_and_for:
+                cand_name = between_exam_and_for.group(1).strip(" -:()")
+                if cand_name and cand_name.upper() not in set(dept_codes):
+                    subject_name = cand_name
+
+        if not subject_code:
+            prefix = dept_codes[0] if dept_codes else "EX"
+            sem_num = semester or 5
+            subject_code = f"{prefix}{sem_num}01"
+
+        if not subject_name:
+            dept_label = "/".join(dept_codes) if dept_codes else "Combined"
+            sub_label = exam_subdivision.replace("_", "-")
+            subject_name = f"{dept_label} {sub_label} Examination"
+
+        return {
+            "subject_code": subject_code,
+            "subject_name": subject_name,
+            "exam_type": exam_type,
+            "exam_subdivision": exam_subdivision,
+            "exam_date": exam_date_str,
+            "session": session,
+            "start_time": start_time,
+            "end_time": end_time,
+            "semester": semester,
+            "dept_codes": dept_codes,
+            "sections": sections,
+            "requested_rooms": requested_rooms,
+        }
+
+    def _handle_schedule_exam_preview(
+        self, msg: str, current_user: User, engine_mode: str
+    ) -> AssistantChatResponse:
+        parsed = self._parse_schedule_exam_prompt(msg)
+        dept_codes: List[str] = parsed["dept_codes"]
+        sections: List[str] = parsed["sections"]
+        semester: Optional[int] = parsed["semester"]
+        requested_rooms: List[str] = parsed["requested_rooms"]
+        exam_type: str = parsed["exam_type"]
+        exam_subdivision: str = parsed["exam_subdivision"]
+
+        # 1. Resolve matching students
+        student_stmt = (
+            select(Student, Department.code)
+            .join(Department, Student.department_id == Department.id)
+        )
+        if dept_codes:
+            student_stmt = student_stmt.where(func.upper(Department.code).in_(dept_codes))
+        if sections:
+            student_stmt = student_stmt.where(func.upper(func.trim(Student.section)).in_(sections))
+        if semester is not None:
+            student_stmt = student_stmt.where(Student.semester == semester)
+
+        student_rows = self.db.execute(
+            student_stmt.order_by(Department.code, Student.section, Student.roll_number)
+        ).all()
+
+        if not student_rows:
+            filter_desc = ", ".join(
+                p
+                for p in [
+                    f"dept={','.join(dept_codes)}" if dept_codes else "",
+                    f"section={','.join(sections)}" if sections else "",
+                    f"sem={semester}" if semester is not None else "",
+                ]
+                if p
+            ) or "all active students"
+            return AssistantChatResponse(
+                reply=f"No active students matched ({filter_desc}). Please check the department or section names and try again.",
+                intent="SCHEDULE_EXAM",
+                engine_mode=engine_mode,
+                suggested_commands=[
+                    "Schedule MID-1 exam CS501 DBMS for CSE section A in Room 101.",
+                    "What is today's examination?",
+                ],
+            )
+
+        matched_student_ids = [s.id for s, _ in student_rows]
+        matched_depts = sorted({dcode for _, dcode in student_rows})
+        matched_sections = sorted({(s.section or "A").strip().upper() for s, _ in student_rows})
+        inferred_semester = semester if semester is not None else (student_rows[0][0].semester or 5)
+
+        # 2. Resolve target rooms
+        all_available_rooms = list(
+            self.db.execute(
+                select(Room).where(Room.status == "AVAILABLE").order_by(Room.room_number, Room.id)
+            )
+            .scalars()
+            .all()
+        )
+        if not all_available_rooms:
+            return AssistantChatResponse(
+                reply="No AVAILABLE examination rooms exist in the database. Add or enable rooms first.",
+                intent="SCHEDULE_EXAM",
+                engine_mode=engine_mode,
+            )
+
+        room_by_upper = {r.room_number.strip().upper(): r for r in all_available_rooms}
+        target_rooms: List[Room] = []
+        missing_rooms: List[str] = []
+
+        if requested_rooms:
+            for r_num in requested_rooms:
+                rm = room_by_upper.get(r_num.strip().upper())
+                if rm:
+                    if rm not in target_rooms:
+                        target_rooms.append(rm)
+                else:
+                    missing_rooms.append(r_num)
+            if missing_rooms:
+                avail_preview = ", ".join(r.room_number for r in all_available_rooms[:10])
+                return AssistantChatResponse(
+                    reply=(
+                        f"Could not find available room(s): {', '.join(missing_rooms)}. "
+                        f"Available rooms include: {avail_preview}."
+                    ),
+                    intent="SCHEDULE_EXAM",
+                    engine_mode=engine_mode,
+                )
+        else:
+            # Auto-select rooms not already occupied in this date+session
+            occupied_ids = set(
+                self.db.execute(
+                    select(StudentAllocation.room_id)
+                    .join(Exam, Exam.id == StudentAllocation.exam_id)
+                    .where(
+                        Exam.exam_date == parsed["exam_date"],
+                        Exam.session == parsed["session"],
+                    )
+                    .distinct()
+                )
+                .scalars()
+                .all()
+            )
+            free_rooms = [r for r in all_available_rooms if r.id not in occupied_ids] or all_available_rooms
+            seats_needed = len(matched_student_ids)
+            running_cap = 0
+            for rm in free_rooms:
+                per_bench = 1 if exam_type == "SEM" else max(1, rm.seats_per_bench or 2)
+                target_rooms.append(rm)
+                running_cap += (rm.total_benches or 0) * per_bench
+                if running_cap >= seats_needed:
+                    break
+
+        # 3. Compute capacity & build dry-run summary
+        total_capacity = sum(
+            (rm.total_benches or 0) * (1 if exam_type == "SEM" else max(1, rm.seats_per_bench or 2))
+            for rm in target_rooms
+        )
+        per_bench_label = "1 student/bench (SEM)" if exam_type == "SEM" else "2 students/bench (MID)"
+        unallocated_est = max(0, len(matched_student_ids) - total_capacity)
+
+        room_rows = [
+            {
+                "Room": rm.room_number,
+                "Block": rm.block,
+                "Benches": rm.total_benches,
+                "Usable Seats": (rm.total_benches or 0) * (1 if exam_type == "SEM" else max(1, rm.seats_per_bench or 2)),
+            }
+            for rm in target_rooms
+        ]
+        exam_rows = [
+            {
+                "Code": parsed["subject_code"],
+                "Subject": parsed["subject_name"],
+                "Type": f"{exam_type} ({exam_subdivision})",
+                "Date": parsed["exam_date"],
+                "Session": parsed["session"],
+                "Depts": ", ".join(matched_depts),
+                "Sections": ", ".join(matched_sections),
+                "Students": len(matched_student_ids),
+            }
+        ]
+
+        warnings: List[str] = []
+        if unallocated_est > 0:
+            warnings.append(
+                f"Selected rooms have {total_capacity} seats for {len(matched_student_ids)} students ({unallocated_est} would remain unallocated — add another room if needed)."
+            )
+
+        proposal_payload = {
+            "subject_code": parsed["subject_code"],
+            "subject_name": parsed["subject_name"],
+            "exam_type": exam_type,
+            "exam_subdivision": exam_subdivision,
+            "exam_date": parsed["exam_date"],
+            "session": parsed["session"],
+            "start_time": parsed["start_time"],
+            "end_time": parsed["end_time"],
+            "semester": inferred_semester,
+            "student_ids": matched_student_ids,
+            "room_ids": [rm.id for rm in target_rooms],
+            "departments": matched_depts,
+            "sections": matched_sections,
+        }
+
+        title = f"Schedule {parsed['subject_code']} ({exam_subdivision}) & Assign {len(target_rooms)} Room(s)"
+        preview = self._create_proposal(
+            user=current_user,
+            action_type="SCHEDULE_EXAM",
+            title=title,
+            description=(
+                f"Create {exam_type} ({exam_subdivision}) exam {parsed['subject_code']} — {parsed['subject_name']}, "
+                f"enroll {len(matched_student_ids)} student(s) ({', '.join(matched_depts)} Sec {', '.join(matched_sections)}), "
+                f"allocate across Room(s) {', '.join(r.room_number for r in target_rooms)} ({per_bench_label}), and assign invigilators."
+            ),
+            payload=proposal_payload,
+            warnings=warnings,
+            preview={
+                "Subject": f"{parsed['subject_code']} — {parsed['subject_name']}",
+                "Mode": f"{exam_type} / {exam_subdivision} ({per_bench_label})",
+                "Date & Session": f"{parsed['exam_date']} · {parsed['session']}",
+                "Departments & Sections": f"{', '.join(matched_depts)} (Sec {', '.join(matched_sections)})",
+                "Students Matched": len(matched_student_ids),
+                "Target Rooms": ", ".join(r.room_number for r in target_rooms),
+                "Total Seat Capacity": total_capacity,
+            },
+        )
+
+        return AssistantChatResponse(
+            reply=(
+                f"Exam schedule preview ready for {parsed['subject_code']} ({parsed['subject_name']}, {exam_type}/{exam_subdivision}): "
+                f"{len(matched_student_ids)} student(s) from {', '.join(matched_depts)} (Sec {', '.join(matched_sections)}) "
+                f"will be assigned to Room(s) {', '.join(r.room_number for r in target_rooms)} ({total_capacity} seats, {per_bench_label}) "
+                f"with automatic invigilator assignment. Click Confirm & Execute (or type 'proceed') to save."
+            ),
+            intent="SCHEDULE_EXAM",
+            engine_mode=engine_mode,
+            sections=[
+                AssistantDataSection(
+                    title="Examination & Student Scope",
+                    columns=["Code", "Subject", "Type", "Date", "Session", "Depts", "Sections", "Students"],
+                    rows=exam_rows,
+                ),
+                AssistantDataSection(
+                    title="Target Rooms & Capacity",
+                    columns=["Room", "Block", "Benches", "Usable Seats"],
+                    rows=room_rows,
+                ),
+            ],
+            pending_action=preview,
+        )
 
     def _handle_auto_allocate_preview(
         self, msg: str, current_user: User, engine_mode: str
@@ -2056,7 +2429,9 @@ class ExamCellChatbotService:
 
         payload = json.loads(proposal.payload_json or "{}")
         try:
-            if proposal.action_type == "AUTO_ALLOCATION":
+            if proposal.action_type == "SCHEDULE_EXAM":
+                result = self._execute_schedule_exam(payload)
+            elif proposal.action_type == "AUTO_ALLOCATION":
                 result = self._execute_auto_allocation(payload)
             elif proposal.action_type == "ADD_INVIGILATOR":
                 result = self._execute_add_invigilator(payload)
@@ -2129,6 +2504,105 @@ class ExamCellChatbotService:
                 "What is today's examination?",
             ],
         )
+
+    def _execute_schedule_exam(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        subject_code = str(payload["subject_code"]).strip()
+        subject_name = str(payload["subject_name"]).strip()
+        exam_type = str(payload.get("exam_type") or "MID").upper()
+        exam_subdivision = str(payload.get("exam_subdivision") or ("MID_1" if exam_type == "MID" else "REGULAR")).upper()
+        exam_date = str(payload["exam_date"]).strip()
+        session = str(payload.get("session") or "Morning (FN)").strip()
+        start_time = str(payload.get("start_time") or "10:00 AM").strip()
+        end_time = str(payload.get("end_time") or ("12:00 PM" if exam_type == "MID" else "01:00 PM")).strip()
+        semester = int(payload.get("semester") or 5)
+        student_ids = [int(sid) for sid in (payload.get("student_ids") or [])]
+        room_ids = [int(rid) for rid in (payload.get("room_ids") or [])]
+
+        valid_rooms = list(
+            self.db.execute(
+                select(Room).where(Room.id.in_(room_ids), Room.status == "AVAILABLE").order_by(Room.room_number)
+            )
+            .scalars()
+            .all()
+        )
+        if not valid_rooms:
+            raise ValueError("None of the selected rooms are currently AVAILABLE.")
+        valid_room_ids = [r.id for r in valid_rooms]
+
+        exam = self.db.execute(
+            select(Exam).where(
+                func.upper(Exam.subject_code) == subject_code.upper(),
+                Exam.exam_date == exam_date,
+                Exam.session == session,
+            )
+        ).scalar_one_or_none()
+
+        if not exam:
+            exam = Exam(
+                subject_code=subject_code,
+                subject_name=subject_name,
+                exam_type=exam_type,
+                exam_subdivision=exam_subdivision,
+                exam_date=exam_date,
+                start_time=start_time,
+                end_time=end_time,
+                session=session,
+                semester=semester,
+                status="SCHEDULED",
+                arrangement_direction="COLUMN_WISE",
+            )
+            self.db.add(exam)
+            self.db.flush()
+
+        existing_enrolled = set(
+            self.db.execute(
+                select(ExamStudent.student_id).where(ExamStudent.exam_id == exam.id)
+            )
+            .scalars()
+            .all()
+        )
+        for sid in student_ids:
+            if sid not in existing_enrolled:
+                self.db.add(ExamStudent(exam_id=exam.id, student_id=sid))
+                existing_enrolled.add(sid)
+        self.db.flush()
+
+        engine = SeatingEngine(self.db)
+        summary = engine.run_allocation(
+            exam_ids=[exam.id],
+            room_ids=valid_room_ids,
+            exam_type=exam.exam_type,
+            exam_subdivision=exam.exam_subdivision,
+            strategy="STRICT_ALTERNATE_BRANCH",
+            arrangement_direction="COLUMN_WISE",
+            auto_assign_invigilators=True,
+            shuffle_students=False,
+            dry_run=False,
+        )
+
+        invigilators_assigned = (
+            self.db.execute(
+                select(func.count(InvigilatorAllocation.id)).where(
+                    InvigilatorAllocation.exam_id == exam.id
+                )
+            ).scalar()
+            or 0
+        )
+        room_labels = ", ".join(r.room_number for r in valid_rooms)
+        return {
+            "target_type": "EXAM",
+            "target_id": str(exam.id),
+            "exam_id": exam.id,
+            "subject_code": exam.subject_code,
+            "total_students_allocated": summary.total_students_allocated,
+            "rooms_utilized": summary.rooms_utilized,
+            "invigilators_assigned": invigilators_assigned,
+            "message": (
+                f"Scheduled & Automated! {exam.subject_code} ({exam.exam_type}/{exam.exam_subdivision}) on {exam.exam_date} ({exam.session}): "
+                f"allocated {summary.total_students_allocated} student(s) across {summary.rooms_utilized} room(s) ({room_labels}) "
+                f"and assigned {invigilators_assigned} invigilator(s)."
+            ),
+        }
 
     def _execute_auto_allocation(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         exam_ids = payload.get("exam_ids") or []

@@ -174,7 +174,9 @@ export default function RootReportsPage() {
     if (!selectedExamId || rooms.length === 0) return;
     setIsBatchLoading(true);
     try {
-      const summary = await api.allocation.getSummary().catch(() => null);
+      const summary = await api.allocation
+        .getSummary(undefined, { exam_id: selectedExamId })
+        .catch(() => null);
       const occupancyMap = summary?.room_occupancy;
       const occupiedIds = occupancyMap
         ? rooms.filter((r) => (occupancyMap[r.id] || 0) > 0)
@@ -220,12 +222,12 @@ export default function RootReportsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
-        <div>
-          <div className="flex items-center gap-2.5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-black tracking-tight text-[#F3F4F6]">
               Reports &amp; Official Printouts
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-2xs">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-2xs whitespace-nowrap shrink-0">
               Live Database
             </span>
           </div>
@@ -234,53 +236,53 @@ export default function RootReportsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center md:justify-end gap-2.5 w-full md:w-auto shrink-0">
           {(activeReport === "ROOM" || activeReport === "DESK_SLIPS") && (
             <button
               type="button"
               onClick={handlePrintAllAllocatedRooms}
               disabled={isBatchLoading || !selectedExamId || rooms.length === 0}
-              className="apple-btn-secondary flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto disabled:opacity-50"
+              className="apple-btn-secondary h-10 flex items-center justify-center gap-2 px-4 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto whitespace-nowrap disabled:opacity-50"
             >
               {isBatchLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#D4B483]" />
+                <Loader2 className="h-4 w-4 animate-spin text-[#D4B483] shrink-0" />
               ) : (
-                <Printer className="h-4 w-4 text-[#D4B483]" />
+                <Printer className="h-4 w-4 text-[#D4B483] shrink-0" />
               )}
               <span>{isBatchLoading ? "Preparing Batch..." : "Print All Allocated Rooms"}</span>
             </button>
           )}
           <button
             onClick={handlePrint}
-            className="apple-btn-primary flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto"
+            className="apple-btn-primary h-10 flex items-center justify-center gap-2 px-5 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto whitespace-nowrap"
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4 shrink-0" />
             <span>Print Document</span>
           </button>
         </div>
       </div>
 
       {/* Selectors Bar */}
-      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-4 apple-glass-card p-4 sm:p-5 rounded-3xl print:hidden">
-        <div className="w-full sm:w-auto">
+      <div className="flex flex-col md:flex-row md:items-end gap-4 apple-glass-card p-4 sm:p-5 rounded-3xl print:hidden">
+        <div className="w-full md:flex-1 min-w-0">
           <label className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-tight block mb-1.5">
             Select Examination
           </label>
           <select
             value={selectedExamId || ""}
             onChange={(e) => setSelectedExamId(Number(e.target.value))}
-            className="w-full sm:w-auto px-3.5 py-2 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
+            className="w-full h-9 px-3.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
           >
             {exams.map((ex) => (
               <option key={ex.id} value={ex.id}>
-                {ex.subject_code} - {ex.subject_name} ({ex.exam_type || "MID"}-{ex.exam_subdivision || "1"})
+                {ex.subject_code} - {ex.subject_name} • {ex.exam_date} ({ex.session}) • {ex.exam_type || "MID"}-{ex.exam_subdivision || "1"}
               </option>
             ))}
           </select>
         </div>
 
         {activeReport !== "INVIGILATOR" && (
-          <div className="w-full sm:w-auto">
+          <div className="w-full md:w-auto shrink-0">
             <label className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-tight block mb-1.5">
               Select Room / Hall (← / → keys)
             </label>
@@ -291,14 +293,14 @@ export default function RootReportsPage() {
                 disabled={currentRoomIdx <= 0}
                 aria-label="Previous Room"
                 title="Previous Room (Left Arrow)"
-                className="p-2 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition"
+                className="h-9 w-9 flex items-center justify-center rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition shrink-0"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <select
                 value={selectedRoomId || ""}
                 onChange={(e) => setSelectedRoomId(Number(e.target.value))}
-                className="w-full sm:w-auto px-3.5 py-2 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
+                className="w-full md:w-auto h-9 px-3.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition min-w-0"
               >
                 {rooms.map((rm) => (
                   <option key={rm.id} value={rm.id}>
@@ -312,7 +314,7 @@ export default function RootReportsPage() {
                 disabled={currentRoomIdx < 0 || currentRoomIdx >= rooms.length - 1}
                 aria-label="Next Room"
                 title="Next Room (Right Arrow)"
-                className="p-2 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition"
+                className="h-9 w-9 flex items-center justify-center rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition shrink-0"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -326,7 +328,7 @@ export default function RootReportsPage() {
         <div className="apple-segmented-group p-1 rounded-2xl border border-[#2E333D] bg-[#232730]">
           <button
             onClick={() => setActiveReport("ROOM")}
-            className={`px-4 py-2 rounded-xl text-xs transition-all whitespace-nowrap ${
+            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
               activeReport === "ROOM"
                 ? "apple-segmented-item-active"
                 : "apple-segmented-item-inactive"
@@ -336,7 +338,7 @@ export default function RootReportsPage() {
           </button>
           <button
             onClick={() => setActiveReport("GRID")}
-            className={`px-4 py-2 rounded-xl text-xs transition-all whitespace-nowrap ${
+            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
               activeReport === "GRID"
                 ? "apple-segmented-item-active"
                 : "apple-segmented-item-inactive"
@@ -346,7 +348,7 @@ export default function RootReportsPage() {
           </button>
           <button
             onClick={() => setActiveReport("INVIGILATOR")}
-            className={`px-4 py-2 rounded-xl text-xs transition-all whitespace-nowrap ${
+            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
               activeReport === "INVIGILATOR"
                 ? "apple-segmented-item-active"
                 : "apple-segmented-item-inactive"
@@ -356,7 +358,7 @@ export default function RootReportsPage() {
           </button>
           <button
             onClick={() => setActiveReport("DESK_SLIPS")}
-            className={`px-4 py-2 rounded-xl text-xs transition-all whitespace-nowrap ${
+            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
               activeReport === "DESK_SLIPS"
                 ? "apple-segmented-item-active"
                 : "apple-segmented-item-inactive"
@@ -418,34 +420,34 @@ export default function RootReportsPage() {
               <table className="w-full min-w-[600px] text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b-2 border-[#2E333D] bg-[#232730] font-bold text-[#F3F4F6]">
-                    <th className="py-2.5 px-3 border border-[#2E333D]">Bench No</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D]">Seat</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D]">Roll Number</th>
+                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Bench No</th>
+                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Seat</th>
+                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Roll Number</th>
                     <th className="py-2.5 px-3 border border-[#2E333D]">Student Name</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D]">Branch</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D] text-center">Invigilator Sign</th>
+                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Branch</th>
+                    <th className="py-2.5 px-3 border border-[#2E333D] text-center whitespace-nowrap">Invigilator Sign</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2E333D]">
                   {doorNotice && doorNotice.students.length > 0 ? (
                     doorNotice.students.map((st, i) => (
                       <tr key={i} className="hover:bg-[#111318]">
-                        <td className="py-2 px-3 border border-[#2E333D] font-bold text-[#F3F4F6]">
+                        <td className="py-2 px-3 border border-[#2E333D] font-bold text-[#F3F4F6] whitespace-nowrap">
                           Bench {String(st.bench_number).padStart(2, "0")}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] font-mono">
+                        <td className="py-2 px-3 border border-[#2E333D] font-mono whitespace-nowrap">
                           Seat {String(st.seat_number).padStart(2, "0")}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] font-mono font-bold text-[#F3F4F6]">
+                        <td className="py-2 px-3 border border-[#2E333D] font-mono font-bold text-[#F3F4F6] whitespace-nowrap">
                           {st.roll_number}
                         </td>
                         <td className="py-2 px-3 border border-[#2E333D]">
                           {st.name}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] font-semibold text-[#D4B483]">
+                        <td className="py-2 px-3 border border-[#2E333D] font-semibold text-[#D4B483] whitespace-nowrap">
                           {st.department}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] text-center text-[#4B5563]">
+                        <td className="py-2 px-3 border border-[#2E333D] text-center text-[#4B5563] whitespace-nowrap">
                           ___________
                         </td>
                       </tr>
@@ -462,16 +464,16 @@ export default function RootReportsPage() {
             </div>
 
             {/* Signature Block */}
-            <div className="pt-8 flex flex-col sm:flex-row justify-between items-center sm:items-end gap-6 text-xs text-[#9CA3AF]">
-              <div className="text-center">
+            <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 justify-items-center text-xs text-[#9CA3AF]">
+              <div className="text-center w-48">
                 <div className="h-10"></div>
                 <div className="font-bold border-t border-slate-400 pt-1">Invigilator Signature</div>
               </div>
-              <div className="text-center">
+              <div className="text-center w-48">
                 <div className="h-10"></div>
                 <div className="font-bold border-t border-slate-400 pt-1">Chief Superintendent</div>
               </div>
-              <div className="text-center">
+              <div className="text-center w-48">
                 <div className="h-10"></div>
                 <div className="font-bold border-t border-slate-400 pt-1">
                   {doorNotice?.chief_superintendent_signature || "Controller of Examinations"}
@@ -536,22 +538,22 @@ export default function RootReportsPage() {
                 <thead>
                   <tr className="bg-[#232730] font-bold border-b border-[#2E333D]">
                     <th className="p-3">Faculty Name</th>
-                    <th className="p-3">Employee ID</th>
-                    <th className="p-3">Department</th>
-                    <th className="p-3">Assigned Duty</th>
-                    <th className="p-3">Faculty Signature</th>
+                    <th className="p-3 whitespace-nowrap">Employee ID</th>
+                    <th className="p-3 whitespace-nowrap">Department</th>
+                    <th className="p-3 whitespace-nowrap">Assigned Duty</th>
+                    <th className="p-3 text-center whitespace-nowrap">Faculty Signature</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2E333D]">
                   {invigilators.map((inv) => (
                     <tr key={inv.id}>
                       <td className="p-3 font-bold text-[#F3F4F6]">{inv.name}</td>
-                      <td className="p-3 font-mono">{inv.faculty_id}</td>
-                      <td className="p-3">{inv.department_code || "---"}</td>
-                      <td className="p-3 font-bold text-[#D4B483]">
+                      <td className="p-3 font-mono whitespace-nowrap">{inv.faculty_id}</td>
+                      <td className="p-3 whitespace-nowrap">{inv.department_code || "---"}</td>
+                      <td className="p-3 font-bold text-[#D4B483] whitespace-nowrap">
                         {inv.assigned_room ? inv.assigned_room : "---"}
                       </td>
-                      <td className="p-3 text-[#4B5563]">___________</td>
+                      <td className="p-3 text-[#4B5563] text-center whitespace-nowrap">___________</td>
                     </tr>
                   ))}
                 </tbody>
@@ -568,12 +570,12 @@ export default function RootReportsPage() {
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {doorNotice && doorNotice.students.length > 0 ? (
                 doorNotice.students.map((st, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-xl hover:border-[#D4B483] shadow-2xs space-y-1 text-center break-inside-avoid print:break-inside-avoid print:bg-white"
+                    className="p-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-xl hover:border-[#D4B483] shadow-2xs space-y-1 text-center break-inside-avoid print:break-inside-avoid print:bg-white min-w-0 flex flex-col justify-between"
                   >
                     <div className="text-[10px] font-bold text-[#6B7280]">
                       GKCE EXAM CELL

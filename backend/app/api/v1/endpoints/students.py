@@ -5,9 +5,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import select, or_, func
 from app.db.session import get_db
-from app.api.deps import require_role
+from app.api.deps import invalidate_auth_cache, require_role
+from app.core.cache import ttl_get, ttl_set
 from app.core.security import get_password_hash, generate_temp_password, validate_password_policy
 from app.core.upload_utils import (
+    ImportPreflightResponse,
+    build_export_response,
+    build_preflight_response,
     build_template_response,
     build_xlsx_bytes,
     build_xlsx_download_response,
@@ -16,11 +20,13 @@ from app.core.upload_utils import (
     clean_password_cell,
     coalesce_renamed_columns,
     escape_like_pattern,
+    find_missing_columns,
     has_formula_prefix,
     parse_semester_value,
     parse_tabular_upload,
     resolve_department_id,
     sanitize_csv_field,
+    validate_required_columns,
 )
 from app.models.user import User
 from app.models.academic import Student, Department
@@ -48,6 +54,11 @@ def list_students(
     List all students with optional filters for branch, semester, and search.
     Restricted to ROOT administrators.
     """
+    cache_key = f"read:students:list:{department_id}:{semester}:{search or ''}:{skip}:{limit}"
+    hit, cached = ttl_get(cache_key)
+    if hit:
+        return cached
+
     stmt = (
         select(Student, Department.code.label("department_code"))
         .outerjoin(Department, Department.id == Student.department_id)
@@ -69,7 +80,7 @@ def list_students(
     stmt = stmt.order_by(Student.roll_number, Student.id).offset(skip).limit(limit)
     rows = db.execute(stmt).all()
 
-    return [
+    result = [
         StudentResponse(
             id=s.id,
             roll_number=s.roll_number,
@@ -85,6 +96,8 @@ def list_students(
         )
         for s, dept_code in rows
     ]
+    ttl_set(cache_key, result, ttl_seconds=15.0)
+    return result
 
 
 @router.post("/", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
@@ -253,13 +266,13 @@ def export_student_credentials_xlsx(
 
 
 @router.get("/export")
-def export_students_xlsx(
-    format: Literal["xlsx"] = Query("xlsx"),
+def export_students(
+    format: Literal["xlsx", "csv", "json"] = Query("xlsx"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"])),
 ):
     """
-    Export the student roster as an Excel (.xlsx) spreadsheet (never includes passwords).
+    Export the student roster in Excel (.xlsx), CSV, or JSON format (never includes passwords).
     Restricted to ROOT administrators.
     """
     rows = db.execute(
@@ -267,8 +280,10 @@ def export_students_xlsx(
         .outerjoin(Department, Department.id == Student.department_id)
         .order_by(Student.roll_number, Student.id)
     ).all()
-    xlsx_bytes = build_xlsx_bytes(
+    return build_export_response(
+        fmt=format,
         sheet_name="Students",
+        filename_prefix="gkce_students_export",
         headers=["roll_number", "name", "department", "semester", "section", "academic_year", "email", "phone"],
         rows=[
             [
@@ -284,108 +299,92 @@ def export_students_xlsx(
             for s, dept_code in rows
         ],
     )
-    return build_xlsx_download_response(xlsx_bytes, "gkce_students_export.xlsx")
 
 
-@router.post("/import", response_model=StudentImportSummary)
-@router.post("/import-csv", response_model=StudentImportSummary)
-def import_students_from_file(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["ROOT"]))
+_STUDENT_WRAPPER_KEYS = ["students", "candidates", "records", "data", "items", "results"]
+_STUDENT_REQUIRED_COLUMNS = ["roll_number", "name"]
+_STUDENT_RECOMMENDED_COLUMNS = ["department", "semester", "email"]
+
+STUDENT_COL_MAPPING: Dict[str, str] = {
+    "roll": "roll_number",
+    "roll_no": "roll_number",
+    "rollno": "roll_number",
+    "roll_number": "roll_number",
+    "rollnumber": "roll_number",
+    "reg_no": "roll_number",
+    "regno": "roll_number",
+    "regd_no": "roll_number",
+    "registration_no": "roll_number",
+    "registration_number": "roll_number",
+    "registrationnumber": "roll_number",
+    "htno": "roll_number",
+    "ht_no": "roll_number",
+    "hall_ticket": "roll_number",
+    "hallticket": "roll_number",
+    "hall_ticket_no": "roll_number",
+    "hall_ticket_number": "roll_number",
+    "usn": "roll_number",
+    "student_id": "roll_number",
+    "studentid": "roll_number",
+    "candidate_id": "roll_number",
+    "name": "name",
+    "student_name": "name",
+    "studentname": "name",
+    "fullname": "name",
+    "full_name": "name",
+    "candidate_name": "name",
+    "candidatename": "name",
+    "dept": "department",
+    "dept_code": "department",
+    "deptcode": "department",
+    "dept_name": "department",
+    "department": "department",
+    "department_code": "department",
+    "departmentcode": "department",
+    "department_name": "department",
+    "branch": "department",
+    "branch_code": "department",
+    "branchcode": "department",
+    "branch_name": "department",
+    "sem": "semester",
+    "semester": "semester",
+    "sec": "section",
+    "section": "section",
+    "email": "email",
+    "email_id": "email",
+    "emailid": "email",
+    "email_address": "email",
+    "student_email": "email",
+    "mail": "email",
+    "phone": "phone",
+    "phone_no": "phone",
+    "phone_number": "phone",
+    "phonenumber": "phone",
+    "mobile": "phone",
+    "mobile_no": "phone",
+    "contact": "phone",
+    "academic_year": "academic_year",
+    "academicyear": "academic_year",
+    "acad_year": "academic_year",
+    "ay": "academic_year",
+    "batch": "academic_year",
+    "year": "academic_year",
+    "password": "password",
+    "temp_password": "password",
+    "temppassword": "password",
+    "initial_password": "password",
+    "initialpassword": "password",
+    "default_password": "password",
+    "pass": "password",
+}
+
+
+def _prepare_student_import(
+    df,
+    filename: str,
+    db: Session,
 ):
-    """
-    Bulk import students from CSV, Excel (.xlsx, .xls), or JSON file.
-    Generates unique random temporary passwords per student and returns credentials.
-    Restricted to ROOT administrators.
-    """
-    df = parse_tabular_upload(
-        file,
-        wrapper_keys=["students", "candidates", "records", "data", "items", "results"],
-        entity_label="candidate records",
-    )
-
-    if df.empty:
-        return StudentImportSummary(
-            total_records=0,
-            imported_count=0,
-            skipped_count=0,
-            errors=[],
-            total_errors=0,
-            credentials=[],
-        )
-
-    # Normalize varied column headers across CSV, Excel, and JSON and coalesce duplicate aliases
-    col_mapping = {
-        "roll": "roll_number",
-        "roll_no": "roll_number",
-        "rollno": "roll_number",
-        "roll_number": "roll_number",
-        "rollnumber": "roll_number",
-        "reg_no": "roll_number",
-        "regno": "roll_number",
-        "regd_no": "roll_number",
-        "registration_no": "roll_number",
-        "registration_number": "roll_number",
-        "registrationnumber": "roll_number",
-        "htno": "roll_number",
-        "ht_no": "roll_number",
-        "hall_ticket": "roll_number",
-        "hallticket": "roll_number",
-        "hall_ticket_no": "roll_number",
-        "hall_ticket_number": "roll_number",
-        "name": "name",
-        "student_name": "name",
-        "studentname": "name",
-        "fullname": "name",
-        "full_name": "name",
-        "candidate_name": "name",
-        "candidatename": "name",
-        "dept": "department",
-        "dept_code": "department",
-        "deptcode": "department",
-        "dept_name": "department",
-        "department": "department",
-        "department_code": "department",
-        "departmentcode": "department",
-        "branch": "department",
-        "branch_code": "department",
-        "branchcode": "department",
-        "branch_name": "department",
-        "sem": "semester",
-        "semester": "semester",
-        "sec": "section",
-        "section": "section",
-        "email": "email",
-        "email_id": "email",
-        "emailid": "email",
-        "email_address": "email",
-        "student_email": "email",
-        "mail": "email",
-        "phone": "phone",
-        "phone_no": "phone",
-        "phone_number": "phone",
-        "phonenumber": "phone",
-        "mobile": "phone",
-        "mobile_no": "phone",
-        "contact": "phone",
-        "academic_year": "academic_year",
-        "academicyear": "academic_year",
-        "acad_year": "academic_year",
-        "ay": "academic_year",
-        "batch": "academic_year",
-        "year": "academic_year",
-        "password": "password",
-        "temp_password": "password",
-        "temppassword": "password",
-        "initial_password": "password",
-        "initialpassword": "password",
-        "default_password": "password",
-        "pass": "password",
-    }
-    df = coalesce_renamed_columns(df, col_mapping)
-
-    total_records = len(df)
+    """Validate and normalize student import rows without mutating the database."""
     imported = 0
     skipped = 0
     errors: List[str] = []
@@ -446,7 +445,7 @@ def import_students_from_file(
     seen_emails = set()
     pending_students_data = []
     pending_raw_passwords = []
-    is_json_input = (file.filename or "").lower().endswith(".json")
+    is_json_input = filename.lower().endswith(".json")
     row_offset = 1 if is_json_input else 2
 
     for idx, row in df.iterrows():
@@ -551,6 +550,84 @@ def import_students_from_file(
             errors.append(f"Row {row_num}: Invalid row data.")
             skipped += 1
 
+    return imported, skipped, errors, credentials, pending_students_data, pending_raw_passwords
+
+
+@router.post("/import/validate", response_model=ImportPreflightResponse)
+def validate_student_import_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Pre-validate a student bulk import file (CSV, Excel, or JSON) without modifying the database.
+    Restricted to ROOT administrators.
+    """
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_STUDENT_WRAPPER_KEYS,
+        entity_label="candidate records",
+    )
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, STUDENT_COL_MAPPING)
+
+    missing_required = find_missing_columns(df, _STUDENT_REQUIRED_COLUMNS) if (not df.empty or len(df.columns) > 0) else []
+    row_errors: List[str] = []
+    if not df.empty and not missing_required:
+        _, _, row_errors, _, _, _ = _prepare_student_import(df, file.filename or "", db)
+
+    return build_preflight_response(
+        df=df,
+        required_cols=_STUDENT_REQUIRED_COLUMNS,
+        recommended_cols=_STUDENT_RECOMMENDED_COLUMNS,
+        col_mapping=STUDENT_COL_MAPPING,
+        row_errors=row_errors,
+    )
+
+
+@router.post("/import", response_model=StudentImportSummary)
+@router.post("/import-csv", response_model=StudentImportSummary)
+def import_students_from_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"]))
+):
+    """
+    Bulk import students from CSV, Excel (.xlsx, .xls), or JSON file.
+    Generates unique random temporary passwords per student and returns credentials.
+    Restricted to ROOT administrators.
+    """
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_STUDENT_WRAPPER_KEYS,
+        entity_label="candidate records",
+    )
+
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, STUDENT_COL_MAPPING)
+
+    validate_required_columns(
+        df,
+        required_cols=_STUDENT_REQUIRED_COLUMNS,
+        col_mapping=STUDENT_COL_MAPPING,
+        entity_label="students",
+    )
+
+    if df.empty:
+        return StudentImportSummary(
+            total_records=0,
+            imported_count=0,
+            skipped_count=0,
+            errors=[],
+            total_errors=0,
+            credentials=[],
+        )
+
+    total_records = len(df)
+    imported, skipped, errors, credentials, pending_students_data, pending_raw_passwords = _prepare_student_import(
+        df, file.filename or "", db
+    )
+
     if pending_students_data:
         try:
             # Hash unique per-student temporary passwords in parallel (rounds=10 keeps bulk import fast and strong)
@@ -648,5 +725,7 @@ def delete_student(
             db.delete(user)
 
     db.commit()
+    if user_id_to_delete:
+        invalidate_auth_cache(user_id_to_delete)
 
     return {"message": "Student and all associated records permanently deleted."}

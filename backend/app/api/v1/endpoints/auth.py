@@ -12,7 +12,7 @@ from app.core.security import (
     create_access_token,
     validate_password_policy,
 )
-from app.api.deps import get_current_user, authenticate_token_payload, reusable_oauth2
+from app.api.deps import get_current_user, authenticate_token_payload, invalidate_auth_cache, reusable_oauth2
 from app.models.user import User, RevokedToken, UserTokenInvalidation
 from app.models.academic import Student
 from app.schemas.auth import LoginRequest, ChangePasswordRequest, TokenResponse, UserResponse
@@ -187,9 +187,10 @@ def logout(
     token: Optional[str] = Depends(reusable_oauth2),
 ):
     """Revoke the current Bearer JWT so it cannot be reused after logout."""
-    user, token_payload = authenticate_token_payload(db, token)
+    user, token_payload = authenticate_token_payload(db, token, use_cache=False)
     _revoke_token_jti(db, user.id, token_payload)
     db.commit()
+    invalidate_auth_cache(user.id)
     return {"message": "Successfully logged out."}
 
 
@@ -200,7 +201,7 @@ def change_password(
     token: Optional[str] = Depends(reusable_oauth2),
 ):
     """Allow an authenticated user to change their password and revoke prior sessions."""
-    user, token_payload = authenticate_token_payload(db, token)
+    user, token_payload = authenticate_token_payload(db, token, use_cache=False)
 
     if not verify_password(payload.current_password, user.hashed_password):
         raise HTTPException(
@@ -233,6 +234,7 @@ def change_password(
         db.add(UserTokenInvalidation(user_id=user.id, revoked_before_ts=cutoff_ts, updated_at=now))
 
     db.commit()
+    invalidate_auth_cache(user.id)
     return {"message": "Password updated successfully. Please sign in again."}
 
 

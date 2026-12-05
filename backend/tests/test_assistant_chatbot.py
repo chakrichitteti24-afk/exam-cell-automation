@@ -524,3 +524,65 @@ def test_no_n_plus_one_queries_on_allocation_and_reports(isolated_client):
         assert query_count <= 15, f"Expected <= 15 SQL queries for allocation report, got {query_count}"
     finally:
         event.remove(bind_engine, "before_cursor_execute", count_queries)
+
+
+def test_schedule_exam_with_sections_rooms_and_mid_sem(isolated_client):
+    client, SessionMaker = isolated_client
+    root_headers = _login(client, "root@gkce.edu.in", "gkce@1234")
+
+    # 1. Schedule a MID-1 exam for CSE section A in Room 101 (preview first, no DB write yet)
+    preview_res = client.post(
+        "/api/v1/assistant/chat",
+        json={
+            "message": "Schedule MID-1 exam CS501 DBMS for CSE section A in Room 101 on 2026-12-20 morning"
+        },
+        headers=root_headers,
+    )
+    assert preview_res.status_code == 200
+    pdata = preview_res.json()
+    assert pdata["intent"] == "SCHEDULE_EXAM"
+    prop = pdata["pending_action"]
+    assert prop is not None
+    assert prop["action_type"] == "SCHEDULE_EXAM"
+    assert prop["can_confirm"] is True
+    assert prop["details"]["Target Rooms"] == "101"
+    assert "MID" in prop["details"]["Mode"]
+
+    # Confirm & execute -> creates exam, enrolls CSE students, allocates Room 101, assigns invigilator
+    confirm_res = client.post(
+        "/api/v1/assistant/confirm",
+        json={"proposal_id": prop["proposal_id"], "confirm": True},
+        headers=root_headers,
+    )
+    assert confirm_res.status_code == 200
+    cdata = confirm_res.json()
+    assert cdata["action_executed"] is True
+    assert cdata["intent"] == "SCHEDULE_EXAM_CONFIRMED"
+    assert cdata["execution_result"]["subject_code"] == "CS501"
+    assert cdata["execution_result"]["total_students_allocated"] == 4
+    assert cdata["execution_result"]["rooms_utilized"] == 1
+
+    # 2. Schedule a SEM exam across Room 101, 102 and confirm via natural-language 'proceed'
+    sem_prev = client.post(
+        "/api/v1/assistant/chat",
+        json={
+            "message": "Schedule sem regular exam EC502 Digital Signal Processing for ECE section A in rooms 101, 102 on 2026-12-22 afternoon"
+        },
+        headers=root_headers,
+    )
+    assert sem_prev.status_code == 200
+    assert sem_prev.json()["intent"] == "SCHEDULE_EXAM"
+    sem_prop = sem_prev.json()["pending_action"]
+    assert sem_prop is not None
+    assert "SEM" in sem_prop["details"]["Mode"]
+    assert "101, 102" == sem_prop["details"]["Target Rooms"]
+
+    proceed_res = client.post(
+        "/api/v1/assistant/chat",
+        json={"message": "proceed"},
+        headers=root_headers,
+    )
+    assert proceed_res.status_code == 200
+    assert proceed_res.json()["action_executed"] is True
+    assert proceed_res.json()["execution_result"]["subject_code"] == "EC502"
+    assert proceed_res.json()["execution_result"]["total_students_allocated"] == 5

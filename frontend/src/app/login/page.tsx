@@ -79,8 +79,8 @@ export default function LoginPage() {
             </div>
 
             <div className="pt-0.5">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#232730] border border-[#3F4756] text-[#D4B483]">
-                <ShieldCheck className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#232730] border border-[#3F4756] text-[#D4B483] whitespace-nowrap">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 3-Tier Role-Based Access Control
               </span>
             </div>
@@ -107,7 +107,7 @@ export default function LoginPage() {
                 Institutional Email or Student Roll Number
               </label>
               <div className="relative">
-                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
                 <input
                   type="text"
                   required
@@ -128,7 +128,7 @@ export default function LoginPage() {
                 Account Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
                 <input
                   type={showPassword ? "text" : "password"}
                   required
@@ -161,17 +161,17 @@ export default function LoginPage() {
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#111318] border-t-transparent" />
               ) : (
                 <>
-                  <KeyRound className="h-4 w-4" />
+                  <KeyRound className="h-4 w-4 shrink-0" />
                   <span>Authenticate &amp; Access Dashboard</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                 </>
               )}
             </button>
           </form>
 
           {/* Footer note */}
-          <div className="pt-1 flex items-center justify-center gap-2 text-[10px] text-[#6B7280]">
-            <Lock className="h-3 w-3 text-[#D4B483]" />
+          <div className="pt-1 flex items-center justify-center gap-2 text-[10px] text-[#6B7280] text-center">
+            <Lock className="h-3 w-3 shrink-0 text-[#D4B483]" />
             <span>Encrypted Session • Zero-Disclosure RBAC Guard</span>
           </div>
         </div>

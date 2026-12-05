@@ -52,11 +52,11 @@ export default function StudentLayout({
               </div>
 
               {/* Segmented Switcher (Desk Slip / Schedule) */}
-              <div className="apple-segmented-group p-1 rounded-xl border border-[#2E333D] bg-[#15171C] text-xs shrink-0 w-full sm:w-auto flex">
+              <div className="apple-segmented-group p-1 rounded-xl border border-[#2E333D] bg-[#15171C] text-xs shrink-0 w-full sm:w-auto flex overflow-x-auto no-scrollbar">
                 <Link
                   href="/student/dashboard"
                   className={cn(
-                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-colors touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
+                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-colors touch-target sm:touch-auto flex items-center justify-center min-h-[38px] whitespace-nowrap",
                     pathname === "/student/dashboard"
                       ? "apple-segmented-item-active"
                       : "apple-segmented-item-inactive"
@@ -67,7 +67,7 @@ export default function StudentLayout({
                 <Link
                   href="/student/exam"
                   className={cn(
-                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-colors touch-target sm:touch-auto flex items-center justify-center min-h-[38px]",
+                    "flex-1 sm:flex-initial px-4 py-1.5 rounded-lg font-semibold transition-colors touch-target sm:touch-auto flex items-center justify-center min-h-[38px] whitespace-nowrap",
                     pathname === "/student/exam"
                       ? "apple-segmented-item-active"
                       : "apple-segmented-item-inactive"

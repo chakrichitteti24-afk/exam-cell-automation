@@ -5,9 +5,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 from app.db.session import get_db
-from app.api.deps import require_role, get_current_user
+from app.api.deps import invalidate_auth_cache, require_role, get_current_user
+from app.core.cache import ttl_get, ttl_set
 from app.core.security import get_password_hash, generate_temp_password, validate_password_policy
 from app.core.upload_utils import (
+    ImportPreflightResponse,
+    build_export_response,
+    build_preflight_response,
     build_template_response,
     build_xlsx_bytes,
     build_xlsx_download_response,
@@ -15,10 +19,12 @@ from app.core.upload_utils import (
     clean_cell_str,
     clean_password_cell,
     coalesce_renamed_columns,
+    find_missing_columns,
     has_formula_prefix,
     parse_tabular_upload,
     resolve_department_id,
     sanitize_csv_field,
+    validate_required_columns,
 )
 from app.models.user import User
 from app.models.academic import Invigilator, Department, Student
@@ -39,32 +45,66 @@ router = APIRouter()
 
 @router.get("/", response_model=List[InvigilatorResponse])
 def list_invigilators(
+    exam_id: Optional[int] = None,
+    exam_date: Optional[str] = None,
+    session: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
 ):
     """
-    List faculty invigilators with their assigned duties.
+    List faculty invigilators with their assigned duties (optionally scoped to an exam session).
     Restricted to ROOT administrators.
     """
+    cache_key = f"read:invigilators:list:{exam_id}:{exam_date}:{session}"
+    hit, cached = ttl_get(cache_key)
+    if hit:
+        return cached
+
     inv_rows = db.execute(
         select(Invigilator, Department.code.label("department_code"))
         .outerjoin(Department, Department.id == Invigilator.department_id)
         .order_by(Invigilator.name)
     ).all()
 
+    scoped_exam_ids: Optional[List[int]] = None
+    if exam_id is not None or exam_date is not None or session is not None:
+        if exam_id is not None and exam_date is None and session is None:
+            base_ex = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
+            if base_ex:
+                scoped_exam_ids = list(
+                    db.execute(
+                        select(Exam.id).where(
+                            Exam.exam_date == base_ex.exam_date,
+                            Exam.session == base_ex.session,
+                        )
+                    ).scalars().all()
+                )
+            else:
+                scoped_exam_ids = [exam_id]
+        else:
+            ex_q = select(Exam.id)
+            if exam_date:
+                ex_q = ex_q.where(Exam.exam_date == exam_date)
+            if session:
+                ex_q = ex_q.where(Exam.session == session)
+            scoped_exam_ids = list(db.execute(ex_q).scalars().all())
+
     inv_ids = [inv.id for inv, _ in inv_rows]
     alloc_room_map = {}
-    if inv_ids:
-        alloc_rows = db.execute(
+    if inv_ids and (scoped_exam_ids is None or len(scoped_exam_ids) > 0):
+        alloc_stmt = (
             select(InvigilatorAllocation.invigilator_id, Room.room_number, Room.block)
             .join(Room, Room.id == InvigilatorAllocation.room_id)
             .where(InvigilatorAllocation.invigilator_id.in_(inv_ids))
-        ).all()
+        )
+        if scoped_exam_ids is not None:
+            alloc_stmt = alloc_stmt.where(InvigilatorAllocation.exam_id.in_(scoped_exam_ids))
+        alloc_rows = db.execute(alloc_stmt).all()
         for inv_id, r_num, block in alloc_rows:
             if inv_id not in alloc_room_map:
                 alloc_room_map[inv_id] = f"Room {r_num} ({block})"
 
-    return [
+    result = [
         InvigilatorResponse(
             id=inv.id,
             user_id=inv.user_id,
@@ -80,6 +120,8 @@ def list_invigilators(
         )
         for inv, dept_code in inv_rows
     ]
+    ttl_set(cache_key, result, ttl_seconds=15.0)
+    return result
 
 @router.post("/", response_model=InvigilatorResponse, status_code=status.HTTP_201_CREATED)
 def create_invigilator(
@@ -570,8 +612,11 @@ def delete_invigilator(
         if user:
             db.delete(user)
 
+    deleted_user_id = inv.user_id
     db.delete(inv)
     db.commit()
+    if deleted_user_id:
+        invalidate_auth_cache(deleted_user_id)
     return {"message": f"Invigilator '{inv.name}' ({inv.faculty_id}) and all duty assignments have been permanently removed."}
 
 _INVIGILATOR_TEMPLATE_SAMPLE_ROWS = [
@@ -634,13 +679,13 @@ def export_invigilator_credentials_xlsx(
 
 
 @router.get("/export")
-def export_invigilators_xlsx(
-    format: Literal["xlsx"] = Query("xlsx"),
+def export_invigilators(
+    format: Literal["xlsx", "csv", "json"] = Query("xlsx"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"])),
 ):
     """
-    Export the faculty invigilator roster as an Excel (.xlsx) spreadsheet (never includes passwords).
+    Export the faculty invigilator roster in Excel (.xlsx), CSV, or JSON format (never includes passwords).
     Restricted to ROOT administrators.
     """
     rows = db.execute(
@@ -648,8 +693,10 @@ def export_invigilators_xlsx(
         .outerjoin(Department, Department.id == Invigilator.department_id)
         .order_by(Invigilator.faculty_id, Invigilator.id)
     ).all()
-    xlsx_bytes = build_xlsx_bytes(
+    return build_export_response(
+        fmt=format,
         sheet_name="Invigilators",
+        filename_prefix="gkce_invigilators_export",
         headers=["faculty_id", "name", "department", "designation", "email", "phone", "subjects_handled"],
         rows=[
             [
@@ -664,104 +711,111 @@ def export_invigilators_xlsx(
             for inv, dept_code in rows
         ],
     )
-    return build_xlsx_download_response(xlsx_bytes, "gkce_invigilators_export.xlsx")
 
 
-@router.post("/import", response_model=InvigilatorImportSummary)
-def import_invigilators_from_file(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["ROOT"]))
+_INVIGILATOR_WRAPPER_KEYS = ["faculty", "invigilators", "teachers", "records", "data", "items", "results"]
+_INVIGILATOR_REQUIRED_COLUMNS = ["faculty_id", "name"]
+_INVIGILATOR_RECOMMENDED_COLUMNS = ["subjects_handled", "department", "email"]
+
+INVIGILATOR_COL_MAPPING: Dict[str, str] = {
+    "faculty_id": "faculty_id",
+    "facultyid": "faculty_id",
+    "fac_id": "faculty_id",
+    "faculty_no": "faculty_id",
+    "emp_id": "faculty_id",
+    "empid": "faculty_id",
+    "employee_id": "faculty_id",
+    "employeeid": "faculty_id",
+    "staff_id": "faculty_id",
+    "staff_no": "faculty_id",
+    "id": "faculty_id",
+    "name": "name",
+    "faculty_name": "name",
+    "facultyname": "name",
+    "invigilator_name": "name",
+    "staff_name": "name",
+    "teacher_name": "name",
+    "fullname": "name",
+    "full_name": "name",
+    "department": "department",
+    "dept": "department",
+    "dept_code": "department",
+    "deptcode": "department",
+    "dept_name": "department",
+    "department_code": "department",
+    "departmentcode": "department",
+    "department_name": "department",
+    "branch": "department",
+    "branch_code": "department",
+    "branchcode": "department",
+    "branch_name": "department",
+    "designation": "designation",
+    "desig": "designation",
+    "role": "designation",
+    "title": "designation",
+    "position": "designation",
+    "email": "email",
+    "email_id": "email",
+    "emailid": "email",
+    "email_address": "email",
+    "faculty_email": "email",
+    "staff_email": "email",
+    "mail": "email",
+    "phone": "phone",
+    "phone_no": "phone",
+    "phone_number": "phone",
+    "phonenumber": "phone",
+    "mobile": "phone",
+    "mobile_no": "phone",
+    "mobile_number": "phone",
+    "contact": "phone",
+    "contact_no": "phone",
+    "subjects_handled": "subjects_handled",
+    "subjectshandled": "subjects_handled",
+    "subjects": "subjects_handled",
+    "subject": "subjects_handled",
+    "courses": "subjects_handled",
+    "papers": "subjects_handled",
+    "subject_handling": "subjects_handled",
+    "subjecthandling": "subjects_handled",
+    "subject_handling_name": "subjects_handled",
+    "subjecthandlingname": "subjects_handled",
+    "subjects_handling": "subjects_handled",
+    "subject_name": "subjects_handled",
+    "subjectname": "subjects_handled",
+    "subject_code": "subjects_handled",
+    "subjectcode": "subjects_handled",
+    "handling_subjects": "subjects_handled",
+    "teaching_subjects": "subjects_handled",
+    "subjects_taught": "subjects_handled",
+    "password": "password",
+    "temp_password": "password",
+    "temppassword": "password",
+    "initial_password": "password",
+    "initialpassword": "password",
+    "default_password": "password",
+    "pass": "password",
+}
+
+
+def _prepare_invigilator_import(
+    df,
+    filename: str,
+    db: Session,
+    require_subjects: bool = False,
 ):
-    """
-    Bulk import faculty invigilators from JSON, Excel (.xlsx, .xls), or CSV (.csv).
-    Supports optional 'password' values (validated against password policy) or generates
-    unique random temporary passwords per invigilator.
-    Restricted to ROOT administrators.
-    """
-    df = parse_tabular_upload(
-        file,
-        wrapper_keys=["faculty", "invigilators", "teachers", "records", "data", "items", "results"],
-        entity_label="faculty records",
-    )
-
-    if df.empty:
-        return InvigilatorImportSummary(
-            total_records=0,
-            imported_count=0,
-            skipped_count=0,
-            errors=[],
-            total_errors=0,
-            credentials=[],
-        )
-
-    col_mapping = {
-        "faculty_id": "faculty_id",
-        "facultyid": "faculty_id",
-        "fac_id": "faculty_id",
-        "emp_id": "faculty_id",
-        "empid": "faculty_id",
-        "employee_id": "faculty_id",
-        "employeeid": "faculty_id",
-        "staff_id": "faculty_id",
-        "id": "faculty_id",
-        "name": "name",
-        "faculty_name": "name",
-        "facultyname": "name",
-        "invigilator_name": "name",
-        "fullname": "name",
-        "full_name": "name",
-        "department": "department",
-        "dept": "department",
-        "dept_code": "department",
-        "deptcode": "department",
-        "dept_name": "department",
-        "department_code": "department",
-        "branch": "department",
-        "branch_code": "department",
-        "designation": "designation",
-        "desig": "designation",
-        "role": "designation",
-        "title": "designation",
-        "position": "designation",
-        "email": "email",
-        "email_id": "email",
-        "emailid": "email",
-        "email_address": "email",
-        "mail": "email",
-        "phone": "phone",
-        "phone_no": "phone",
-        "phone_number": "phone",
-        "mobile": "phone",
-        "mobile_no": "phone",
-        "contact": "phone",
-        "subjects_handled": "subjects_handled",
-        "subjectshandled": "subjects_handled",
-        "subjects": "subjects_handled",
-        "subject": "subjects_handled",
-        "courses": "subjects_handled",
-        "papers": "subjects_handled",
-        "password": "password",
-        "temp_password": "password",
-        "temppassword": "password",
-        "initial_password": "password",
-        "initialpassword": "password",
-        "default_password": "password",
-        "pass": "password",
-    }
-    df = coalesce_renamed_columns(df, col_mapping)
-
+    """Validate and normalize invigilator import rows without mutating the database."""
     depts = db.execute(select(Department)).scalars().all()
     dept_map: Dict[str, int] = {}
     for d in depts:
         dept_map[d.code.strip().upper()] = d.id
         dept_map[d.name.strip().upper()] = d.id
 
-    total_records = len(df)
     imported = 0
     skipped = 0
     errors: List[str] = []
     credentials = []
+    blank_subjects_count = 0
 
     candidate_fids_lower: List[str] = []
     candidate_emails_lower: List[str] = []
@@ -811,7 +865,7 @@ def import_invigilators_from_file(
     seen_emails = set()
     pending_inv_data = []
     pending_raw_passwords = []
-    is_json_input = (file.filename or "").lower().endswith(".json")
+    is_json_input = filename.lower().endswith(".json")
     row_offset = 1 if is_json_input else 2
 
     for idx, row in df.iterrows():
@@ -828,6 +882,14 @@ def import_invigilators_from_file(
                 skipped += 1
                 errors.append(f"Row {row_num}: Faculty ID '{f_id_raw}' contains disallowed prefix — skipped.")
                 continue
+
+            subjects_raw = clean_cell_str(row.get("subjects_handled", ""), default="")
+            if not subjects_raw:
+                blank_subjects_count += 1
+                if require_subjects:
+                    skipped += 1
+                    errors.append(f"Row {row_num}: Missing required 'subjects_handled' — skipped.")
+                    continue
 
             f_id = f_id_raw
             f_id_lower = f_id.lower()
@@ -865,9 +927,7 @@ def import_invigilators_from_file(
             ph = sanitize_csv_field(
                 clean_cell_str(row.get("phone", "+91 98765 43210"), default="+91 98765 43210")
             )[:50]
-            subjects_handled = sanitize_csv_field(
-                clean_cell_str(row.get("subjects_handled", ""), default="")
-            )[:255]
+            subjects_handled = sanitize_csv_field(subjects_raw)[:255]
 
             if f_id_lower in existing_fac_ids or f_id_lower in seen_fids:
                 skipped += 1
@@ -912,6 +972,107 @@ def import_invigilators_from_file(
         except Exception:
             errors.append(f"Row {row_num}: Invalid row data.")
             skipped += 1
+
+    return imported, skipped, errors, credentials, pending_inv_data, pending_raw_passwords, blank_subjects_count
+
+
+@router.post("/import/validate", response_model=ImportPreflightResponse)
+def validate_invigilator_import_file(
+    require_subjects: bool = Query(False),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Pre-validate a faculty invigilator bulk import file without modifying the database.
+    Set require_subjects=true to enforce non-empty subjects_handled/subject_handling column and cells.
+    Restricted to ROOT administrators.
+    """
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_INVIGILATOR_WRAPPER_KEYS,
+        entity_label="faculty records",
+    )
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, INVIGILATOR_COL_MAPPING)
+
+    req_cols = (
+        ["faculty_id", "name", "subjects_handled"]
+        if require_subjects
+        else _INVIGILATOR_REQUIRED_COLUMNS
+    )
+    rec_cols = (
+        ["department", "email"]
+        if require_subjects
+        else _INVIGILATOR_RECOMMENDED_COLUMNS
+    )
+    missing_required = find_missing_columns(df, req_cols) if (not df.empty or len(df.columns) > 0) else []
+    row_errors: List[str] = []
+    warnings: List[str] = []
+    if not df.empty and not missing_required:
+        _, _, row_errors, _, _, _, blank_subjects_count = _prepare_invigilator_import(
+            df,
+            file.filename or "",
+            db,
+            require_subjects=require_subjects,
+        )
+        if not require_subjects and "subjects_handled" in df.columns and blank_subjects_count > 0:
+            warnings.append(
+                f"{blank_subjects_count} row(s) have blank 'subjects_handled'; conflict-of-interest checks will treat them as teaching no subjects."
+            )
+
+    return build_preflight_response(
+        df=df,
+        required_cols=req_cols,
+        recommended_cols=rec_cols,
+        col_mapping=INVIGILATOR_COL_MAPPING,
+        row_errors=row_errors,
+        warnings=warnings,
+    )
+
+
+@router.post("/import", response_model=InvigilatorImportSummary)
+def import_invigilators_from_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"]))
+):
+    """
+    Bulk import faculty invigilators from JSON, Excel (.xlsx, .xls), or CSV (.csv).
+    Supports optional 'password' values (validated against password policy) or generates
+    unique random temporary passwords per invigilator.
+    Restricted to ROOT administrators.
+    """
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_INVIGILATOR_WRAPPER_KEYS,
+        entity_label="faculty records",
+    )
+
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, INVIGILATOR_COL_MAPPING)
+
+    validate_required_columns(
+        df,
+        required_cols=_INVIGILATOR_REQUIRED_COLUMNS,
+        col_mapping=INVIGILATOR_COL_MAPPING,
+        entity_label="invigilators",
+    )
+
+    if df.empty:
+        return InvigilatorImportSummary(
+            total_records=0,
+            imported_count=0,
+            skipped_count=0,
+            errors=[],
+            total_errors=0,
+            credentials=[],
+        )
+
+    total_records = len(df)
+    imported, skipped, errors, credentials, pending_inv_data, pending_raw_passwords, _ = _prepare_invigilator_import(
+        df, file.filename or "", db, require_subjects=False
+    )
 
     if pending_inv_data:
         try:

@@ -7,13 +7,13 @@ import {
   X,
   CheckCircle2,
   Printer,
-  Filter,
   ArrowLeftRight,
   Maximize2,
   Minimize2,
   FileSpreadsheet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { triggerBlobDownload } from "@/components/import/BulkImportModal";
 
 interface RoomSeatingGridProps {
   matrix: RoomSeatingMatrix;
@@ -252,9 +252,9 @@ const BenchRow = React.memo(function BenchRow({
                     )}
                     title={`${seat1.studentName} (${seat1.studentRoll}) - ${seat1.departmentCode}`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-mono text-[#9CA3AF] print:text-slate-700 print:font-bold">Seat A</span>
-                      <span className={cn("text-[8px] font-bold px-1 rounded print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat1Theme.badge)}>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[9px] font-mono text-[#9CA3AF] shrink-0 print:text-slate-700 print:font-bold">Seat A</span>
+                      <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat1Theme.badge)}>
                         {seat1.departmentCode}
                       </span>
                     </div>
@@ -334,9 +334,9 @@ const BenchRow = React.memo(function BenchRow({
                     )}
                     title={`${seat2.studentName} (${seat2.studentRoll}) - ${seat2.departmentCode}`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-mono text-[#9CA3AF] print:text-slate-700 print:font-bold">Seat B</span>
-                      <span className={cn("text-[8px] font-bold px-1 rounded print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat2Theme.badge)}>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[9px] font-mono text-[#9CA3AF] shrink-0 print:text-slate-700 print:font-bold">Seat B</span>
+                      <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat2Theme.badge)}>
                         {seat2.departmentCode}
                       </span>
                     </div>
@@ -433,7 +433,6 @@ function RoomSeatingGridInner({
     seatPosition: "A" | "B";
     departmentCode: string;
   } | null>(null);
-  const [isSwapping, setIsSwapping] = useState(false);
   const [swapSuccessMessage, setSwapSuccessMessage] = useState<string | null>(null);
   const [recentUpdatedSeats, setRecentUpdatedSeats] = useState<string[]>([]);
   const recentTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
@@ -764,7 +763,6 @@ function RoomSeatingGridInner({
           return;
         }
 
-        setIsSwapping(true);
         try {
           if (onSwapSeatsRef.current) {
             await onSwapSeatsRef.current(currentSwapSource.seatId, seatNumericId);
@@ -782,7 +780,6 @@ function RoomSeatingGridInner({
         } catch (err: unknown) {
           window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Seat swap failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
         } finally {
-          setIsSwapping(false);
           setSwapSourceSeat(null);
         }
       }
@@ -798,9 +795,10 @@ function RoomSeatingGridInner({
 
   // Export CSV Roster
   const handleExportCSV = () => {
-    const sanitizeCsv = (val: string) => {
+    const sanitizeCsvCell = (val: string) => {
       const s = String(val ?? "");
-      return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      const safe = /^(?:[\t\r\n ]*[=+\-@]|[\t\r\n])/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
     };
 
     const rows = [
@@ -810,40 +808,37 @@ function RoomSeatingGridInner({
     matrix.benches.forEach((bench) => {
       if (bench.seat1) {
         rows.push([
-          sanitizeCsv(matrix.roomNumber),
-          sanitizeCsv(matrix.block),
+          matrix.roomNumber,
+          matrix.block,
           String(bench.benchNumber),
           "A (Left)",
-          sanitizeCsv(bench.seat1.studentRoll),
-          sanitizeCsv(bench.seat1.studentName),
-          sanitizeCsv(bench.seat1.departmentCode),
+          bench.seat1.studentRoll,
+          bench.seat1.studentName,
+          bench.seat1.departmentCode,
           bench.seat1.isPresent !== false ? "PRESENT" : "ABSENT",
         ]);
       }
       if (bench.seat2 && !bench.isSemSingleSeater && !isSemExam) {
         rows.push([
-          sanitizeCsv(matrix.roomNumber),
-          sanitizeCsv(matrix.block),
+          matrix.roomNumber,
+          matrix.block,
           String(bench.benchNumber),
           "B (Right)",
-          sanitizeCsv(bench.seat2.studentRoll),
-          sanitizeCsv(bench.seat2.studentName),
-          sanitizeCsv(bench.seat2.departmentCode),
+          bench.seat2.studentRoll,
+          bench.seat2.studentName,
+          bench.seat2.departmentCode,
           bench.seat2.isPresent !== false ? "PRESENT" : "ABSENT",
         ]);
       }
     });
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Room_${matrix.roomNumber}_Seating_Chart.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const csvBody = rows
+      .map((r) => r.map((cell) => sanitizeCsvCell(cell)).join(","))
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + csvBody], {
+      type: "text/csv;charset=utf-8;",
+    });
+    triggerBlobDownload(blob, `Room_${matrix.roomNumber}_Seating_Chart.csv`);
   };
 
   return (
@@ -912,7 +907,7 @@ function RoomSeatingGridInner({
               </span>
               <span
                 className={cn(
-                  "px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                  "px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap",
                   isSemExam
                     ? "bg-[#262130] text-[#D8B4FE] border-[#554869]"
                     : "bg-[#1E293B] text-[#93C5FD] border-[#475569]"
@@ -922,15 +917,15 @@ function RoomSeatingGridInner({
                   ? `Semester Mode • 1 Student/Bench (${maxCapacity} Capacity)`
                   : `Mid Exam Mode • ${seatsPerBench} Students/Bench (${maxCapacity} Capacity)`}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] flex items-center gap-1">
-                <CheckCircle2 className="h-3 w-3 text-[#86EFAC]" />
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] inline-flex items-center gap-1 whitespace-nowrap">
+                <CheckCircle2 className="h-3 w-3 text-[#86EFAC] shrink-0" />
                 {sameBranchCount === 0 ? "100% Collision-Free Mixing" : `${sameBranchCount} Branch Collisions`}
               </span>
             </div>
 
-            <h2 className="text-xl font-bold mt-2 text-[#F3F4F6] tracking-tight flex items-center gap-2">
+            <h2 className="text-xl font-bold mt-2 text-[#F3F4F6] tracking-tight flex flex-wrap items-center gap-2">
               <span>2D Seating Layout (BookMyShow Style Grid)</span>
-              <span className="text-xs px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756] font-mono">
+              <span className="text-xs px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756] font-mono whitespace-nowrap">
                 {totalBenches} Benches · {gridCols}×{gridRowCount} Grid
               </span>
             </h2>
@@ -942,27 +937,27 @@ function RoomSeatingGridInner({
           </div>
 
           {/* Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleExportCSV}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#F3F4F6] border border-[#3F4756] text-xs font-semibold transition"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#F3F4F6] border border-[#3F4756] text-xs font-semibold transition whitespace-nowrap"
             >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-[#86EFAC]" />
+              <FileSpreadsheet className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
               <span>Export CSV</span>
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#F3F4F6] border border-[#3F4756] text-xs font-semibold transition"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#F3F4F6] border border-[#3F4756] text-xs font-semibold transition whitespace-nowrap"
             >
-              <Printer className="h-3.5 w-3.5 text-[#93C5FD]" />
+              <Printer className="h-3.5 w-3.5 text-[#93C5FD] shrink-0" />
               <span>Print Chart</span>
             </button>
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
-              className="p-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#9CA3AF] hover:text-[#F3F4F6] border border-[#3F4756] transition"
+              className="p-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#9CA3AF] hover:text-[#F3F4F6] border border-[#3F4756] transition shrink-0"
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Radar"}
             >
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
@@ -973,8 +968,8 @@ function RoomSeatingGridInner({
         {/* Swap Mode Notification Banner */}
         {allowManualOverride && (
           <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] text-xs flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ArrowLeftRight className="h-4 w-4 text-[#D4B483]" />
+            <div className="flex items-center gap-2 min-w-0">
+              <ArrowLeftRight className="h-4 w-4 text-[#D4B483] shrink-0" />
               {swapSourceSeat ? (
                 <span>
                   <strong className="text-[#D4B483]">Swap Mode Active:</strong> Selected{" "}
@@ -991,7 +986,7 @@ function RoomSeatingGridInner({
               <button
                 type="button"
                 onClick={() => setSwapSourceSeat(null)}
-                className="px-2.5 py-1 rounded-lg bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] text-xs font-semibold hover:bg-[#7F1D1D] hover:text-white transition"
+                className="px-2.5 py-1 rounded-lg bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] text-xs font-semibold hover:bg-[#7F1D1D] hover:text-white transition shrink-0 whitespace-nowrap"
               >
                 Cancel Selection
               </button>
@@ -1010,7 +1005,7 @@ function RoomSeatingGridInner({
         {/* Search & Department Filters */}
         <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[#2E333D]">
           <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9CA3AF]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9CA3AF]" />
             <input
               type="text"
               placeholder="Search Roll No or Name..."
@@ -1034,7 +1029,7 @@ function RoomSeatingGridInner({
               type="button"
               onClick={() => setSelectedDeptFilter("ALL")}
               className={cn(
-                "px-2.5 py-1 rounded-lg text-xs font-semibold transition border",
+                "px-2.5 py-1 rounded-lg text-xs font-semibold transition border whitespace-nowrap",
                 selectedDeptFilter === "ALL"
                   ? "bg-[#D4B483] text-[#111318] border-[#D4B483]"
                   : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:border-[#3F4756]"
@@ -1051,13 +1046,13 @@ function RoomSeatingGridInner({
                   type="button"
                   onClick={() => setSelectedDeptFilter(isSelected ? "ALL" : dept)}
                   className={cn(
-                    "px-2.5 py-1 rounded-lg text-xs font-semibold transition border flex items-center gap-1.5",
+                    "px-2.5 py-1 rounded-lg text-xs font-semibold transition border flex items-center gap-1.5 whitespace-nowrap",
                     isSelected
                       ? `${theme.badge} ring-1 ring-[#D4B483]`
                       : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:border-[#3F4756]"
                   )}
                 >
-                  <span className={cn("h-1.5 w-1.5 rounded-full", theme.dot)} />
+                  <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", theme.dot)} />
                   <span>{dept}</span>
                   <span className="font-mono text-[10px] opacity-75">({count})</span>
                 </button>
@@ -1066,12 +1061,12 @@ function RoomSeatingGridInner({
           </div>
 
           {/* Attendance Filter */}
-          <div className="flex items-center gap-1 bg-[#111318] p-0.5 rounded-xl border border-[#2E333D] text-xs">
+          <div className="flex flex-wrap items-center gap-1 bg-[#111318] p-0.5 rounded-xl border border-[#2E333D] text-xs">
             <button
               type="button"
               onClick={() => setAttendanceFilter("ALL")}
               className={cn(
-                "px-2 py-1 rounded-lg font-semibold transition",
+                "px-2 py-1 rounded-lg font-semibold transition whitespace-nowrap",
                 attendanceFilter === "ALL" ? "bg-[#232730] text-[#F3F4F6]" : "text-[#9CA3AF] hover:text-[#F3F4F6]"
               )}
             >
@@ -1081,7 +1076,7 @@ function RoomSeatingGridInner({
               type="button"
               onClick={() => setAttendanceFilter("PRESENT")}
               className={cn(
-                "px-2 py-1 rounded-lg font-semibold transition",
+                "px-2 py-1 rounded-lg font-semibold transition whitespace-nowrap",
                 attendanceFilter === "PRESENT" ? "bg-[#1C2D27] text-[#86EFAC]" : "text-[#9CA3AF] hover:text-[#86EFAC]"
               )}
             >
@@ -1091,7 +1086,7 @@ function RoomSeatingGridInner({
               type="button"
               onClick={() => setAttendanceFilter("ABSENT")}
               className={cn(
-                "px-2 py-1 rounded-lg font-semibold transition",
+                "px-2 py-1 rounded-lg font-semibold transition whitespace-nowrap",
                 attendanceFilter === "ABSENT" ? "bg-[#2F1F21] text-[#FDA4AF]" : "text-[#9CA3AF] hover:text-[#FDA4AF]"
               )}
             >
@@ -1267,12 +1262,12 @@ function RoomSeatingGridInner({
             className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
                   Candidate Dossier
                 </span>
-                <h3 className="text-lg font-bold text-[#F3F4F6] mt-1">
+                <h3 className="text-lg font-bold text-[#F3F4F6] mt-1 truncate">
                   {selectedStudent.studentName}
                 </h3>
                 <p className="text-xs font-mono text-[#D4B483]">
@@ -1282,7 +1277,7 @@ function RoomSeatingGridInner({
               <button
                 type="button"
                 onClick={() => setSelectedStudent(null)}
-                className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730]"
+                className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1312,21 +1307,21 @@ function RoomSeatingGridInner({
             {selectedBenchPartner && (
               <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] text-xs">
                 <span className="text-[#9CA3AF] text-[10px] block">Bench Partner (Cross-Branch)</span>
-                <div className="flex items-center justify-between mt-1">
-                  <div>
-                    <strong className="text-[#F3F4F6]">{selectedBenchPartner.studentName}</strong>
+                <div className="flex items-center justify-between gap-3 mt-1">
+                  <div className="min-w-0 flex-1">
+                    <strong className="text-[#F3F4F6] block truncate">{selectedBenchPartner.studentName}</strong>
                     <span className="text-xs font-mono text-[#9CA3AF] block">
                       {selectedBenchPartner.studentRoll}
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#1E293B] text-[#93C5FD] border border-[#475569]">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#1E293B] text-[#93C5FD] border border-[#475569] shrink-0 whitespace-nowrap">
                     {selectedBenchPartner.departmentCode}
                   </span>
                 </div>
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <span className="text-xs text-[#9CA3AF]">
                 Attendance:{" "}
                 <strong className={selectedStudent.isPresent !== false ? "text-[#86EFAC]" : "text-[#FDA4AF]"}>
@@ -1336,7 +1331,7 @@ function RoomSeatingGridInner({
               <button
                 type="button"
                 onClick={(e) => handleToggleAttendance(e, selectedStudent)}
-                className="px-3 py-1.5 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-xs font-semibold text-[#F3F4F6] border border-[#3F4756] transition"
+                className="px-3 py-1.5 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-xs font-semibold text-[#F3F4F6] border border-[#3F4756] transition whitespace-nowrap"
               >
                 Toggle Attendance
               </button>

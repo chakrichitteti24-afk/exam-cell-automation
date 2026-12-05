@@ -217,7 +217,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                           item.action?.onClick();
                           dismissToast(item.id);
                         }}
-                        className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${style.actionBtn}`}
+                        className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap ${style.actionBtn}`}
                       >
                         {item.action.label}
                       </button>

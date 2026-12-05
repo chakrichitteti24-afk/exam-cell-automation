@@ -42,11 +42,11 @@ export default function StudentExamPage() {
   return (
     <div className="space-y-6 text-[#F3F4F6]">
       <div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold tracking-tight text-[#F3F4F6]">
             Examination Timetable &amp; Duty Hall Schedule
           </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
             Registered Courses
           </span>
         </div>
@@ -68,12 +68,12 @@ export default function StudentExamPage() {
                 key={slip.exam_id}
                 className="bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-5 sm:p-6 space-y-4 shadow-md"
               >
-                <div className="flex items-center justify-between">
-                  <span className="px-3 py-1 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] text-xs font-mono font-bold uppercase">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="px-3 py-1 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] text-xs font-mono font-bold uppercase whitespace-nowrap">
                     {slip.subject_code} • Active Exam
                   </span>
-                  <span className="text-xs font-bold text-[#86EFAC] flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C2D27] border border-[#3B5E52]">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#86EFAC]" />
+                  <span className="text-xs font-bold text-[#86EFAC] flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C2D27] border border-[#3B5E52] whitespace-nowrap">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
                     <span>Seating Allocated</span>
                   </span>
                 </div>
@@ -84,21 +84,21 @@ export default function StudentExamPage() {
                   <div className="p-3 rounded-xl bg-[#111318] border border-[#2E333D]">
                     <span className="text-[#9CA3AF] text-[10px] font-semibold uppercase tracking-tight">Date</span>
                     <p className="font-bold text-[#F3F4F6] mt-0.5 flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-[#D4B483]" />
+                      <Calendar className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                       <span>{slip.exam_date}</span>
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-[#111318] border border-[#2E333D]">
                     <span className="text-[#9CA3AF] text-[10px] font-semibold uppercase tracking-tight">Session Timing</span>
                     <p className="font-bold text-[#F3F4F6] mt-0.5 flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5 text-[#D4B483]" />
+                      <Clock className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                       <span>{slip.time_slot}</span>
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756]">
                     <span className="text-[#D4B483] text-[10px] font-bold uppercase tracking-tight">Assigned Hall</span>
                     <p className="font-bold text-[#F3F4F6] mt-0.5 flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-[#D4B483]" />
+                      <MapPin className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                       <span>Room {slip.room_number} ({slip.block})</span>
                     </p>
                   </div>
@@ -143,12 +143,12 @@ export default function StudentExamPage() {
                   key={exam.id}
                   className="rounded-2xl border border-[#6B5335] bg-[#2E261B]/50 p-5 space-y-3"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="px-2.5 py-0.5 rounded-lg bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] text-[10px] font-mono font-bold uppercase">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] text-[10px] font-mono font-bold uppercase whitespace-nowrap">
                       {exam.subject_code} • Scheduled
                     </span>
-                    <span className="text-xs font-bold text-[#FCD34D] flex items-center gap-1">
-                      <Hourglass className="h-3.5 w-3.5" /> Awaiting Seat Allocation
+                    <span className="text-xs font-bold text-[#FCD34D] flex items-center gap-1 whitespace-nowrap">
+                      <Hourglass className="h-3.5 w-3.5 shrink-0" /> Awaiting Seat Allocation
                     </span>
                   </div>
                   <h3 className="text-base font-bold text-[#F3F4F6]">{exam.subject_name}</h3>
@@ -179,24 +179,24 @@ export default function StudentExamPage() {
                     key={exam.id}
                     className="rounded-2xl border border-[#2E333D] bg-[#1A1D24] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono font-bold text-[#D4B483]">{exam.subject_code}</span>
                         <span className="font-bold text-[#F3F4F6]">{exam.subject_name}</span>
                       </div>
-                      <div className="text-[#9CA3AF] text-[11px] mt-1 flex items-center gap-3">
+                      <div className="text-[#9CA3AF] text-[11px] mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span>Date: {exam.exam_date}</span>
                         <span>Session: {exam.start_time} - {exam.end_time}</span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
                       {allocatedExamIds.has(exam.id) && (
-                        <span className="text-[10px] font-bold text-[#86EFAC] flex items-center gap-1">
-                          <CheckCircle2 className="h-3 w-3" /> Allocated
+                        <span className="text-[10px] font-bold text-[#86EFAC] flex items-center gap-1 whitespace-nowrap">
+                          <CheckCircle2 className="h-3 w-3 shrink-0" /> Allocated
                         </span>
                       )}
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
                         exam.status === "ACTIVE"
                           ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
                           : "bg-[#232730] text-[#9CA3AF] border-[#3F4756]"

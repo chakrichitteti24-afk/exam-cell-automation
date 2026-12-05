@@ -69,7 +69,7 @@ export function Navbar({
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/95 backdrop-blur-xl border-b border-[#2E333D] print:hidden transition-colors duration-200">
+      <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/95 backdrop-blur-md border-b border-[#2E333D] print:hidden transition-colors duration-200">
       {/* Container dynamically constrained to max-w-7xl for standalone views and edge-to-edge for sidebar views */}
       <div
         className={cn(
@@ -112,7 +112,7 @@ export function Navbar({
                   <span className="sm:hidden">GKCE</span>
                   <span className="hidden sm:inline">Gokula Krishna College of Engineering</span>
                 </span>
-                <span className="hidden md:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#232730] text-[#D4B483] border border-[#3F4756] shrink-0">
+                <span className="hidden md:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#232730] text-[#D4B483] border border-[#3F4756] shrink-0 whitespace-nowrap">
                   EXAM CELL
                 </span>
               </div>
@@ -133,7 +133,7 @@ export function Navbar({
                   onClick={handleOpenCommandPalette}
                   aria-label="Search (Ctrl+K)"
                   title="Search (Ctrl+K)"
-                  className="flex h-10 items-center gap-2 px-2.5 sm:px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] hover:border-[#3F4756] text-[#9CA3AF] hover:text-[#F3F4F6] text-xs font-medium transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95"
+                  className="flex h-10 items-center gap-2 px-2.5 sm:px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] hover:border-[#3F4756] text-[#9CA3AF] hover:text-[#F3F4F6] text-xs font-medium transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 shrink-0 whitespace-nowrap"
                 >
                   <Search className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
                   <span className="hidden md:inline">Search</span>
@@ -146,7 +146,7 @@ export function Navbar({
               {/* Verified Role Badge & Profile Capsule */}
               <div className="flex h-10 items-center gap-2 sm:gap-2.5 bg-[#1A1D24] border border-[#2E333D] rounded-xl px-2.5 sm:px-3">
                 <span
-                  className={`px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide shrink-0 ${roleBadgeConfig[role].badgeClass}`}
+                  className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide shrink-0 whitespace-nowrap ${roleBadgeConfig[role].badgeClass}`}
                 >
                   <span className="hidden sm:inline">{roleBadgeConfig[role].label}</span>
                   <span className="sm:hidden">{roleBadgeConfig[role].shortLabel}</span>
@@ -165,7 +165,7 @@ export function Navbar({
               <button
                 onClick={handleLogout}
                 title="Secure Sign Out"
-                className="flex h-10 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#2D1A1E] hover:border-[#7F1D1D] text-[#9CA3AF] hover:text-[#F87171] text-xs font-semibold transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 touch-target sm:touch-auto"
+                className="flex h-10 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#2D1A1E] hover:border-[#7F1D1D] text-[#9CA3AF] hover:text-[#F87171] text-xs font-semibold transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 touch-target sm:touch-auto shrink-0 whitespace-nowrap"
               >
                 <LogOut className="h-4 w-4 shrink-0" />
                 <span className="hidden sm:inline">Sign Out</span>
@@ -174,7 +174,7 @@ export function Navbar({
           ) : (
             <Link
               href="/login"
-              className="apple-btn-primary flex h-10 items-center px-4 text-xs font-semibold shadow-sm transition"
+              className="apple-btn-primary flex h-10 items-center px-4 text-xs font-semibold shadow-sm transition shrink-0 whitespace-nowrap"
             >
               Sign In
             </Link>

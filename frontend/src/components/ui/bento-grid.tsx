@@ -109,7 +109,7 @@ export function BentoCard({
       )}
 
       {/* Card Body */}
-      <div className="flex-1 flex flex-col justify-between">{children}</div>
+      <div className="flex-1 flex flex-col justify-between min-w-0">{children}</div>
     </div>
   );
 }

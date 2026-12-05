@@ -15,7 +15,7 @@ export function Footer({ className }: { className?: string }) {
         <p>
           Gokula Krishna College of Engineering • Autonomous Examination Cell
         </p>
-        <p className="flex items-center gap-1">
+        <p className="flex flex-wrap items-center justify-center gap-1">
           <span>Engineered &amp; Designed by</span>
           <span className="font-semibold text-[#D4B483]">
             Exam Cell Automation

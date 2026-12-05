@@ -167,11 +167,11 @@ export default function InvigilatorDashboardPage() {
       {/* Top Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-[#F3F4F6]">
               Invigilator Duty Desk
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] whitespace-nowrap">
               Active Duty Session
             </span>
           </div>
@@ -182,9 +182,9 @@ export default function InvigilatorDashboardPage() {
 
         <button
           onClick={handleSubmitAttendance}
-          className="apple-btn-primary flex items-center justify-center gap-2 px-5 py-2.5 text-xs shadow-sm transition w-full sm:w-auto"
+          className="apple-btn-primary flex items-center justify-center gap-2 px-5 py-2.5 text-xs shadow-sm transition w-full sm:w-auto shrink-0 whitespace-nowrap"
         >
-          <FileCheck2 className="h-4 w-4" />
+          <FileCheck2 className="h-4 w-4 shrink-0" />
           <span>{attendanceSubmitted ? "Attendance Register Saved!" : "Submit Attendance Sheet"}</span>
         </button>
       </div>
@@ -199,14 +199,14 @@ export default function InvigilatorDashboardPage() {
           subtitle={`Authorized Room ${duty?.room_number || "---"} · ${duty?.block || "---"}`}
           icon={<DoorOpen className="h-4 w-4" />}
           badge={
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#232730] text-[#D4B483] border border-[#3F4756]">
-              <ShieldCheck className="h-3 w-3" /> Authorized Hall
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
+              <ShieldCheck className="h-3 w-3 shrink-0" /> Authorized Hall
             </span>
           }
         >
           <div className="space-y-3 mt-1">
-            <div className="flex items-start justify-between">
-              <div>
+            <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
+              <div className="min-w-0 flex-1">
                 <h3 className="text-base font-bold text-[#F3F4F6]">
                   {duty ? `${duty.subject_name} (${duty.subject_code})` : "No Active Duty Scheduled"}
                 </h3>
@@ -214,8 +214,8 @@ export default function InvigilatorDashboardPage() {
                   Examination Session • GKCE
                 </p>
               </div>
-              <div className="text-right">
-                <span className="text-2xl font-black text-[#D4B483] font-mono">
+              <div className="text-left sm:text-right shrink-0">
+                <span className="text-2xl font-black text-[#D4B483] font-mono whitespace-nowrap">
                   Room {duty?.room_number || "---"}
                 </span>
                 <span className="text-xs text-[#9CA3AF] font-semibold block">{duty?.block || "---"}</span>
@@ -243,7 +243,7 @@ export default function InvigilatorDashboardPage() {
           subtitle="Live headcount"
           icon={<UserCheck className="h-4 w-4" />}
           badge={
-            <span className="text-[10px] font-bold text-[#86EFAC] bg-[#1C2D27] border border-[#3B5E52] px-2.5 py-0.5 rounded-full font-mono">
+            <span className="text-[10px] font-bold text-[#86EFAC] bg-[#1C2D27] border border-[#3B5E52] px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
               {totalAllocated > 0 ? ((presentCount / totalAllocated) * 100).toFixed(0) : 100}%
             </span>
           }
@@ -274,7 +274,7 @@ export default function InvigilatorDashboardPage() {
           subtitle="Physical hall capacity"
           icon={<Users className="h-4 w-4" />}
           badge={
-            <span className="text-[10px] font-bold text-[#93C5FD] bg-[#1E293B] border border-[#475569] px-2.5 py-0.5 rounded-full font-mono">
+            <span className="text-[10px] font-bold text-[#93C5FD] bg-[#1E293B] border border-[#475569] px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
               32 Benches
             </span>
           }
@@ -301,7 +301,7 @@ export default function InvigilatorDashboardPage() {
               Click any candidate card to view hall ticket credentials, or click P/A to toggle attendance.
             </p>
           </div>
-          <span className="text-xs text-[#D4B483] font-medium font-mono">
+          <span className="text-xs text-[#D4B483] font-medium font-mono shrink-0 whitespace-nowrap">
             Invigilator: {user?.name || "Faculty Supervisor"}
           </span>
         </div>

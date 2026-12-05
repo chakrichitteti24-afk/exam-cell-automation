@@ -129,6 +129,32 @@ export interface ApiExamImportSummary {
   errors: string[];
   total_errors?: number;
   exams?: ApiExam[];
+  auto_allocated_exams_count?: number;
+  total_students_allocated?: number;
+  rooms_utilized?: number;
+  invigilators_assigned?: number;
+  allocation_warnings?: string[];
+}
+
+export interface ApiRoomImportSummary {
+  total_records: number;
+  imported_count: number;
+  skipped_count: number;
+  errors: string[];
+  total_errors?: number;
+}
+
+export interface ApiImportValidationResult {
+  valid: boolean;
+  total_records: number;
+  detected_columns: string[];
+  missing_required_columns: string[];
+  missing_recommended_columns: string[];
+  row_errors: string[];
+  total_row_errors?: number;
+  warnings: string[];
+  accepted_aliases?: Record<string, string[]>;
+  sample_rows?: Record<string, string>[];
 }
 
 export interface ApiDutyAssignment {
@@ -161,6 +187,27 @@ export interface ApiExam {
   status: string;
   enrolled_students_count: number;
   allocated_students_count: number;
+}
+
+export interface ApiExamEnrolledStudent {
+  student_id: number;
+  roll_number: string;
+  name: string;
+  department_id: number;
+  department_code: string;
+  semester: number;
+  section: string;
+  academic_year: string;
+  email: string;
+}
+
+export interface ApiExamEnrollmentUpdateSummary {
+  exam_id: number;
+  enrolled_count: number;
+  added_count: number;
+  removed_count: number;
+  already_enrolled_count: number;
+  not_found_roll_numbers: string[];
 }
 
 export interface ApiDutyRosterItem {
@@ -360,28 +407,26 @@ export interface ApiAllocationRunSummary {
   warnings?: string[];
 }
 
-const METADATA_CACHE_TTL_MS = 15_000;
+const METADATA_CACHE_TTL_MS = 45_000;
+const METADATA_STALE_TTL_MS = 300_000;
 const SLOW_REQUEST_THRESHOLD_MS = 3500;
 
 interface CacheEntry<T> {
   data: T;
-  expiresAt: number;
+  freshUntil: number;
+  staleUntil: number;
 }
 
 const metadataCache = new Map<string, CacheEntry<unknown>>();
 const inflightRequests = new Map<string, Promise<unknown>>();
 const cacheVersions = new Map<string, number>();
 
-const ALL_METADATA_CACHE_KEYS = [
-  "rooms:list",
-  "exams:list",
-  "invigilators:list",
-  "departments:list",
-  "auth:me",
-  "allocation:deskSlip",
-] as const;
-
-type MetadataCacheKey = (typeof ALL_METADATA_CACHE_KEYS)[number];
+function getCachePrefix(key: string): string {
+  const idx = key.indexOf(":");
+  if (idx === -1) return key;
+  const second = key.indexOf(":", idx + 1);
+  return second === -1 ? key : key.slice(0, second);
+}
 
 export function isAbortError(err: unknown): boolean {
   return (
@@ -393,52 +438,88 @@ export function isAbortError(err: unknown): boolean {
 }
 
 function getCacheVersion(key: string): number {
-  return cacheVersions.get(key) ?? 0;
+  return cacheVersions.get(getCachePrefix(key)) ?? cacheVersions.get(key) ?? 0;
 }
 
 function cachedGet<T>(
-  key: MetadataCacheKey,
+  key: string,
   fetcher: () => Promise<T>,
-  ttlMs = METADATA_CACHE_TTL_MS
+  ttlMs = METADATA_CACHE_TTL_MS,
+  staleMs = METADATA_STALE_TTL_MS
 ): Promise<T> {
   const now = Date.now();
   const cached = metadataCache.get(key);
-  if (cached && cached.expiresAt > now) {
-    return Promise.resolve(cached.data as T);
+
+  const launchFetch = () => {
+    const existing = inflightRequests.get(key);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+    const versionAtStart = getCacheVersion(key);
+    const promise = fetcher()
+      .then((data) => {
+        if (getCacheVersion(key) === versionAtStart) {
+          const doneAt = Date.now();
+          metadataCache.set(key, {
+            data,
+            freshUntil: doneAt + ttlMs,
+            staleUntil: doneAt + Math.max(ttlMs, staleMs),
+          });
+        }
+        return data;
+      })
+      .finally(() => {
+        if (inflightRequests.get(key) === promise) {
+          inflightRequests.delete(key);
+        }
+      });
+    inflightRequests.set(key, promise);
+    return promise;
+  };
+
+  if (cached) {
+    if (cached.freshUntil > now) {
+      return Promise.resolve(cached.data as T);
+    }
+    if (cached.staleUntil > now) {
+      // Stale-While-Revalidate: render instantaneously and refresh silently in background
+      void launchFetch().catch(() => undefined);
+      return Promise.resolve(cached.data as T);
+    }
   }
 
-  const inflight = inflightRequests.get(key);
-  if (inflight) {
-    return inflight as Promise<T>;
-  }
-
-  const versionAtStart = getCacheVersion(key);
-  const promise = fetcher()
-    .then((data) => {
-      if (getCacheVersion(key) === versionAtStart) {
-        metadataCache.set(key, {
-          data,
-          expiresAt: Date.now() + ttlMs,
-        });
-      }
-      return data;
-    })
-    .finally(() => {
-      if (inflightRequests.get(key) === promise) {
-        inflightRequests.delete(key);
-      }
-    });
-
-  inflightRequests.set(key, promise);
-  return promise;
+  return launchFetch();
 }
 
-export function invalidateApiCache(...keys: MetadataCacheKey[]) {
-  const targets = keys.length > 0 ? keys : ALL_METADATA_CACHE_KEYS;
-  for (const key of targets) {
-    cacheVersions.set(key, getCacheVersion(key) + 1);
-    metadataCache.delete(key);
-    inflightRequests.delete(key);
+export function invalidateApiCache(...prefixes: string[]) {
+  if (prefixes.length === 0) {
+    for (const key of metadataCache.keys()) {
+      const p = getCachePrefix(key);
+      cacheVersions.set(p, (cacheVersions.get(p) ?? 0) + 1);
+      cacheVersions.set(key, (cacheVersions.get(key) ?? 0) + 1);
+    }
+    for (const key of cacheVersions.keys()) {
+      cacheVersions.set(key, (cacheVersions.get(key) ?? 0) + 1);
+    }
+    metadataCache.clear();
+    inflightRequests.clear();
+    return;
+  }
+
+  for (const prefix of prefixes) {
+    const normalized = prefix.endsWith(":") ? prefix.slice(0, -1) : getCachePrefix(prefix);
+    cacheVersions.set(normalized, (cacheVersions.get(normalized) ?? 0) + 1);
+    cacheVersions.set(prefix, (cacheVersions.get(prefix) ?? 0) + 1);
+    for (const key of Array.from(metadataCache.keys())) {
+      if (key === prefix || key.startsWith(prefix)) {
+        metadataCache.delete(key);
+      }
+    }
+    for (const key of Array.from(inflightRequests.keys())) {
+      if (key === prefix || key.startsWith(prefix)) {
+        inflightRequests.delete(key);
+      }
+    }
   }
 }
 
@@ -645,7 +726,15 @@ export const api = {
       if (params?.skip !== undefined) query.append("skip", String(params.skip));
       if (params?.limit !== undefined) query.append("limit", String(params.limit));
       const qs = query.toString();
-      return request<ApiStudent[]>(`/students/${qs ? `?${qs}` : ""}`, { signal });
+      if (signal?.aborted) {
+        return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+      }
+      return cachedGet(
+        `students:list:${qs || "default"}`,
+        () => request<ApiStudent[]>(`/students/${qs ? `?${qs}` : ""}`),
+        20_000,
+        120_000
+      );
     },
 
     create: (data: {
@@ -663,7 +752,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }).then((res) => {
-        invalidateApiCache("exams:list");
+        invalidateApiCache("students:", "exams:", "allocation:");
         return res;
       }),
 
@@ -677,8 +766,17 @@ export const api = {
         method: "POST",
         body: formData,
       }).then((res) => {
-        invalidateApiCache("exams:list");
+        invalidateApiCache("students:", "exams:", "allocation:");
         return res;
+      });
+    },
+
+    validateImportFile: (file: File): Promise<ApiImportValidationResult> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<ApiImportValidationResult>("/students/import/validate", {
+        method: "POST",
+        body: formData,
       });
     },
 
@@ -696,7 +794,7 @@ export const api = {
 
     delete: (studentId: number): Promise<{ message: string }> =>
       request<{ message: string }>(`/students/${studentId}`, { method: "DELETE" }).then((res) => {
-        invalidateApiCache("exams:list");
+        invalidateApiCache("students:", "exams:", "allocation:");
         return res;
       }),
   },
@@ -717,44 +815,53 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }).then((res) => {
-        invalidateApiCache("rooms:list");
+        invalidateApiCache("rooms:", "allocation:");
         return res;
       }),
-    importFile: (file: File): Promise<{
-      total_records: number;
-      imported_count: number;
-      skipped_count: number;
-      errors: string[];
-    }> => {
+    importFile: (file: File): Promise<ApiRoomImportSummary> => {
       const formData = new FormData();
       formData.append("file", file);
-      return request<{
-        total_records: number;
-        imported_count: number;
-        skipped_count: number;
-        errors: string[];
-      }>("/rooms/import", {
+      return request<ApiRoomImportSummary>("/rooms/import", {
         method: "POST",
         body: formData,
       }).then((res) => {
-        invalidateApiCache("rooms:list");
+        invalidateApiCache("rooms:", "allocation:");
         return res;
       });
     },
+    downloadImportTemplate: (format: "csv" | "json" | "xlsx"): Promise<Blob> =>
+      requestBlob(`/rooms/import/template?format=${encodeURIComponent(format)}`),
+    exportXlsx: (): Promise<Blob> =>
+      requestBlob("/rooms/export?format=xlsx"),
+    exportFile: (format: "xlsx" | "csv" | "json" = "xlsx"): Promise<Blob> =>
+      requestBlob(`/rooms/export?format=${encodeURIComponent(format)}`),
     delete: (roomId: number): Promise<{ message: string }> =>
       request<{ message: string }>(`/rooms/${roomId}`, {
         method: "DELETE",
       }).then((res) => {
-        invalidateApiCache("rooms:list");
+        invalidateApiCache("rooms:", "allocation:", "invigilators:");
         return res;
       }),
   },
 
   invigilators: {
-    list: (): Promise<ApiInvigilator[]> =>
-      cachedGet("invigilators:list", () =>
-        request<ApiInvigilator[]>("/invigilators/")
-      ),
+    list: (params?: {
+      exam_id?: number;
+      exam_date?: string;
+      session?: string;
+    }): Promise<ApiInvigilator[]> => {
+      const qs = new URLSearchParams();
+      if (params?.exam_id) qs.set("exam_id", String(params.exam_id));
+      if (params?.exam_date) qs.set("exam_date", params.exam_date);
+      if (params?.session) qs.set("session", params.session);
+      const qStr = qs.toString();
+      return cachedGet(
+        `invigilators:list:${qStr || "all"}`,
+        () => request<ApiInvigilator[]>(`/invigilators/${qStr ? `?${qStr}` : ""}`),
+        20_000,
+        120_000
+      );
+    },
     create: (data: {
       faculty_id: string;
       name: string;
@@ -769,7 +876,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }).then((res) => {
-        invalidateApiCache("invigilators:list");
+        invalidateApiCache("invigilators:", "allocation:", "exams:");
         return res;
       }),
     importFile: (file: File): Promise<ApiInvigilatorImportSummary> => {
@@ -779,8 +886,20 @@ export const api = {
         method: "POST",
         body: formData,
       }).then((res) => {
-        invalidateApiCache("invigilators:list");
+        invalidateApiCache("invigilators:");
         return res;
+      });
+    },
+    validateImportFile: (
+      file: File,
+      options?: { requireSubjects?: boolean }
+    ): Promise<ApiImportValidationResult> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      const qs = options?.requireSubjects ? "?require_subjects=true" : "";
+      return request<ApiImportValidationResult>(`/invigilators/import/validate${qs}`, {
+        method: "POST",
+        body: formData,
       });
     },
     downloadImportTemplate: (format: "csv" | "json" | "xlsx"): Promise<Blob> =>
@@ -824,7 +943,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }).then((res) => {
-        invalidateApiCache("invigilators:list");
+        invalidateApiCache("invigilators:", "allocation:");
         return res;
       }),
     myDuties: (): Promise<ApiDutyAssignment[]> =>
@@ -832,7 +951,7 @@ export const api = {
 
     delete: (invigilatorId: number): Promise<{ message: string }> =>
       request<{ message: string }>(`/invigilators/${invigilatorId}`, { method: "DELETE" }).then((res) => {
-        invalidateApiCache("invigilators:list");
+        invalidateApiCache("invigilators:", "allocation:");
         return res;
       }),
   },
@@ -853,12 +972,58 @@ export const api = {
       exam_subdivision?: "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY";
       status?: string;
       eligible_department_ids?: number[];
+      department_codes?: string[];
+      auto_enroll?: boolean;
+      student_roll_numbers?: string[];
     }): Promise<ApiExam> =>
       request<ApiExam>("/exams/", {
         method: "POST",
         body: JSON.stringify(data),
       }).then((res) => {
-        invalidateApiCache("exams:list");
+        invalidateApiCache("exams:", "allocation:");
+        return res;
+      }),
+    listStudents: (examId: number): Promise<ApiExamEnrolledStudent[]> =>
+      request<ApiExamEnrolledStudent[]>(`/exams/${examId}/students`),
+    enrollStudents: (
+      examId: number,
+      data: { roll_numbers: string[]; replace?: boolean }
+    ): Promise<ApiExamEnrollmentUpdateSummary> =>
+      request<ApiExamEnrollmentUpdateSummary>(`/exams/${examId}/students`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("exams:", "allocation:");
+        return res;
+      }),
+    importStudentsFile: (
+      examId: number,
+      file: File,
+      replace = false
+    ): Promise<ApiExamEnrollmentUpdateSummary> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<ApiExamEnrollmentUpdateSummary>(
+        `/exams/${examId}/students/import?replace=${replace ? "true" : "false"}`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      ).then((res) => {
+        invalidateApiCache("exams:", "allocation:");
+        return res;
+      });
+    },
+    downloadStudentsTemplate: (
+      examId: number,
+      format: "csv" | "json" | "xlsx"
+    ): Promise<Blob> =>
+      requestBlob(`/exams/${examId}/students/template?format=${encodeURIComponent(format)}`),
+    removeStudent: (examId: number, studentId: number): Promise<{ message: string }> =>
+      request<{ message: string }>(`/exams/${examId}/students/${studentId}`, {
+        method: "DELETE",
+      }).then((res) => {
+        invalidateApiCache("exams:", "allocation:");
         return res;
       }),
     launch: (data?: {
@@ -878,18 +1043,33 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data || {}),
       }).then((res) => {
-        invalidateApiCache("exams:list", "invigilators:list");
+        invalidateApiCache("exams:", "invigilators:", "allocation:");
         return res;
       }),
-    importFile: (file: File): Promise<ApiExamImportSummary> => {
+    importFile: (
+      file: File,
+      options?: { autoAllocate?: boolean }
+    ): Promise<ApiExamImportSummary> => {
       const formData = new FormData();
       formData.append("file", file);
-      return request<ApiExamImportSummary>("/exams/import", {
+      const query =
+        options?.autoAllocate !== undefined
+          ? `?auto_allocate=${options.autoAllocate ? "true" : "false"}`
+          : "";
+      return request<ApiExamImportSummary>(`/exams/import${query}`, {
         method: "POST",
         body: formData,
       }).then((res) => {
-        invalidateApiCache("exams:list");
+        invalidateApiCache("exams:", "invigilators:", "allocation:");
         return res;
+      });
+    },
+    validateImportFile: (file: File): Promise<ApiImportValidationResult> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<ApiImportValidationResult>("/exams/import/validate", {
+        method: "POST",
+        body: formData,
       });
     },
     downloadImportTemplate: (format: "csv" | "json" | "xlsx"): Promise<Blob> =>
@@ -898,7 +1078,7 @@ export const api = {
       requestBlob("/exams/export?format=xlsx"),
     delete: (examId: number): Promise<{ message: string }> =>
       request<{ message: string }>(`/exams/${examId}`, { method: "DELETE" }).then((res) => {
-        invalidateApiCache("exams:list");
+        invalidateApiCache("exams:", "allocation:", "invigilators:");
         return res;
       }),
   },
@@ -919,7 +1099,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }).then((res) => {
-        invalidateApiCache("exams:list", "invigilators:list");
+        invalidateApiCache("exams:", "invigilators:", "allocation:");
         return res;
       }),
 
@@ -927,8 +1107,17 @@ export const api = {
       roomId: number,
       examId: number,
       signal?: AbortSignal
-    ): Promise<ApiRoomSeatingMatrix> =>
-      request<ApiRoomSeatingMatrix>(`/allocation/room/${roomId}/exam/${examId}`, { signal }),
+    ): Promise<ApiRoomSeatingMatrix> => {
+      if (signal?.aborted) {
+        return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+      }
+      return cachedGet(
+        `allocation:matrix:${roomId}:${examId}`,
+        () => request<ApiRoomSeatingMatrix>(`/allocation/room/${roomId}/exam/${examId}`),
+        20_000,
+        120_000
+      );
+    },
 
     getMyDeskSlip: (): Promise<ApiStudentDeskSlip[]> =>
       cachedGet(
@@ -947,25 +1136,60 @@ export const api = {
         { signal }
       ),
 
-    getSummary: (signal?: AbortSignal): Promise<ApiAllocationSummary> =>
-      request<ApiAllocationSummary>("/allocation/summary", { signal }),
+    getSummary: (
+      signal?: AbortSignal,
+      params?: { exam_id?: number; exam_date?: string; session?: string }
+    ): Promise<ApiAllocationSummary> => {
+      if (signal?.aborted) {
+        return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+      }
+      const qs = new URLSearchParams();
+      if (params?.exam_id) qs.set("exam_id", String(params.exam_id));
+      if (params?.exam_date) qs.set("exam_date", params.exam_date);
+      if (params?.session) qs.set("session", params.session);
+      const qStr = qs.toString();
+      return cachedGet(
+        `allocation:summary:${qStr || "global"}`,
+        () => request<ApiAllocationSummary>(`/allocation/summary${qStr ? `?${qStr}` : ""}`),
+        20_000,
+        120_000
+      );
+    },
 
-    reset: (examId?: number): Promise<{ message: string }> =>
-      request<{ message: string }>(`/allocation/reset${examId ? `?exam_id=${examId}` : ""}`, {
-        method: "DELETE",
-      }).then((res) => {
-        invalidateApiCache("exams:list", "invigilators:list");
+    reset: (
+      params?: number | { examId?: number; examDate?: string; session?: string }
+    ): Promise<{ message: string }> => {
+      const qs = new URLSearchParams();
+      if (typeof params === "number") {
+        qs.set("exam_id", String(params));
+      } else if (params) {
+        if (params.examId) qs.set("exam_id", String(params.examId));
+        if (params.examDate) qs.set("exam_date", params.examDate);
+        if (params.session) qs.set("session", params.session);
+      }
+      const qStr = qs.toString();
+      return request<{ message: string }>(
+        `/allocation/reset${qStr ? `?${qStr}` : ""}`,
+        {
+          method: "DELETE",
+        }
+      ).then((res) => {
+        invalidateApiCache("exams:", "invigilators:", "allocation:");
         return res;
-      }),
+      });
+    },
 
     swapSeats: (data: {
       source_seat_id: number;
       target_seat_id: number;
       exam_id: number;
     }): Promise<{ success: boolean; message: string; source_seat_id: number; target_seat_id: number }> =>
-      request("/allocation/override/swap", {
+      request<{ success: boolean; message: string; source_seat_id: number; target_seat_id: number }>("/allocation/override/swap", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("allocation:", "exams:");
+        return res;
       }),
   },
 
@@ -976,9 +1200,12 @@ export const api = {
       room_id: number;
       status: "PRESENT" | "ABSENT" | "MALPRACTICE";
     }): Promise<{ success: boolean; student_id: number; status: string; marked_at: string }> =>
-      request("/attendance/mark", {
+      request<{ success: boolean; student_id: number; status: string; marked_at: string }>("/attendance/mark", {
         method: "POST",
         body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("allocation:matrix:");
+        return res;
       }),
 
     getRoomSummary: (examId: number, roomId: number): Promise<unknown> =>

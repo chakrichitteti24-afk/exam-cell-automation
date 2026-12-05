@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { api } from "@/lib/api";
 import {
   LayoutDashboard,
   Users,
@@ -11,6 +12,7 @@ import {
   Calendar,
   Grid3X3,
   FileSpreadsheet,
+  UploadCloud,
   Settings,
   LogOut,
   ChevronLeft,
@@ -33,6 +35,12 @@ const NAV_SECTIONS = [
         label: "Seating Allocation",
         href: "/root/allocation",
         icon: Grid3X3,
+        highlight: true,
+      },
+      {
+        label: "Upload & Auto-Allocate",
+        href: "/root/exams?upload=1",
+        icon: UploadCloud,
         highlight: true,
       },
       {
@@ -93,11 +101,63 @@ export function RootSidebar({
   onMobileOpenChange,
 }: RootSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { logout } = useAuth();
   const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+  const warmedRef = useRef(false);
 
   const isMobileOpen = mobileOpen !== undefined ? mobileOpen : internalMobileOpen;
   const setIsMobileOpen = onMobileOpenChange || setInternalMobileOpen;
+
+  const prefetchModule = (href: string) => {
+    const cleanPath = href.split("?")[0];
+    router.prefetch(cleanPath);
+    if (cleanPath === "/root/students") {
+      void api.departments.list().catch(() => undefined);
+    } else if (cleanPath === "/root/rooms") {
+      void api.rooms.list().catch(() => undefined);
+    } else if (cleanPath === "/root/exams") {
+      void Promise.all([
+        api.exams.list().catch(() => undefined),
+        api.departments.list().catch(() => undefined),
+      ]);
+    } else if (cleanPath === "/root/invigilators") {
+      void Promise.all([
+        api.invigilators.list().catch(() => undefined),
+        api.departments.list().catch(() => undefined),
+      ]);
+    } else if (cleanPath === "/root/allocation") {
+      void Promise.all([
+        api.exams.list().catch(() => undefined),
+        api.rooms.list().catch(() => undefined),
+        api.allocation.getSummary().catch(() => undefined),
+      ]);
+    } else if (cleanPath === "/root/reports") {
+      void Promise.all([
+        api.exams.list().catch(() => undefined),
+        api.rooms.list().catch(() => undefined),
+      ]);
+    }
+  };
+
+  useEffect(() => {
+    if (warmedRef.current) return;
+    warmedRef.current = true;
+    const warm = () => {
+      for (const section of NAV_SECTIONS) {
+        for (const item of section.items) {
+          router.prefetch(item.href.split("?")[0]);
+        }
+      }
+      void Promise.all([
+        api.departments.list().catch(() => undefined),
+        api.rooms.list().catch(() => undefined),
+        api.exams.list().catch(() => undefined),
+      ]);
+    };
+    const timer = window.setTimeout(warm, 150);
+    return () => window.clearTimeout(timer);
+  }, [router]);
 
   return (
     <>
@@ -118,16 +178,16 @@ export function RootSidebar({
         )}
       >
         {/* Mobile Drawer Header */}
-        <div className="flex md:hidden items-center justify-between px-4 py-3.5 border-b border-[#2E333D] bg-[#1A1D24]">
-          <div className="flex items-center gap-2.5 font-bold text-xs text-[#F3F4F6] uppercase tracking-wide">
-            <div className="h-7 w-7 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] flex items-center justify-center text-xs font-black shadow-xs">
+        <div className="flex md:hidden items-center justify-between gap-2 px-4 py-3.5 border-b border-[#2E333D] bg-[#1A1D24]">
+          <div className="flex items-center gap-2.5 font-bold text-xs text-[#F3F4F6] uppercase tracking-wide min-w-0">
+            <div className="h-7 w-7 shrink-0 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] flex items-center justify-center text-xs font-black shadow-xs">
               GK
             </div>
-            <span>Exam Cell Admin</span>
+            <span className="truncate">Exam Cell Admin</span>
           </div>
           <button
             onClick={() => setIsMobileOpen(false)}
-            className="p-1.5 rounded-xl text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition"
+            className="p-1.5 rounded-xl text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition shrink-0"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
@@ -177,10 +237,17 @@ export function RootSidebar({
                 const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
 
                 return (
-                  <Link
+                    <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setIsMobileOpen(false)}
+                    onMouseEnter={() => prefetchModule(item.href)}
+                    onFocus={() => prefetchModule(item.href)}
+                    onClick={() => {
+                      setIsMobileOpen(false);
+                      if (item.href === "/root/exams?upload=1") {
+                        window.dispatchEvent(new CustomEvent("gkce-open-exam-import"));
+                      }
+                    }}
                     className={cn(
                       "flex items-center rounded-xl text-xs font-semibold transition-[background-color,color,border-color,transform] duration-200 group relative",
                       collapsed ? "md:justify-center md:px-0 px-3 py-2.5 gap-3" : "gap-3 px-3 py-2.5",
@@ -200,14 +267,14 @@ export function RootSidebar({
 
                     {/* Always show text on mobile, hide on desktop only when collapsed */}
                     <span className={cn(
-                      "truncate flex-1 flex items-center justify-between",
+                      "min-w-0 flex-1 flex items-center justify-between gap-2",
                       collapsed ? "md:hidden" : ""
                     )}>
-                      <span>{item.label}</span>
+                      <span className="truncate">{item.label}</span>
                       {item.highlight && (
                         <span
                           className={cn(
-                            "text-[10px] px-2 py-0.5 rounded-md font-mono font-bold tracking-tight",
+                            "text-[10px] px-2 py-0.5 rounded-md font-mono font-bold tracking-tight shrink-0 whitespace-nowrap",
                             isActive ? "bg-[#D4B483] text-[#111318]" : "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
                           )}
                         >
@@ -230,7 +297,7 @@ export function RootSidebar({
               collapsed ? "md:hidden" : ""
             )}>
               <div className="font-semibold text-[#F3F4F6] flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[#86EFAC] animate-pulse" />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#86EFAC] animate-pulse" />
                 <span>Portal Live &amp; Online</span>
               </div>
               <p className="text-[#9CA3AF] text-[10px] mt-0.5">

@@ -7,7 +7,8 @@ from sqlalchemy import create_engine, select, text, inspect, func
 from sqlalchemy.orm import Session
 from app.db.session import get_db, engine
 from app.core.config import settings
-from app.api.deps import require_role
+from app.api.deps import invalidate_auth_cache, require_role
+from app.core.cache import invalidate_cache
 from app.models.user import User
 from app.models.academic import Department, Student, Invigilator
 from app.models.infrastructure import Room, Bench, Seat
@@ -222,6 +223,8 @@ def clear_system_data(
     from clear_fake_data import clear_all_fake_data
     try:
         clear_all_fake_data(db)
+        invalidate_cache()
+        invalidate_auth_cache()
         return {
             'success': True,
             'message': 'All mock/demo data successfully purged. Database is ready for real institutional data.'

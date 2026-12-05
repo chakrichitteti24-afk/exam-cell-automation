@@ -133,17 +133,17 @@ export default function NotificationProvider({ children }: { children: React.Rea
             <p className="text-[11px] text-[#9CA3AF] mt-0.5 leading-snug">Get notified when seating is allocated.</p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button onClick={handleAllow} className="apple-btn-primary px-2.5 py-1.5 text-[11px] font-bold transition">
+            <button onClick={handleAllow} className="apple-btn-primary px-2.5 py-1.5 text-[11px] font-bold transition whitespace-nowrap">
               Allow
             </button>
-            <button onClick={handleDismissPrompt} className="px-2 py-1.5 text-[11px] text-[#9CA3AF] hover:text-[#F3F4F6] transition">
+            <button onClick={handleDismissPrompt} className="px-2 py-1.5 text-[11px] text-[#9CA3AF] hover:text-[#F3F4F6] transition whitespace-nowrap">
               Later
             </button>
             <button
               type="button"
               onClick={handleDismissPrompt}
               aria-label="Dismiss notification prompt"
-              className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition"
+              className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition shrink-0"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -155,16 +155,16 @@ export default function NotificationProvider({ children }: { children: React.Rea
       {toast && (
         <div className="fixed top-20 left-4 right-4 sm:top-20 sm:left-auto sm:right-6 bg-[#1A1D24] border border-[#2E333D] shadow-2xl rounded-2xl p-4 z-40 w-auto sm:w-full sm:max-w-sm animate-in slide-in-from-right-8 print:hidden">
           <div className="flex justify-between items-start gap-4">
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
               <div className="mt-0.5 h-8 w-8 bg-[#232730] border border-[#3F4756] rounded-xl flex items-center justify-center shrink-0 text-[#D4B483]">
                 <BellRing className="h-4 w-4" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <h4 className="font-bold text-[#F3F4F6] text-sm">{toast.title}</h4>
-                <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">{toast.body}</p>
+                <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed break-words">{toast.body}</p>
               </div>
             </div>
-            <button onClick={() => setToast(null)} className="text-[#9CA3AF] hover:text-[#F3F4F6] p-1 rounded-lg hover:bg-[#232730] transition">
+            <button onClick={() => setToast(null)} className="text-[#9CA3AF] hover:text-[#F3F4F6] p-1 rounded-lg hover:bg-[#232730] transition shrink-0">
               <X className="h-4 w-4" />
             </button>
           </div>

@@ -114,6 +114,18 @@ class SeatingEngine:
         if not exams:
             raise ValueError(f"No exams found for IDs: {target_exam_ids}")
 
+        distinct_slots = {
+            (ex.exam_date.strip(), (ex.session or "Morning (FN)").strip())
+            for ex in exams
+            if ex.exam_date
+        }
+        if len(distinct_slots) > 1:
+            slot_desc = ", ".join(f"{dt} ({sess})" for dt, sess in sorted(distinct_slots))
+            raise ValueError(
+                f"Cannot allocate exams from different dates or Morning/Afternoon sessions together ({slot_desc}). "
+                "Please allocate each date and session separately."
+            )
+
         primary_exam = exams[0]
         effective_exam_type = (exam_type or getattr(primary_exam, "exam_type", None) or "MID").upper()
         is_sem = (effective_exam_type == "SEM")
@@ -130,7 +142,18 @@ class SeatingEngine:
         )
         registered_records = self.db.execute(stmt).all()
         if not registered_records:
-            # If no junction table records, map students to exam by department or fallback
+            has_supply_exam = any(
+                (getattr(ex, "exam_subdivision", "") or "").upper() == "SUPPLEMENTARY"
+                for ex in exams
+            )
+            if has_supply_exam or effective_exam_subdivision == "SUPPLEMENTARY":
+                subj_list = ", ".join(ex.subject_code for ex in exams)
+                raise ValueError(
+                    f"No supplementary candidates enrolled for {subj_list}. "
+                    "Please add or upload supply student roll numbers before running allocation."
+                )
+
+            # If no junction table records for regular/mid exams, map students by semester/branch fallback
             if len(target_exam_ids) > 1:
                 target_semesters_set: Set[int] = set()
                 for ex in exams:
@@ -172,9 +195,12 @@ class SeatingEngine:
 
         # Deduplicate students so each candidate only appears once in this session
         seen_student_ids = set()
+        session_clash_rolls: List[str] = []
         raw_pools: Dict[str, List[Tuple[Student, int, str]]] = {}
         for student, dept_code, st_exam_id, st_sub_code in registered_records:
             if student.id in seen_student_ids:
+                if student.roll_number not in session_clash_rolls:
+                    session_clash_rolls.append(student.roll_number)
                 continue
             seen_student_ids.add(student.id)
             if dept_code not in raw_pools:
@@ -212,20 +238,21 @@ class SeatingEngine:
 
         # 4. Remove existing allocations for target exams AND any concurrent-slot exams in the selected rooms
         # Prevents ghost allocations / seat double-booking across concurrent runs in the same (exam_date, session)
+        slot_pairs = {(ex.exam_date, ex.session) for ex in exams if ex.exam_date and ex.session}
+        same_slot_exam_ids: List[int] = list(target_exam_ids)
+        if slot_pairs:
+            slot_conditions = [
+                and_(Exam.exam_date == dt, Exam.session == sess)
+                for dt, sess in slot_pairs
+            ]
+            slot_exam_rows = self.db.execute(
+                select(Exam.id).where(or_(*slot_conditions))
+            ).scalars().all()
+            if slot_exam_rows:
+                same_slot_exam_ids = list(set(same_slot_exam_ids) | set(slot_exam_rows))
+
         if not dry_run:
             selected_room_ids = [r.id for r in rooms]
-            slot_pairs = {(ex.exam_date, ex.session) for ex in exams if ex.exam_date and ex.session}
-            same_slot_exam_ids: List[int] = list(target_exam_ids)
-            if slot_pairs:
-                slot_conditions = [
-                    and_(Exam.exam_date == dt, Exam.session == sess)
-                    for dt, sess in slot_pairs
-                ]
-                slot_exam_rows = self.db.execute(
-                    select(Exam.id).where(or_(*slot_conditions))
-                ).scalars().all()
-                if slot_exam_rows:
-                    same_slot_exam_ids = list(set(same_slot_exam_ids) | set(slot_exam_rows))
 
             self.db.execute(
                 delete(AttendanceRecord).where(
@@ -274,6 +301,12 @@ class SeatingEngine:
         total_benches_verified = 0
         total_mixed_benches = 0
         warnings: List[str] = []
+        if session_clash_rolls:
+            preview = ", ".join(session_clash_rolls[:5])
+            suffix = f" (+{len(session_clash_rolls) - 5} more)" if len(session_clash_rolls) > 5 else ""
+            warnings.append(
+                f"Session Clash Detected: {len(session_clash_rolls)} student(s) ({preview}{suffix}) were enrolled in multiple exams in the same date/session and seated once."
+            )
 
         # Helper to pick next candidate enforcing branch & exam separation
         def get_next_candidate(
@@ -650,7 +683,13 @@ class SeatingEngine:
             self.db.flush()
 
             all_invigilators = list(self.db.execute(select(Invigilator)).scalars().all())
-            assigned_invig_ids = set()
+            assigned_invig_ids = set(
+                self.db.execute(
+                    select(InvigilatorAllocation.invigilator_id).where(
+                        InvigilatorAllocation.exam_id.in_(same_slot_exam_ids)
+                    )
+                ).scalars().all()
+            )
 
             # Pre-index student departments and room allocations in O(S + A) instead of O(R * A * S)
             student_dept_map = {row[0].id: row[0].department_id for row in registered_records}

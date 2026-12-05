@@ -1,11 +1,19 @@
-from typing import List, Dict, Any
-import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from typing import List, Literal
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.db.session import get_db
 from app.api.deps import require_role
-from app.core.upload_utils import parse_tabular_upload, sanitize_csv_field
+from app.core.cache import ttl_get, ttl_set
+from app.core.upload_utils import (
+    build_export_response,
+    build_template_response,
+    clean_cell_str,
+    coalesce_renamed_columns,
+    has_formula_prefix,
+    parse_tabular_upload,
+    sanitize_csv_field,
+)
 from app.models.user import User
 from app.models.infrastructure import Room, Bench, Seat
 from app.models.academic import Invigilator
@@ -13,6 +21,30 @@ from app.models.seating import InvigilatorAllocation
 from app.schemas.room import RoomCreate, RoomUpdate, RoomResponse, RoomLayoutResponse, BenchInfo, SeatInfo
 
 router = APIRouter()
+
+_ROOM_TEMPLATE_SAMPLE_ROWS = [
+    {
+        "room_number": "101",
+        "block": "Block A",
+        "floor": "1st Floor",
+        "total_benches": 24,
+        "seats_per_bench": 2,
+    },
+    {
+        "room_number": "102",
+        "block": "Block A",
+        "floor": "1st Floor",
+        "total_benches": 24,
+        "seats_per_bench": 2,
+    },
+    {
+        "room_number": "201",
+        "block": "Block B",
+        "floor": "2nd Floor",
+        "total_benches": 24,
+        "seats_per_bench": 2,
+    },
+]
 
 @router.get("/", response_model=List[RoomResponse])
 def list_rooms(
@@ -22,6 +54,11 @@ def list_rooms(
     """
     List all examination halls with bench counts in a single SQL query.
     """
+    cache_key = "read:rooms:list"
+    hit, cached = ttl_get(cache_key)
+    if hit:
+        return cached
+
     from sqlalchemy import func
     bench_subq = (
         select(Bench.room_id, func.count(Bench.id).label("b_cnt"))
@@ -34,7 +71,7 @@ def list_rooms(
         .order_by(Room.block, Room.room_number)
     ).all()
 
-    return [
+    result = [
         RoomResponse(
             id=r.id,
             room_number=r.room_number,
@@ -48,6 +85,66 @@ def list_rooms(
         )
         for r, b_cnt in rows
     ]
+    ttl_set(cache_key, result, ttl_seconds=15.0)
+    return result
+
+@router.get("/import/template")
+def download_room_import_template(
+    format: Literal["csv", "json", "xlsx"] = Query("csv"),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Download a ready-to-fill examination hall import template in CSV, JSON, or Excel (.xlsx) format.
+    Restricted to ROOT administrators.
+    """
+    return build_template_response(
+        fmt=format,
+        sample_rows=_ROOM_TEMPLATE_SAMPLE_ROWS,
+        sheet_name="Rooms",
+        filename_prefix="rooms_sample_template",
+    )
+
+
+@router.get("/export")
+def export_rooms(
+    format: Literal["xlsx", "csv", "json"] = Query("xlsx"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Export examination halls in Excel (.xlsx), CSV, or JSON format.
+    Restricted to ROOT administrators.
+    """
+    rooms = db.execute(
+        select(Room).order_by(Room.block, Room.room_number, Room.id)
+    ).scalars().all()
+    return build_export_response(
+        fmt=format,
+        headers=[
+            "room_number",
+            "block",
+            "floor",
+            "total_benches",
+            "seats_per_bench",
+            "capacity",
+            "status",
+        ],
+        rows=[
+            [
+                r.room_number,
+                r.block,
+                r.floor,
+                r.total_benches,
+                r.seats_per_bench,
+                r.capacity,
+                r.status,
+            ]
+            for r in rooms
+        ],
+        sheet_name="Rooms",
+        filename_prefix="gkce_rooms_export",
+    )
+
 
 @router.get("/{room_id}", response_model=RoomLayoutResponse)
 def get_room_layout(
@@ -147,12 +244,15 @@ def create_room(
 
     block_val = payload.block.strip() if payload.block else "Block A"
     existing = db.execute(
-        select(Room).where(Room.room_number == room_num, Room.block == block_val)
+        select(Room).where(
+            func.lower(Room.room_number) == room_num.lower(),
+            func.lower(Room.block) == block_val.lower(),
+        )
     ).scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=400, detail=f"Room '{room_num}' already exists in {block_val}.")
 
-    total_benches = payload.total_benches or 32
+    total_benches = payload.total_benches or 24
     seats_per_bench = payload.seats_per_bench or 2
     capacity = total_benches * seats_per_bench
 
@@ -265,75 +365,99 @@ def import_rooms_from_file(
         entity_label="room objects",
     )
 
+    if df.empty:
+        return {
+            "total_records": 0,
+            "imported_count": 0,
+            "skipped_count": 0,
+            "errors": [],
+        }
+
     col_mapping = {
         "room": "room_number",
         "room_no": "room_number",
+        "roomno": "room_number",
         "room_number": "room_number",
+        "roomnumber": "room_number",
         "hall": "room_number",
         "hall_no": "room_number",
+        "hallno": "room_number",
+        "hall_number": "room_number",
         "block": "block",
         "building": "block",
+        "wing": "block",
         "floor": "floor",
+        "level": "floor",
         "benches": "total_benches",
         "bench_count": "total_benches",
         "total_benches": "total_benches",
+        "totalbenches": "total_benches",
         "seats_per_bench": "seats_per_bench",
+        "seatsperbench": "seats_per_bench",
         "seats": "seats_per_bench",
     }
-    cleaned_cols = {}
-    for col in df.columns:
-        norm = str(col).strip().lower().replace(" ", "_").replace("-", "_")
-        cleaned_cols[col] = col_mapping.get(norm, norm)
-    df = df.rename(columns=cleaned_cols)
+    df = coalesce_renamed_columns(df, col_mapping)
 
     total_records = len(df)
     imported = 0
     skipped = 0
     errors = []
 
-    existing_rooms = set(
-        db.execute(select(Room.room_number, Room.block)).all()
-    )
+    existing_rooms = {
+        (rn.strip().lower(), (bl or "").strip().lower())
+        for rn, bl in db.execute(select(Room.room_number, Room.block)).all()
+    }
     seen_rooms = set()
     pending_rooms = []
     pending_room_specs = []
+    is_json_input = (file.filename or "").lower().endswith(".json")
+    row_offset = 1 if is_json_input else 2
 
     for idx, row in df.iterrows():
+        row_num = int(idx) + row_offset
         try:
-            r_num = sanitize_csv_field(str(row.get("room_number", "")).strip())
-            if not r_num or r_num.lower() == "nan":
+            r_num_raw = clean_cell_str(row.get("room_number", ""))
+            if not r_num_raw:
                 skipped += 1
+                errors.append(f"Row {row_num}: Missing required 'room_number' — skipped.")
                 continue
 
-            blk = sanitize_csv_field(str(row.get("block", "Block A")).strip())
-            if not blk or blk.lower() == "nan":
-                blk = "Block A"
+            if has_formula_prefix(r_num_raw):
+                skipped += 1
+                errors.append(f"Row {row_num}: Room number '{r_num_raw}' contains disallowed prefix — skipped.")
+                continue
 
-            flr = row.get("floor", "1st Floor")
-            flr_str = sanitize_csv_field(str(flr).strip()) if pd.notna(flr) else "1st Floor"
+            r_num = r_num_raw[:50]
+            blk = sanitize_csv_field(clean_cell_str(row.get("block", "Block A"), default="Block A"))[:50]
+
+            flr_str = clean_cell_str(row.get("floor", "1st Floor"), default="1st Floor")
             if flr_str.isdigit():
                 n = int(flr_str)
                 sfx = "th" if 11 <= (n % 100) <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
                 flr_str = f"{n}{sfx} Floor"
+            flr_str = sanitize_csv_field(flr_str)[:50]
 
-            b_count = int(float(row.get("total_benches", 32))) if pd.notna(row.get("total_benches")) else 32
-            s_count = int(float(row.get("seats_per_bench", 2))) if pd.notna(row.get("seats_per_bench")) else 2
+            b_raw = clean_cell_str(row.get("total_benches", ""))
+            s_raw = clean_cell_str(row.get("seats_per_bench", ""))
+            b_count = int(float(b_raw)) if b_raw else 24
+            s_count = int(float(s_raw)) if s_raw else 2
             if b_count <= 0 or b_count > 100:
                 skipped += 1
-                errors.append(f"Row {idx+2}: Room {r_num} total_benches ({b_count}) must be between 1 and 100 — skipped.")
+                errors.append(f"Row {row_num}: Room {r_num} total_benches ({b_count}) must be between 1 and 100 — skipped.")
                 continue
             if s_count < 1 or s_count > 4:
                 skipped += 1
-                errors.append(f"Row {idx+2}: Room {r_num} seats_per_bench ({s_count}) must be between 1 and 4 — skipped.")
+                errors.append(f"Row {row_num}: Room {r_num} seats_per_bench ({s_count}) must be between 1 and 4 — skipped.")
                 continue
 
-            # Check duplicate against DB and current batch
-            if (r_num, blk) in existing_rooms or (r_num, blk) in seen_rooms:
+            # Check duplicate against DB and current batch (case-insensitive)
+            dup_key = (r_num.strip().lower(), blk.strip().lower())
+            if dup_key in existing_rooms or dup_key in seen_rooms:
                 skipped += 1
-                errors.append(f"Row {idx+2}: Room {r_num} already exists in {blk} — skipped.")
+                errors.append(f"Row {row_num}: Room {r_num} already exists in {blk} — skipped.")
                 continue
 
-            seen_rooms.add((r_num, blk))
+            seen_rooms.add(dup_key)
             room = Room(
                 room_number=r_num,
                 block=blk,
@@ -347,7 +471,7 @@ def import_rooms_from_file(
             pending_room_specs.append((b_count, s_count))
             imported += 1
         except Exception:
-            errors.append(f"Row {idx+2}: Invalid room row data.")
+            errors.append(f"Row {row_num}: Invalid room row data.")
             skipped += 1
 
     # H4: Bulk insert rooms, then benches, then seats

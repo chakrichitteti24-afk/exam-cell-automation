@@ -1,9 +1,10 @@
 from typing import Dict, List, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 from sqlalchemy import select, delete, func
 from app.db.session import get_db
+from app.core.cache import ttl_get, ttl_set
 from app.api.deps import require_role, get_current_user
 from app.models.user import User
 from app.models.academic import Student, Department, Invigilator
@@ -75,20 +76,21 @@ def get_room_seating_matrix(
     if current_user.role not in ["ROOT", "INVIGILATOR"]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
-    # Base Exam & Concurrent Session Exams (fetched once)
-    base_exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
-    concurrent_exams = [base_exam] if base_exam else []
-    concurrent_exam_ids = [exam_id]
-    if base_exam:
-        session_exams = db.execute(
-            select(Exam).where(
-                Exam.exam_date == base_exam.exam_date,
-                Exam.session == base_exam.session
+    # Single SQL self-join to fetch the base exam + concurrent (exam_date, session) papers
+    base_alias = aliased(Exam)
+    session_exams = list(
+        db.execute(
+            select(Exam)
+            .join(
+                base_alias,
+                (Exam.exam_date == base_alias.exam_date) & (Exam.session == base_alias.session),
             )
+            .where(base_alias.id == exam_id)
         ).scalars().all()
-        if session_exams:
-            concurrent_exams = list(session_exams)
-            concurrent_exam_ids = [e.id for e in concurrent_exams]
+    )
+    base_exam = next((e for e in session_exams if e.id == exam_id), None)
+    concurrent_exams = session_exams if session_exams else ([base_exam] if base_exam else [])
+    concurrent_exam_ids = [e.id for e in concurrent_exams] or [exam_id]
     exam_map = {e.id: e for e in concurrent_exams}
 
     # If Invigilator, verify room assignment sandbox
@@ -109,6 +111,11 @@ def get_room_seating_matrix(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Access Denied: You are not authorized for Room ID {room_id}. Sandboxed strictly to your assigned examination hall."
             )
+
+    matrix_cache_key = f"read:allocation:matrix:{room_id}:{exam_id}"
+    hit, cached_matrix = ttl_get(matrix_cache_key)
+    if hit:
+        return cached_matrix
 
     room = db.execute(select(Room).where(Room.id == room_id)).scalar_one_or_none()
     if not room:
@@ -257,7 +264,7 @@ def get_room_seating_matrix(
     seats_per_bench = 1 if is_sem else 2
     effective_capacity = len(benches) * 1 if is_sem else room.capacity
 
-    return RoomSeatingMatrixResponse(
+    result = RoomSeatingMatrixResponse(
         room_id=room.id,
         room_number=room.room_number,
         block=room.block,
@@ -272,6 +279,8 @@ def get_room_seating_matrix(
         mixing_compliance_percent=compliance,
         arrangement_direction=getattr(base_exam, "arrangement_direction", "COLUMN_WISE") or "COLUMN_WISE"
     )
+    ttl_set(matrix_cache_key, result, ttl_seconds=15.0)
+    return result
 
 @router.get("/student/me", response_model=List[StudentDeskSlipResponse])
 def get_my_desk_slip(
@@ -493,23 +502,86 @@ def get_door_notice_report(
 
 @router.get("/summary")
 def get_allocation_global_summary(
+    exam_id: Optional[int] = None,
+    exam_date: Optional[str] = None,
+    session: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
 ):
     """
-    Return global statistics on examination seating allocations.
-    Uses SQL aggregation without transferring allocation rows into Python.
+    Return statistics on examination seating allocations, optionally scoped to a specific
+    exam session (by exam_id or exam_date + session).
     Restricted strictly to ROOT administrators.
     """
     from sqlalchemy import case
-    counts_row = db.execute(
-        select(
-            select(func.count(StudentAllocation.id)).scalar_subquery().label("total_allocated"),
-            select(func.count(Student.id)).scalar_subquery().label("total_enrolled"),
-            select(func.count(Exam.id)).where(Exam.status == "ACTIVE").scalar_subquery().label("active_exams"),
-            select(func.count(Room.id)).scalar_subquery().label("total_rooms"),
-        )
-    ).mappings().one()
+    from app.models.exam import ExamStudent
+
+    summary_cache_key = f"read:allocation:summary:{exam_id}:{exam_date}:{session}"
+    hit, cached_summary = ttl_get(summary_cache_key)
+    if hit:
+        return cached_summary
+
+    scoped_exam_ids: Optional[List[int]] = None
+    if exam_id is not None or exam_date is not None or session is not None:
+        if exam_id is not None and exam_date is None and session is None:
+            base_alias = aliased(Exam)
+            scoped_exam_ids = list(
+                db.execute(
+                    select(Exam.id)
+                    .join(
+                        base_alias,
+                        (Exam.exam_date == base_alias.exam_date) & (Exam.session == base_alias.session),
+                    )
+                    .where(base_alias.id == exam_id)
+                ).scalars().all()
+            ) or [exam_id]
+        else:
+            ex_q = select(Exam.id)
+            if exam_date:
+                ex_q = ex_q.where(Exam.exam_date == exam_date)
+            if session:
+                ex_q = ex_q.where(Exam.session == session)
+            scoped_exam_ids = list(db.execute(ex_q).scalars().all())
+
+    if scoped_exam_ids is not None:
+        if not scoped_exam_ids:
+            total_rooms_available = int(db.execute(select(func.count(Room.id))).scalar() or 0)
+            return {
+                "total_students_allocated": 0,
+                "total_students_enrolled": 0,
+                "total_active_exams": 0,
+                "total_rooms_utilized": 0,
+                "total_rooms_available": total_rooms_available,
+                "branch_mixing_compliance_percent": 0.0,
+                "room_occupancy": {},
+            }
+
+        counts_row = db.execute(
+            select(
+                select(func.count(StudentAllocation.id))
+                .where(StudentAllocation.exam_id.in_(scoped_exam_ids))
+                .scalar_subquery()
+                .label("total_allocated"),
+                select(func.count(func.distinct(ExamStudent.student_id)))
+                .where(ExamStudent.exam_id.in_(scoped_exam_ids))
+                .scalar_subquery()
+                .label("total_enrolled"),
+                select(func.count(Exam.id))
+                .where(Exam.id.in_(scoped_exam_ids), Exam.status == "ACTIVE")
+                .scalar_subquery()
+                .label("active_exams"),
+                select(func.count(Room.id)).scalar_subquery().label("total_rooms"),
+            )
+        ).mappings().one()
+    else:
+        counts_row = db.execute(
+            select(
+                select(func.count(StudentAllocation.id)).scalar_subquery().label("total_allocated"),
+                select(func.count(Student.id)).scalar_subquery().label("total_enrolled"),
+                select(func.count(Exam.id)).where(Exam.status == "ACTIVE").scalar_subquery().label("active_exams"),
+                select(func.count(Room.id)).scalar_subquery().label("total_rooms"),
+            )
+        ).mappings().one()
 
     total_students_allocated = int(counts_row["total_allocated"] or 0)
     total_students_enrolled = int(counts_row["total_enrolled"] or 0)
@@ -517,10 +589,10 @@ def get_allocation_global_summary(
     total_rooms_available = int(counts_row["total_rooms"] or 0)
 
     # Room occupancy via SQL aggregation
-    occupancy_rows = db.execute(
-        select(StudentAllocation.room_id, func.count(StudentAllocation.id))
-        .group_by(StudentAllocation.room_id)
-    ).all()
+    occ_stmt = select(StudentAllocation.room_id, func.count(StudentAllocation.id))
+    if scoped_exam_ids is not None:
+        occ_stmt = occ_stmt.where(StudentAllocation.exam_id.in_(scoped_exam_ids))
+    occupancy_rows = db.execute(occ_stmt.group_by(StudentAllocation.room_id)).all()
     room_occupancy: Dict[int, int] = {row[0]: row[1] for row in occupancy_rows}
     total_rooms_utilized = len(room_occupancy)
 
@@ -528,7 +600,7 @@ def get_allocation_global_summary(
     compliance = 0.0
     if total_students_allocated > 0:
         from sqlalchemy import and_, or_
-        bench_subq = (
+        bench_subq_stmt = (
             select(
                 func.count(StudentAllocation.id).label("occ_cnt"),
                 func.count(func.distinct(Student.department_id)).label("dept_cnt"),
@@ -541,9 +613,10 @@ def get_allocation_global_summary(
             )
             .join(Student, Student.id == StudentAllocation.student_id)
             .join(Exam, Exam.id == StudentAllocation.exam_id)
-            .group_by(Exam.exam_date, Exam.session, StudentAllocation.bench_id)
-            .subquery()
         )
+        if scoped_exam_ids is not None:
+            bench_subq_stmt = bench_subq_stmt.where(StudentAllocation.exam_id.in_(scoped_exam_ids))
+        bench_subq = bench_subq_stmt.group_by(Exam.exam_date, Exam.session, StudentAllocation.bench_id).subquery()
         occupied_benches, compliant_benches = db.execute(
             select(
                 func.count().label("occupied_benches"),
@@ -571,7 +644,7 @@ def get_allocation_global_summary(
         compliant_benches = int(compliant_benches or 0)
         compliance = round((compliant_benches / occupied_benches) * 100.0, 1) if occupied_benches > 0 else 0.0
 
-    return {
+    summary_payload = {
         "total_students_allocated": total_students_allocated,
         "total_students_enrolled": total_students_enrolled,
         "total_active_exams": total_active_exams,
@@ -580,31 +653,56 @@ def get_allocation_global_summary(
         "branch_mixing_compliance_percent": compliance,
         "room_occupancy": room_occupancy
     }
+    ttl_set(summary_cache_key, summary_payload, ttl_seconds=15.0)
+    return summary_payload
 
 @router.delete("/reset")
 def reset_all_allocations(
     exam_id: Optional[int] = None,
+    exam_date: Optional[str] = None,
+    session: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"]))
 ):
     """
-    Clear all student seating and invigilator duty allocations back to unassigned/null state,
+    Clear student seating and invigilator duty allocations back to unassigned/null state,
     and reset examination status to SCHEDULED.
+    Optionally scoped by exam_id or (exam_date, session).
     Restricted to ROOT administrators.
     """
     stmt = delete(StudentAllocation)
     inv_stmt = delete(InvigilatorAllocation)
+    att_stmt = delete(AttendanceRecord)
     if exam_id:
         stmt = stmt.where(StudentAllocation.exam_id == exam_id)
         inv_stmt = inv_stmt.where(InvigilatorAllocation.exam_id == exam_id)
+        att_stmt = att_stmt.where(AttendanceRecord.exam_id == exam_id)
         ex = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
         if ex:
             ex.status = "SCHEDULED"
+    elif exam_date or session:
+        ex_q = select(Exam)
+        if exam_date:
+            ex_q = ex_q.where(Exam.exam_date == exam_date)
+        if session:
+            ex_q = ex_q.where(Exam.session == session)
+        target_exams = db.execute(ex_q).scalars().all()
+        target_ids = [e.id for e in target_exams]
+        for e in target_exams:
+            e.status = "SCHEDULED"
+        if target_ids:
+            stmt = stmt.where(StudentAllocation.exam_id.in_(target_ids))
+            inv_stmt = inv_stmt.where(InvigilatorAllocation.exam_id.in_(target_ids))
+            att_stmt = att_stmt.where(AttendanceRecord.exam_id.in_(target_ids))
+        else:
+            db.commit()
+            return {"message": "No matching examinations found for the specified session."}
     else:
         exams = db.execute(select(Exam)).scalars().all()
         for e in exams:
             e.status = "SCHEDULED"
 
+    db.execute(att_stmt)
     db.execute(stmt)
     db.execute(inv_stmt)
     db.commit()

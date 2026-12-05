@@ -6,9 +6,9 @@ class RoomBase(BaseModel):
     room_number: str = Field(..., min_length=1, max_length=50)
     block: str = Field("Block A", min_length=1, max_length=50)
     floor: Union[str, int] = "1st Floor"
-    total_benches: int = Field(32, gt=0, le=100)
+    total_benches: int = Field(24, gt=0, le=100)
     seats_per_bench: int = Field(2, ge=1, le=4)
-    capacity: int = Field(64, ge=1, le=400)
+    capacity: int = Field(48, ge=1, le=400)
     status: str = "AVAILABLE"
 
 
@@ -41,7 +41,7 @@ class BenchInfo(BaseModel):
 
 class RoomResponse(RoomBase):
     id: int
-    benches_count: int = 32
+    benches_count: int = 24
 
     model_config = ConfigDict(from_attributes=True)
 

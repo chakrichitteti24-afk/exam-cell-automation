@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import re
@@ -5,9 +6,11 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 import openpyxl
 import pandas as pd
 from fastapi import HTTPException, Response, UploadFile, status
+from pydantic import BaseModel, Field
 from app.core.config import settings
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@")
 
 DEPT_ALIASES: Dict[str, str] = {
     "CS": "CSE",
@@ -27,19 +30,35 @@ DEPT_ALIASES: Dict[str, str] = {
 }
 
 
+def _is_formula_injection_risk(val: Any) -> bool:
+    """
+    Detect spreadsheet formula injection payloads, including leading whitespace before
+    formula triggers (=, +, -, @) and leading control characters (tab, CR, LF).
+    """
+    if not val:
+        return False
+    s = str(val)
+    if not s:
+        return False
+    if s[0] in ("\t", "\r", "\n"):
+        return True
+    stripped = s.lstrip()
+    return bool(stripped) and stripped[0] in _FORMULA_TRIGGER_CHARS
+
+
 def sanitize_csv_field(val: str) -> str:
-    """Neutralize CSV/spreadsheet formula injection characters (=, +, -, @, tab, CR)."""
+    """Neutralize CSV/spreadsheet formula injection characters (=, +, -, @, tab, CR, LF)."""
     if not val:
         return val
     s = str(val)
-    if s.startswith(_FORMULA_PREFIXES):
+    if _is_formula_injection_risk(s):
         return f"'{s}"
     return s
 
 
 def has_formula_prefix(val: str) -> bool:
     """Return True if value starts with spreadsheet formula injection characters."""
-    return bool(val) and str(val).startswith(_FORMULA_PREFIXES)
+    return _is_formula_injection_risk(val)
 
 
 def escape_like_pattern(term: str) -> str:
@@ -191,6 +210,121 @@ def coalesce_renamed_columns(df: pd.DataFrame, col_mapping: Dict[str, str]) -> p
     return pd.DataFrame(coalesced)
 
 
+class ImportPreflightResponse(BaseModel):
+    """Structured pre-upload validation report returned by /import/validate endpoints."""
+
+    valid: bool
+    total_records: int
+    detected_columns: List[str] = Field(default_factory=list)
+    missing_required_columns: List[str] = Field(default_factory=list)
+    missing_recommended_columns: List[str] = Field(default_factory=list)
+    row_errors: List[str] = Field(default_factory=list)
+    total_row_errors: int = 0
+    warnings: List[str] = Field(default_factory=list)
+    accepted_aliases: Dict[str, List[str]] = Field(default_factory=dict)
+    sample_rows: List[Dict[str, str]] = Field(default_factory=list)
+
+
+def find_missing_columns(df: pd.DataFrame, target_cols: List[str]) -> List[str]:
+    """Return canonical column names from target_cols that are absent from df.columns."""
+    present = set(df.columns)
+    return [col for col in target_cols if col not in present]
+
+
+def build_alias_hints(
+    col_mapping: Dict[str, str],
+    canonical_cols: List[str],
+) -> Dict[str, List[str]]:
+    """Group accepted header aliases by canonical column name."""
+    target_set = set(canonical_cols)
+    grouped: Dict[str, List[str]] = {col: [] for col in canonical_cols}
+    for alias, target in col_mapping.items():
+        if target in target_set and alias != target and alias not in grouped[target]:
+            grouped[target].append(alias)
+    return grouped
+
+
+def validate_required_columns(
+    df: pd.DataFrame,
+    required_cols: List[str],
+    col_mapping: Optional[Dict[str, str]] = None,
+    entity_label: str = "records",
+) -> None:
+    """
+    Validate that normalized DataFrame headers include all required columns.
+    Skips validation when df has no rows and no columns (e.g. empty JSON array []).
+    """
+    if df.empty and len(df.columns) == 0:
+        return
+
+    missing = find_missing_columns(df, required_cols)
+    if not missing:
+        return
+
+    alias_map = build_alias_hints(col_mapping, missing) if col_mapping else {}
+    parts: List[str] = []
+    for col in missing:
+        aliases = alias_map.get(col, [])[:6]
+        if aliases:
+            parts.append(f"'{col}' (accepted aliases: {', '.join(aliases)})")
+        else:
+            parts.append(f"'{col}'")
+
+    detected = [str(c) for c in df.columns]
+    detected_msg = f" Found columns: {', '.join(detected)}." if detected else ""
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=(
+            f"Missing required column(s) for {entity_label}: {'; '.join(parts)}."
+            f"{detected_msg}"
+        ),
+    )
+
+
+def build_preflight_response(
+    df: pd.DataFrame,
+    required_cols: List[str],
+    recommended_cols: List[str],
+    col_mapping: Dict[str, str],
+    row_errors: Optional[List[str]] = None,
+    warnings: Optional[List[str]] = None,
+) -> ImportPreflightResponse:
+    """Build a non-mutating preflight validation response for tabular import files."""
+    has_schema = not df.empty or len(df.columns) > 0
+    detected_columns = [str(c) for c in df.columns]
+    missing_required = find_missing_columns(df, required_cols) if has_schema else []
+    missing_recommended = find_missing_columns(df, recommended_cols) if has_schema else []
+
+    out_warnings = list(warnings or [])
+    if len(df) == 0:
+        out_warnings.append("File contains 0 data rows to import.")
+    if missing_recommended:
+        out_warnings.append(
+            f"Optional column(s) omitted (defaults will be used): {', '.join(missing_recommended)}."
+        )
+
+    errs = list(row_errors or [])
+    is_valid = len(df) > 0 and len(missing_required) == 0 and len(errs) == 0
+    sample_rows: List[Dict[str, str]] = []
+    if not df.empty:
+        cols = [str(c) for c in df.columns]
+        for _, row in df.head(10).iterrows():
+            sample_rows.append({col: clean_cell_str(row.get(col, "")) for col in cols})
+
+    return ImportPreflightResponse(
+        valid=is_valid,
+        total_records=len(df),
+        detected_columns=detected_columns,
+        missing_required_columns=missing_required,
+        missing_recommended_columns=missing_recommended,
+        row_errors=errs[:50],
+        total_row_errors=len(errs),
+        warnings=out_warnings,
+        accepted_aliases=build_alias_hints(col_mapping, required_cols + recommended_cols),
+        sample_rows=sample_rows,
+    )
+
+
 def _read_csv_bytes(contents: bytes) -> pd.DataFrame:
     for encoding in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
         try:
@@ -211,18 +345,19 @@ def _read_excel_bytes(contents: bytes, is_legacy_xls: bool) -> pd.DataFrame:
         return pd.read_excel(io.BytesIO(contents), engine="openpyxl", dtype=str)
 
     if is_legacy_xls:
+        is_ole2 = contents.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
         try:
             import xlrd  # noqa: F401
             return pd.read_excel(io.BytesIO(contents), engine="xlrd", dtype=str)
         except ImportError:
-            if b"\x00" not in contents[:512]:
+            if not is_ole2 and b"\x00" not in contents[:512]:
                 try:
                     return _read_csv_bytes(contents)
                 except Exception:
                     pass
             raise ValueError(
-                "Legacy binary .xls files are not supported in this runtime without 'xlrd'. "
-                "Please save the spreadsheet as .xlsx, .csv, or .json."
+                "Legacy binary .xls files are not supported in this server runtime because 'xlrd' is not installed. "
+                "Please save the spreadsheet as .xlsx, .csv, or .json and upload again."
             )
 
     return pd.read_excel(io.BytesIO(contents), engine="openpyxl", dtype=str)
@@ -258,7 +393,7 @@ def parse_tabular_upload(
         )
     if len(contents) > max_bytes:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB}MB.",
         )
 
@@ -392,3 +527,52 @@ def build_template_response(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename_prefix}.csv"'},
     )
+
+
+def build_export_response(
+    fmt: str,
+    headers: List[str],
+    rows: List[List[Any]],
+    sheet_name: str,
+    filename_prefix: str,
+) -> Response:
+    """
+    Build a downloadable XLSX, CSV, or JSON export response with spreadsheet formula
+    neutralization and no-store cache headers.
+    """
+    security_headers = {
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+    }
+    if fmt == "json":
+        records = [dict(zip(headers, row)) for row in rows]
+        return Response(
+            content=json.dumps(records, indent=2, ensure_ascii=False),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename_prefix}.json"',
+                **security_headers,
+            },
+        )
+    if fmt == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow(headers)
+        for row in rows:
+            sanitized_row = [
+                ""
+                if val is None
+                else (val if isinstance(val, (int, float)) and not isinstance(val, bool) else sanitize_csv_field(str(val)))
+                for val in row
+            ]
+            writer.writerow(sanitized_row)
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename_prefix}.csv"',
+                **security_headers,
+            },
+        )
+    xlsx_bytes = build_xlsx_bytes(sheet_name=sheet_name, headers=headers, rows=rows)
+    return build_xlsx_download_response(xlsx_bytes, f"{filename_prefix}.xlsx")
