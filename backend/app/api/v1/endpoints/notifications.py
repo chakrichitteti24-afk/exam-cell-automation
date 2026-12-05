@@ -5,6 +5,7 @@ import logging
 import os
 import secrets
 import socket
+import threading
 import time
 import urllib.parse
 from typing import Dict, List, Any, Optional, Tuple
@@ -25,6 +26,7 @@ logger = logging.getLogger("security")
 router = APIRouter()
 
 # In-memory queues for SSE broadcasting per user (bounded per user to prevent FD/memory DoS)
+_sse_lock = threading.Lock()
 user_sse_queues: Dict[int, List[asyncio.Queue]] = {}
 _MAX_SSE_QUEUES_PER_USER = 5
 
@@ -158,15 +160,16 @@ def issue_sse_ticket(
     without passing a long-lived Bearer JWT in query URLs.
     """
     now = time.time()
-    expired_keys = [k for k, (_, exp) in _sse_tickets.items() if exp <= now]
-    for k in expired_keys:
-        _sse_tickets.pop(k, None)
-
-    if len(_sse_tickets) >= _SSE_TICKET_MAX_ENTRIES:
-        del _sse_tickets[next(iter(_sse_tickets))]
-
     ticket = secrets.token_urlsafe(32)
-    _sse_tickets[ticket] = (current_user.id, now + _SSE_TICKET_TTL_SECONDS)
+    with _sse_lock:
+        expired_keys = [k for k, (_, exp) in _sse_tickets.items() if exp <= now]
+        for k in expired_keys:
+            _sse_tickets.pop(k, None)
+
+        if len(_sse_tickets) >= _SSE_TICKET_MAX_ENTRIES:
+            _sse_tickets.pop(next(iter(_sse_tickets)), None)
+
+        _sse_tickets[ticket] = (current_user.id, now + _SSE_TICKET_TTL_SECONDS)
     return {"ticket": ticket, "expires_in": _SSE_TICKET_TTL_SECONDS}
 
 
@@ -184,7 +187,8 @@ async def sse_stream(
     db = SessionLocal()
     try:
         if ticket:
-            entry = _sse_tickets.pop(ticket, None)
+            with _sse_lock:
+                entry = _sse_tickets.pop(ticket, None)
             if not entry or entry[1] <= time.time():
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -207,12 +211,12 @@ async def sse_stream(
     finally:
         db.close()
 
-    queues = user_sse_queues.setdefault(uid, [])
-    if len(queues) >= _MAX_SSE_QUEUES_PER_USER:
-        queues.pop(0)
-
     q: asyncio.Queue = asyncio.Queue(maxsize=100)
-    queues.append(q)
+    with _sse_lock:
+        queues = user_sse_queues.setdefault(uid, [])
+        if len(queues) >= _MAX_SSE_QUEUES_PER_USER:
+            queues.pop(0)
+        queues.append(q)
 
     async def event_generator():
         try:
@@ -222,10 +226,11 @@ async def sse_stream(
         except asyncio.CancelledError:
             pass
         finally:
-            if uid in user_sse_queues and q in user_sse_queues[uid]:
-                user_sse_queues[uid].remove(q)
-            if uid in user_sse_queues and not user_sse_queues[uid]:
-                del user_sse_queues[uid]
+            with _sse_lock:
+                if uid in user_sse_queues and q in user_sse_queues[uid]:
+                    user_sse_queues[uid].remove(q)
+                if uid in user_sse_queues and not user_sse_queues[uid]:
+                    del user_sse_queues[uid]
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
@@ -234,23 +239,33 @@ def broadcast_notification(db: Session, user_ids: List[int], payload: Dict[str, 
     Utility function to send a Web Push AND SSE message to the given users.
     Should be called from a background task or inline during critical actions.
     """
+    if not user_ids:
+        return
+
     # 1. Broadcast to open SSE connections (foreground)
-    for uid in user_ids:
-        if uid in user_sse_queues:
-            for q in user_sse_queues[uid]:
-                try:
-                    q.put_nowait(payload)
-                except Exception:
-                    pass
-                
+    with _sse_lock:
+        target_queues = [
+            q
+            for uid in user_ids
+            for q in user_sse_queues.get(uid, ())
+        ]
+    for q in target_queues:
+        try:
+            q.put_nowait(payload)
+        except Exception:
+            pass
+
     # 2. Send Web Push to registered devices (background/locked)
     key_path = _resolve_vapid_key_path()
     if not os.path.exists(key_path):
-        print(f"[NOTIFICATIONS] VAPID private key file not found at {key_path}. Skipping Web Push.")
+        logger.warning("[NOTIFICATIONS] VAPID private key file not found at %s; skipping Web Push.", key_path)
         return
 
     subs = db.execute(select(PushSubscription).where(PushSubscription.user_id.in_(user_ids))).scalars().all()
-    
+    if not subs:
+        return
+
+    serialized_payload = json.dumps(payload)
     for sub in subs:
         subscription_info = {
             "endpoint": sub.endpoint,
@@ -262,12 +277,12 @@ def broadcast_notification(db: Session, user_ids: List[int], payload: Dict[str, 
         try:
             pywebpush.webpush(
                 subscription_info=subscription_info,
-                data=json.dumps(payload),
+                data=serialized_payload,
                 vapid_private_key=key_path,
                 vapid_claims=VAPID_CLAIMS
             )
         except pywebpush.WebPushException as ex:
-            print("Web Push Error:", repr(ex))
+            logger.warning("[NOTIFICATIONS] Web Push failed (%s)", type(ex).__name__)
             if ex.response and ex.response.status_code in [404, 410]:
                 try:
                     db.delete(sub)
@@ -275,4 +290,4 @@ def broadcast_notification(db: Session, user_ids: List[int], payload: Dict[str, 
                 except Exception:
                     db.rollback()
         except Exception as ex:
-            print("Unknown Push Error:", repr(ex))
+            logger.error("[NOTIFICATIONS] Unexpected Web Push error (%s)", type(ex).__name__)

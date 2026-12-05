@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
 import logging
+import re
 import threading
+import time
+import uuid
 from typing import Optional
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -80,7 +83,8 @@ app.add_middleware(
     allow_origin_regex=get_cors_origin_regex(settings.ENVIRONMENT),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
 )
 # Compress JSON responses >= 1KB (Starlette automatically excludes text/event-stream SSE)
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
@@ -104,14 +108,48 @@ _READONLY_POST_SUFFIXES = (
 )
 
 
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9\-_]{1,64}$")
+
+_SENSITIVE_NO_STORE_PREFIXES = (
+    f"{settings.API_V1_STR}/auth",
+    f"{settings.API_V1_STR}/allocation/student",
+    f"{settings.API_V1_STR}/students",
+    f"{settings.API_V1_STR}/invigilators",
+    f"{settings.API_V1_STR}/assistant",
+    f"{settings.API_V1_STR}/system",
+)
+
+
 @app.middleware("http")
 async def add_security_headers_and_audit(request: Request, call_next):
-    # 1. Audit Logging for State-Changing Operations (OWASP A09) — path only, never query params
-    if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
-        client_ip = request.client.host if request.client else "unknown"
-        logger.info("[AUDIT] %s %s initiated from %s", request.method, request.url.path, client_ip)
+    raw_req_id = request.headers.get("X-Request-ID", "").strip()
+    request_id = raw_req_id if _REQUEST_ID_RE.match(raw_req_id) else str(uuid.uuid4())
+    client_ip = request.client.host if request.client else "unknown"
+    t0 = time.perf_counter()
 
     response = await call_next(request)
+    duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    # 1. Audit & Security Logging (ISO 27001 A.8.15 / OWASP A09) — path only, never query params
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        logger.info(
+            "[AUDIT] %s %s status=%d duration_ms=%.2f ip=%s request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration_ms,
+            client_ip,
+            request_id,
+        )
+    elif response.status_code in (401, 403):
+        logger.warning(
+            "[SECURITY] %s %s status=%d ip=%s request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            client_ip,
+            request_id,
+        )
 
     if (
         request.method in ("POST", "PUT", "PATCH", "DELETE")
@@ -120,18 +158,21 @@ async def add_security_headers_and_audit(request: Request, call_next):
     ):
         invalidate_cache("read:")
 
-    # 2. OWASP A05 Security Response Headers
+    # 2. ISO 27001 / OWASP A05 Security Response Headers
+    response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
 
     if not request.url.path.startswith(("/docs", "/redoc")):
         response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
 
-    if request.url.path.startswith((f"{settings.API_V1_STR}/auth", f"{settings.API_V1_STR}/allocation/student")):
+    if request.url.path.startswith(_SENSITIVE_NO_STORE_PREFIXES):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
 

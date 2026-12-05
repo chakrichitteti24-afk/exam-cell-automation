@@ -7,6 +7,7 @@ session-scoped SQLite fixtures remain 100% uncached and immediately consistent.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import sys
 import threading
 import time
@@ -15,7 +16,7 @@ from typing import Any, Tuple
 from app.core.config import settings
 
 _LOCK = threading.RLock()
-_STORE: dict[str, Tuple[float, Any]] = {}
+_STORE: OrderedDict[str, Tuple[float, Any]] = OrderedDict()
 _MAX_ENTRIES = 512
 
 
@@ -41,6 +42,7 @@ def ttl_get(key: str) -> Tuple[bool, Any]:
         if expires_at <= now:
             _STORE.pop(key, None)
             return False, None
+        _STORE.move_to_end(key)
         return True, value
 
 
@@ -51,14 +53,14 @@ def ttl_set(key: str, value: Any, ttl_seconds: float = 12.0) -> None:
     now = time.monotonic()
     expires_at = now + ttl_seconds
     with _LOCK:
-        if len(_STORE) >= _MAX_ENTRIES:
+        if key in _STORE:
+            _STORE.move_to_end(key)
+        elif len(_STORE) >= _MAX_ENTRIES:
             expired_keys = [k for k, (exp, _) in _STORE.items() if exp <= now]
             for k in expired_keys:
                 _STORE.pop(k, None)
             if len(_STORE) >= _MAX_ENTRIES:
-                oldest_key = next(iter(_STORE), None)
-                if oldest_key is not None:
-                    _STORE.pop(oldest_key, None)
+                _STORE.popitem(last=False)
         _STORE[key] = (expires_at, value)
 
 

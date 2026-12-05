@@ -466,3 +466,39 @@ def test_cors_lan_dev_vs_production_restriction():
             },
         )
         assert res.headers.get("access-control-allow-origin") is None
+
+
+def test_iso27001_password_complexity_and_security_headers():
+    from app.core.security import validate_password_policy
+
+    # Weak or incomplete passwords rejected
+    assert validate_password_policy("short") is not None
+    assert validate_password_policy("password123") is not None
+    assert validate_password_policy("alllowercase1!") is not None
+    assert validate_password_policy("NoDigitsHere!") is not None
+    assert validate_password_policy("NoSpecialChar123") is not None
+    assert validate_password_policy("gkce@1234") is not None
+    # Strong password accepted
+    assert validate_password_policy("ValidPass#2026") is None
+
+    # X-Request-ID propagation & log-injection sanitization + ISO 27001 response headers
+    r_valid = client.get("/health", headers={"X-Request-ID": "req-iso-27001-check"})
+    assert r_valid.status_code == 200
+    assert r_valid.headers.get("x-request-id") == "req-iso-27001-check"
+    assert r_valid.headers.get("x-permitted-cross-domain-policies") == "none"
+    assert r_valid.headers.get("cross-origin-opener-policy") == "same-origin"
+
+    r_malformed = client.get("/health", headers={"X-Request-ID": "bad\nvalue;with spaces"})
+    assert r_malformed.status_code == 200
+    assert r_malformed.headers.get("x-request-id") != "bad\nvalue;with spaces"
+    assert len(r_malformed.headers.get("x-request-id", "")) >= 32
+
+    # PII endpoints enforce no-store Cache-Control
+    root_token = _login("admin@gkce.edu.in", "Admin@123")
+    r_students = client.get(
+        "/api/v1/students/?limit=5",
+        headers={"Authorization": f"Bearer {root_token}"},
+    )
+    assert r_students.status_code == 200
+    assert "no-store" in (r_students.headers.get("cache-control") or "")
+    assert r_students.headers.get("pragma") == "no-cache"

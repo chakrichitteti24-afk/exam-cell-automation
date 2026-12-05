@@ -9,6 +9,18 @@ from app.core.config import settings
 
 ALLOWED_JWT_ALGORITHMS = {"HS256", "HS384", "HS512"}
 _TEMP_PW_ALPHABET = string.ascii_letters + string.digits + "!@#$%"
+_COMMON_WEAK_PASSWORDS = frozenset({
+    "password",
+    "password123",
+    "password@123",
+    "12345678",
+    "123456789",
+    "qwerty123",
+    "qwerty@123",
+    "gkce@1234",
+    "changeme",
+    "welcome123",
+})
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -40,11 +52,22 @@ def generate_temp_password(length: int = 12) -> str:
 
 
 def validate_password_policy(password: str) -> Optional[str]:
-    """Validate explicit password length and bcrypt byte-length limits. Returns error message or None."""
+    """Validate ISO 27001 password complexity and bcrypt byte-length limits. Returns error message or None."""
     if not password or len(password) < 8:
         return "Password must be at least 8 characters long."
     if len(password.encode("utf-8")) > 72:
         return "Password must not exceed 72 bytes."
+    if password.strip().lower() in _COMMON_WEAK_PASSWORDS:
+        return "Password is too common or weak. Choose a stronger password."
+    has_upper = any(c.isupper() for c in password)
+    has_lower = any(c.islower() for c in password)
+    has_digit = any(c.isdigit() for c in password)
+    has_special = any(not c.isalnum() and not c.isspace() for c in password)
+    if not (has_upper and has_lower and has_digit and has_special):
+        return (
+            "Password must include at least one uppercase letter, one lowercase letter, "
+            "one digit, and one special character."
+        )
     return None
 
 

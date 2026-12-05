@@ -570,6 +570,13 @@ async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<
 
   let markedSlow = false;
   let slowTimer: ReturnType<typeof setTimeout> | undefined;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let controller: AbortController | undefined;
+
+  if (!options.signal && typeof AbortController !== "undefined") {
+    controller = new AbortController();
+    timeoutId = setTimeout(() => controller?.abort(), 30000);
+  }
 
   if (typeof window !== "undefined") {
     slowTimer = setTimeout(() => {
@@ -586,8 +593,12 @@ async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<
     response = await fetch(url, {
       ...options,
       headers,
+      signal: options.signal ?? controller?.signal,
     });
   } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
     if (slowTimer !== undefined) {
       clearTimeout(slowTimer);
     }

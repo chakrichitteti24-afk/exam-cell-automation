@@ -93,20 +93,25 @@ def get_room_seating_matrix(
     concurrent_exam_ids = [e.id for e in concurrent_exams] or [exam_id]
     exam_map = {e.id: e for e in concurrent_exams}
 
-    # If Invigilator, verify room assignment sandbox
+    # If Invigilator, verify room assignment sandbox in a single SQL query
     if current_user.role == "INVIGILATOR":
-        inv = db.execute(select(Invigilator).where(Invigilator.user_id == current_user.id)).scalar_one_or_none()
-        if not inv:
-            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
-
-        assignment = db.execute(
-            select(InvigilatorAllocation.id).where(
-                InvigilatorAllocation.invigilator_id == inv.id,
-                InvigilatorAllocation.exam_id.in_(concurrent_exam_ids),
-                InvigilatorAllocation.room_id == room_id
-            )
+        inv_row = db.execute(
+            select(
+                Invigilator.id,
+                select(InvigilatorAllocation.id)
+                .where(
+                    InvigilatorAllocation.invigilator_id == Invigilator.id,
+                    InvigilatorAllocation.exam_id.in_(concurrent_exam_ids),
+                    InvigilatorAllocation.room_id == room_id,
+                )
+                .limit(1)
+                .scalar_subquery()
+                .label("alloc_id"),
+            ).where(Invigilator.user_id == current_user.id)
         ).first()
-        if not assignment:
+        if not inv_row:
+            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
+        if not inv_row[1]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Access Denied: You are not authorized for Room ID {room_id}. Sandboxed strictly to your assigned examination hall."
@@ -417,21 +422,32 @@ def get_door_notice_report(
         concurrent_exam_ids = list(session_exams)
 
     if current_user.role == "INVIGILATOR":
-        inv = db.execute(select(Invigilator).where(Invigilator.user_id == current_user.id)).scalar_one_or_none()
-        if not inv:
-            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
-        assignment = db.execute(
-            select(InvigilatorAllocation).where(
-                InvigilatorAllocation.invigilator_id == inv.id,
-                InvigilatorAllocation.exam_id.in_(concurrent_exam_ids),
-                InvigilatorAllocation.room_id == room_id
-            )
+        inv_row = db.execute(
+            select(
+                Invigilator.id,
+                select(InvigilatorAllocation.id)
+                .where(
+                    InvigilatorAllocation.invigilator_id == Invigilator.id,
+                    InvigilatorAllocation.exam_id.in_(concurrent_exam_ids),
+                    InvigilatorAllocation.room_id == room_id,
+                )
+                .limit(1)
+                .scalar_subquery()
+                .label("alloc_id"),
+            ).where(Invigilator.user_id == current_user.id)
         ).first()
-        if not assignment:
+        if not inv_row:
+            raise HTTPException(status_code=403, detail="Invigilator profile not found.")
+        if not inv_row[1]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Access Denied: You are not authorized to view the door notice for Room ID {room_id}."
             )
+
+    door_cache_key = f"read:allocation:door-notice:{room_id}:{exam_id}"
+    hit, cached_door = ttl_get(door_cache_key)
+    if hit:
+        return cached_door
 
     alloc_rows = db.execute(
         select(
@@ -482,7 +498,7 @@ def get_door_notice_report(
     exam_subdivision = (getattr(exam, "exam_subdivision", None) or default_subdiv).upper()
     exam_title = f"{exam_type} - {exam_subdivision}"
 
-    return DoorNoticeResponse(
+    result = DoorNoticeResponse(
         institution_name="Gokula Krishna College of Engineering",
         exam_title=exam_title,
         subject_code=exam.subject_code,
@@ -499,6 +515,8 @@ def get_door_notice_report(
         chief_superintendent_signature="Controller of Examinations, GKCE",
         question_paper_breakdown=question_paper_breakdown
     )
+    ttl_set(door_cache_key, result, ttl_seconds=15.0)
+    return result
 
 @router.get("/summary")
 def get_allocation_global_summary(

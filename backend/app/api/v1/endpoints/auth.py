@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
+import logging
+import threading
 import time
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
-from sqlalchemy import select, or_, func
+from sqlalchemy import delete as sql_delete, select, or_, func
 from app.db.session import get_db
 from app.core.config import settings
 from app.core.security import (
@@ -18,11 +20,13 @@ from app.models.academic import Student
 from app.schemas.auth import LoginRequest, ChangePasswordRequest, TokenResponse, UserResponse
 
 router = APIRouter()
+logger = logging.getLogger("security")
 
 # Precompute dummy bcrypt hash to equalize login timing when user does not exist (mitigates user enumeration)
 _DUMMY_PASSWORD_HASH = get_password_hash("gkce-timing-mitigation-constant-hash-2026")
 
-# In-memory sliding-window rate limiter for brute-force protection
+# Thread-safe in-memory sliding-window rate limiter for brute-force protection
+_rate_limit_lock = threading.Lock()
 _login_attempts: dict[str, list[float]] = {}
 _ip_attempts: dict[str, list[float]] = {}
 _RATE_LIMIT_WINDOW = 60  # seconds
@@ -30,15 +34,54 @@ _RATE_LIMIT_MAX_KEYS = 10_000
 _IP_RATE_LIMIT_MAX = 30  # max failed login attempts per IP per minute
 
 
+def _prune_window_map(store: dict[str, list[float]], now: float) -> None:
+    """Remove stale entries from a rate-limit map; evict oldest only if still at capacity."""
+    expired = [
+        k for k, stamps in store.items()
+        if not stamps or (now - stamps[-1]) >= _RATE_LIMIT_WINDOW
+    ]
+    for k in expired:
+        store.pop(k, None)
+    if len(store) >= _RATE_LIMIT_MAX_KEYS:
+        store.pop(next(iter(store)), None)
+
+
+def _check_rate_limit(client_ip: str, rate_key: str, now: float) -> Optional[str]:
+    """Check both per-IP and per-IP:identifier sliding windows under lock."""
+    with _rate_limit_lock:
+        ip_window = [t for t in _ip_attempts.get(client_ip, []) if now - t < _RATE_LIMIT_WINDOW]
+        if ip_window:
+            _ip_attempts[client_ip] = ip_window
+        else:
+            _ip_attempts.pop(client_ip, None)
+        if len(ip_window) >= _IP_RATE_LIMIT_MAX:
+            return "Too many login attempts from this IP address. Please wait 60 seconds before retrying."
+
+        current_window = [t for t in _login_attempts.get(rate_key, []) if now - t < _RATE_LIMIT_WINDOW]
+        if current_window:
+            _login_attempts[rate_key] = current_window
+        else:
+            _login_attempts.pop(rate_key, None)
+        if len(current_window) >= settings.LOGIN_RATE_LIMIT_PER_MINUTE:
+            return "Too many authentication attempts. Please wait 60 seconds before retrying."
+    return None
+
+
 def _record_failed_attempt(client_ip: str, rate_key: str, now: float) -> None:
     """Record a failed login attempt for both per-IP and per-IP:identifier windows."""
-    if len(_ip_attempts) >= _RATE_LIMIT_MAX_KEYS:
-        del _ip_attempts[next(iter(_ip_attempts))]
-    _ip_attempts.setdefault(client_ip, []).append(now)
+    with _rate_limit_lock:
+        if len(_ip_attempts) >= _RATE_LIMIT_MAX_KEYS:
+            _prune_window_map(_ip_attempts, now)
+        _ip_attempts.setdefault(client_ip, []).append(now)
 
-    if len(_login_attempts) >= _RATE_LIMIT_MAX_KEYS:
-        del _login_attempts[next(iter(_login_attempts))]
-    _login_attempts.setdefault(rate_key, []).append(now)
+        if len(_login_attempts) >= _RATE_LIMIT_MAX_KEYS:
+            _prune_window_map(_login_attempts, now)
+        _login_attempts.setdefault(rate_key, []).append(now)
+
+
+def _clear_login_attempts(rate_key: str) -> None:
+    with _rate_limit_lock:
+        _login_attempts.pop(rate_key, None)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -59,31 +102,15 @@ def login_for_access_token(
 
     client_ip = request.client.host if (request and request.client) else "unknown"
     now = time.time()
-
-    ip_window = [t for t in _ip_attempts.get(client_ip, []) if now - t < _RATE_LIMIT_WINDOW]
-    if ip_window:
-        _ip_attempts[client_ip] = ip_window
-    else:
-        _ip_attempts.pop(client_ip, None)
-        ip_window = []
-    if len(ip_window) >= _IP_RATE_LIMIT_MAX:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many login attempts from this IP address. Please wait 60 seconds before retrying."
-        )
-
     rate_key = f"{client_ip}:{canonical_id}"
-    current_window = [t for t in _login_attempts.get(rate_key, []) if now - t < _RATE_LIMIT_WINDOW]
-    if current_window:
-        _login_attempts[rate_key] = current_window
-    else:
-        _login_attempts.pop(rate_key, None)
-        current_window = []
 
-    if len(current_window) >= settings.LOGIN_RATE_LIMIT_PER_MINUTE:
+    rate_limit_err = _check_rate_limit(client_ip, rate_key, now)
+    if rate_limit_err:
+        logger.warning("[SECURITY] Login rate limit exceeded ip=%s", client_ip)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many authentication attempts. Please wait 60 seconds before retrying."
+            detail=rate_limit_err,
+            headers={"Retry-After": str(_RATE_LIMIT_WINDOW)},
         )
 
     # Normalize institutional domain typo (@gkce.eduin -> @gkce.edu.in)
@@ -135,6 +162,7 @@ def login_for_access_token(
 
     if not user or not pw_ok:
         _record_failed_attempt(client_ip, rate_key, now)
+        logger.warning("[SECURITY] Failed login attempt ip=%s", client_ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username/email/roll number or password.",
@@ -142,6 +170,7 @@ def login_for_access_token(
         )
 
     if not user.is_active:
+        logger.warning("[SECURITY] Inactive account login blocked user_id=%d ip=%s", user.id, client_ip)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is currently inactive.",
@@ -153,7 +182,8 @@ def login_for_access_token(
         extra_claims={"email": user.email}
     )
 
-    _login_attempts.pop(rate_key, None)
+    _clear_login_attempts(rate_key)
+    logger.info("[SECURITY] Login succeeded user_id=%d role=%s ip=%s", user.id, user.role, client_ip)
 
     return TokenResponse(
         access_token=access_token,
@@ -189,8 +219,11 @@ def logout(
     """Revoke the current Bearer JWT so it cannot be reused after logout."""
     user, token_payload = authenticate_token_payload(db, token, use_cache=False)
     _revoke_token_jti(db, user.id, token_payload)
+    # Opportunistically purge expired revocation rows to keep index compact
+    db.execute(sql_delete(RevokedToken).where(RevokedToken.expires_at < datetime.now(timezone.utc)))
     db.commit()
     invalidate_auth_cache(user.id)
+    logger.info("[SECURITY] Logout token revoked user_id=%d", user.id)
     return {"message": "Successfully logged out."}
 
 
@@ -204,6 +237,7 @@ def change_password(
     user, token_payload = authenticate_token_payload(db, token, use_cache=False)
 
     if not verify_password(payload.current_password, user.hashed_password):
+        logger.warning("[SECURITY] Failed password change (wrong current password) user_id=%d", user.id)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Current password is incorrect.",
@@ -235,6 +269,7 @@ def change_password(
 
     db.commit()
     invalidate_auth_cache(user.id)
+    logger.info("[SECURITY] Password changed and prior sessions invalidated user_id=%d", user.id)
     return {"message": "Password updated successfully. Please sign in again."}
 
 
