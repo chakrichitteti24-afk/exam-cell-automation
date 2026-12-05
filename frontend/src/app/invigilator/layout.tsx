@@ -9,6 +9,7 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { cn } from "@/lib/utils";
 import NotificationProvider from "@/components/NotificationProvider";
 import { Footer } from "@/components/layout/Footer";
+import { CalendarDays, ClipboardCheck, DoorOpen } from "lucide-react";
 
 export default function InvigilatorLayout({
   children,
@@ -44,7 +45,7 @@ export default function InvigilatorLayout({
                 </div>
               </div>
 
-              <div className="apple-segmented-group p-1 rounded-xl border border-[#2E333D] bg-[#15171C] text-xs shrink-0 w-full sm:w-auto flex overflow-x-auto no-scrollbar">
+              <div className="hidden sm:flex apple-segmented-group p-1 rounded-xl border border-[#2E333D] bg-[#15171C] text-xs shrink-0 w-auto">
                 <Link
                   href="/invigilator/dashboard"
                   className={cn(
@@ -82,9 +83,52 @@ export default function InvigilatorLayout({
             </div>
           </div>
 
-          <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 print:pb-0">
+          <main id="main-content" className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 print:pb-0">
             {children}
           </main>
+
+          {/* Apple iOS-Style Frosted Glass Mobile Tab Bar */}
+          <nav
+            aria-label="Invigilator mobile navigation"
+            className="sm:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#14171D]/80 backdrop-blur-xl backdrop-saturate-150 shadow-[0_-10px_30px_rgba(0,0,0,0.45)] px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around gap-1.5 print:hidden"
+          >
+            <Link
+              href="/invigilator/dashboard"
+              className={cn(
+                "flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-2xl transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95",
+                pathname === "/invigilator/dashboard"
+                  ? "bg-[#D4B483]/12 text-[#D4B483]"
+                  : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+              )}
+            >
+              <ClipboardCheck className="h-[18px] w-[18px] stroke-[2.1]" />
+              <span className="text-[10px] font-semibold tracking-tight">Live Duty</span>
+            </Link>
+            <Link
+              href="/invigilator/exams"
+              className={cn(
+                "flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-2xl transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95",
+                pathname === "/invigilator/exams"
+                  ? "bg-[#D4B483]/12 text-[#D4B483]"
+                  : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+              )}
+            >
+              <CalendarDays className="h-[18px] w-[18px] stroke-[2.1]" />
+              <span className="text-[10px] font-semibold tracking-tight">Schedule</span>
+            </Link>
+            <Link
+              href="/invigilator/rooms"
+              className={cn(
+                "flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-2xl transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95",
+                pathname === "/invigilator/rooms"
+                  ? "bg-[#D4B483]/12 text-[#D4B483]"
+                  : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+              )}
+            >
+              <DoorOpen className="h-[18px] w-[18px] stroke-[2.1]" />
+              <span className="text-[10px] font-semibold tracking-tight">Rooms</span>
+            </Link>
+          </nav>
 
           <Footer />
         </div>

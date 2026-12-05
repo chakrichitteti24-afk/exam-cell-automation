@@ -184,8 +184,8 @@ const BenchRow = React.memo(function BenchRow({
     <div className="relative cv-auto">
       {/* Row Grid Container */}
       <div
-        className="grid gap-4 print:gap-1.5"
-        style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
+        className="grid grid-cols-1 sm:grid-cols-2 md:[grid-template-columns:repeat(var(--bench-cols),minmax(0,1fr))] print:[grid-template-columns:repeat(var(--bench-cols),minmax(0,1fr))] gap-3 md:gap-4 print:gap-1.5"
+        style={{ "--bench-cols": gridCols } as React.CSSProperties}
       >
         {items.map(({ bench, filter }) => {
           const seat1 = bench.seat1;
@@ -216,7 +216,7 @@ const BenchRow = React.memo(function BenchRow({
             <div
               key={bench.benchNumber}
               className={cn(
-                "rounded-xl bg-[#111318] border border-[#2E333D] p-2 transition-colors duration-200 hover:border-[#3F4756] flex flex-col justify-between min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md",
+                "rounded-2xl md:rounded-xl bg-[#1A1D24]/90 md:bg-[#111318] border border-white/[0.08] md:border-[#2E333D] p-3 md:p-2 shadow-[0_4px_20px_rgba(0,0,0,0.28)] md:shadow-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#3F4756] flex flex-col justify-between min-h-[96px] md:min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md",
                 (filter.isSeat1Highlight || filter.isSeat2Highlight) &&
                   "border-[#D4B483] ring-1 ring-[#D4B483]/60 print:ring-0 print:border-slate-400"
               )}
@@ -1117,10 +1117,10 @@ function RoomSeatingGridInner({
 
         {/* Dynamic Columns × Rows Grid Container */}
         <div className="overflow-x-auto pb-2 print:overflow-visible print:pb-0">
-          <div className="min-w-[800px] space-y-3 print:min-w-0 print:w-full print:space-y-1.5">
+          <div className="md:min-w-[800px] space-y-3 print:min-w-0 print:w-full print:space-y-1.5">
             {/* Column Labels */}
             <div
-              className="grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-[#9CA3AF] uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]"
+              className="hidden md:grid print:grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-[#9CA3AF] uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]"
               style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
             >
               {Array.from({ length: gridCols }, (_, idx) => {

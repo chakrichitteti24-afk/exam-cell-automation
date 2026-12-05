@@ -55,6 +55,7 @@
 
 html {
   color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -367,6 +368,178 @@ input, select, textarea {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #475569;
+}
+
+/* ─── Apple iOS / Apple OS Mobile Utilities & Theme Helpers ───────────────── */
+
+.ios-vibrancy {
+  background-color: rgba(20, 23, 29, 0.82);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ios-vibrancy-bar {
+  background-color: rgba(17, 19, 24, 0.84);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.ios-inset-group {
+  background-color: #1A1D24;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+}
+
+.ios-list-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 12px 16px;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.16s var(--ease-apple), transform 0.14s var(--ease-press);
+}
+
+.ios-list-item:active {
+  background-color: rgba(255, 255, 255, 0.05);
+  transform: scale(0.99);
+}
+
+.ios-list-divider > * + * {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ios-hairline {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.ios-hairline-top {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ios-hairline-bottom {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ios-tactile {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 0.14s var(--ease-press), opacity 0.14s var(--ease-apple);
+}
+
+.ios-tactile:active {
+  transform: scale(0.975);
+  opacity: 0.92;
+}
+
+.ios-touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.ios-safe-top {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+
+.ios-safe-bottom {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.ios-sheet {
+  background-color: #1A1D24;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+
+.ios-pill-badge {
+  background-color: rgba(212, 180, 131, 0.12);
+  color: #D4B483;
+  border: 1px solid rgba(212, 180, 131, 0.24);
+  border-radius: 9999px;
+}
+
+@media (max-width: 639px) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overscroll-behavior-y: none;
+  }
+
+  button, a, [role="button"] {
+    touch-action: manipulation;
+  }
+
+  .matte-card,
+  .apple-glass-card,
+  .obsidian-card,
+  .harmony-card {
+    border-radius: 16px;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.24);
+  }
+
+  .matte-card:hover,
+  .apple-glass-card:hover,
+  .harmony-card:hover,
+  .butter-hover:hover {
+    transform: none;
+  }
+
+  .matte-card:active,
+  .apple-glass-card:active,
+  .harmony-card:active {
+    transform: scale(0.985);
+  }
+
+  .matte-nav,
+  .apple-glass-nav {
+    background-color: rgba(17, 19, 24, 0.84);
+    backdrop-filter: blur(20px) saturate(170%);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .apple-glass-modal {
+    border-radius: 20px;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .apple-btn-primary,
+  .apple-btn-secondary {
+    min-height: 44px;
+    border-radius: 12px;
+  }
+
+  .apple-btn-primary:hover,
+  .apple-btn-secondary:hover {
+    transform: none;
+  }
+
+  .apple-btn-primary:active,
+  .apple-btn-secondary:active {
+    transform: scale(0.97);
+  }
+
+  .apple-segmented-group {
+    border-radius: 12px;
+    border-color: rgba(255, 255, 255, 0.08);
+    padding: 3px;
+  }
+
+  .apple-segmented-item-active,
+  .apple-segmented-item-inactive {
+    border-radius: 9px;
+    min-height: 36px;
+  }
 }
 
 /* ─── Reduced Motion Support ──────────────────────────────────────────────── */

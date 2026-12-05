@@ -36,6 +36,12 @@ export default function RootLayout({
         className="min-h-full flex flex-col font-sans relative overflow-x-hidden"
         style={{ backgroundColor: "#111318", color: "#F3F4F6", colorScheme: "dark" }}
       >
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#D4B483] focus:text-[#111318] focus:text-xs focus:font-bold focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
         <AuthProvider>
           <ToastProvider>
             <div className="flex-1 flex flex-col">

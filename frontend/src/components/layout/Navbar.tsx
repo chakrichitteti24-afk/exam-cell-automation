@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
@@ -14,11 +14,20 @@ import {
   User,
   Menu,
   Search,
+  KeyRound,
 } from "lucide-react";
 
 const CommandPalette = dynamic(
   () =>
     import("@/components/ui/CommandPalette").then((mod) => mod.CommandPalette),
+  { ssr: false }
+);
+
+const ChangePasswordModal = dynamic(
+  () =>
+    import("@/components/auth/ChangePasswordModal").then(
+      (mod) => mod.ChangePasswordModal
+    ),
   { ssr: false }
 );
 
@@ -34,6 +43,7 @@ export function Navbar({
 }: NavbarProps = {}) {
   const { user, role, isAuthenticated, logout } = useAuth();
   const router = useRouter();
+  const [changePwOpen, setChangePwOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -69,7 +79,7 @@ export function Navbar({
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/95 backdrop-blur-md border-b border-[#2E333D] print:hidden transition-colors duration-200">
+      <header className="fixed top-0 left-0 right-0 h-16 z-50 w-full bg-[#111318]/80 backdrop-blur-xl backdrop-saturate-150 border-b border-white/[0.08] print:hidden transition-colors duration-200">
       {/* Container dynamically constrained to max-w-7xl for standalone views and edge-to-edge for sidebar views */}
       <div
         className={cn(
@@ -144,7 +154,7 @@ export function Navbar({
               )}
 
               {/* Verified Role Badge & Profile Capsule */}
-              <div className="flex h-10 items-center gap-2 sm:gap-2.5 bg-[#1A1D24] border border-[#2E333D] rounded-xl px-2.5 sm:px-3">
+              <div className="hidden sm:flex h-10 items-center gap-2 sm:gap-2.5 bg-[#1A1D24] border border-[#2E333D] rounded-xl px-2.5 sm:px-3">
                 <span
                   className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide shrink-0 whitespace-nowrap ${roleBadgeConfig[role].badgeClass}`}
                 >
@@ -160,6 +170,20 @@ export function Navbar({
                   </div>
                 </div>
               </div>
+
+              {/* ROOT-only Password Change Trigger */}
+              {role === "ROOT" && (
+                <button
+                  type="button"
+                  onClick={() => setChangePwOpen(true)}
+                  title="Change ROOT Password"
+                  aria-label="Change ROOT Password"
+                  className="flex h-10 w-10 sm:w-auto items-center justify-center gap-1.5 sm:px-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] hover:bg-[#232730] hover:border-[#3F4756] text-[#9CA3AF] hover:text-[#D4B483] text-xs font-semibold transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483]/60 shrink-0 whitespace-nowrap"
+                >
+                  <KeyRound className="h-4 w-4 shrink-0" />
+                  <span className="hidden lg:inline">Password</span>
+                </button>
+              )}
 
               {/* Secure Logout */}
               <button
@@ -182,7 +206,17 @@ export function Navbar({
         </div>
       </div>
     </header>
-    {isAuthenticated && role === "ROOT" && <CommandPalette />}
+    {isAuthenticated && role === "ROOT" && (
+      <>
+        <CommandPalette />
+        {changePwOpen && (
+          <ChangePasswordModal
+            open={changePwOpen}
+            onClose={() => setChangePwOpen(false)}
+          />
+        )}
+      </>
+    )}
     </>
   );
 }

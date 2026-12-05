@@ -498,16 +498,16 @@ export default function RootStudentsPage() {
       {/* Students Data Table */}
       <div className="overflow-hidden rounded-3xl border border-[#2E333D] apple-glass-card shadow-sm">
         <div className="overflow-x-auto max-h-[68vh] overflow-y-auto">
-          <table className="w-full min-w-[680px] text-left border-collapse text-xs">
+          <table className="w-full md:min-w-[680px] text-left border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-[#111318]/95 backdrop-blur-md">
               <tr className="border-b border-[#2E333D] font-bold text-[#9CA3AF]">
-                <th className="py-3 px-4 whitespace-nowrap">Roll Number</th>
-                <th className="py-3 px-4 whitespace-nowrap">Student Name</th>
-                <th className="py-3 px-4 whitespace-nowrap">Department</th>
-                <th className="py-3 px-4 whitespace-nowrap">Semester</th>
-                <th className="py-3 px-4 whitespace-nowrap">Batch</th>
-                <th className="py-3 px-4 whitespace-nowrap">Status</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">Action</th>
+                <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Roll Number</th>
+                <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Student Name</th>
+                <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Dept</th>
+                <th className="hidden md:table-cell py-3 px-4 whitespace-nowrap">Semester</th>
+                <th className="hidden md:table-cell py-3 px-4 whitespace-nowrap">Batch</th>
+                <th className="hidden lg:table-cell py-3 px-4 whitespace-nowrap">Status</th>
+                <th className="py-3 px-3 sm:px-4 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E333D] text-[#9CA3AF]">
@@ -526,31 +526,34 @@ export default function RootStudentsPage() {
                       key={student.id}
                       className="hover:bg-[#111318] transition-colors cv-auto"
                     >
-                      <td className="py-3 px-4 font-mono font-bold text-[#F3F4F6] whitespace-nowrap">
+                      <td className="py-3 px-3 sm:px-4 font-mono font-bold text-[#F3F4F6] whitespace-nowrap">
                         {student.roll_number}
                       </td>
-                      <td className="py-3 px-4 max-w-[240px]">
+                      <td className="py-3 px-3 sm:px-4 max-w-[160px] sm:max-w-[240px]">
                         <div className="font-semibold text-[#F3F4F6] truncate">
                           {student.name}
                         </div>
                         <div className="text-[11px] text-[#6B7280] truncate">{student.email}</div>
+                        <div className="md:hidden text-[10px] text-[#9CA3AF] mt-0.5">
+                          Sem {student.semester} • {student.academic_year}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-3 sm:px-4 whitespace-nowrap">
                         <span
                           className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${style.bgColor} ${style.color}`}
                         >
                           {dept}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-medium whitespace-nowrap">Sem {student.semester}</td>
-                      <td className="py-3 px-4 text-[#6B7280] whitespace-nowrap">{student.academic_year}</td>
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="hidden md:table-cell py-3 px-4 font-medium whitespace-nowrap">Sem {student.semester}</td>
+                      <td className="hidden md:table-cell py-3 px-4 text-[#6B7280] whitespace-nowrap">{student.academic_year}</td>
+                      <td className="hidden lg:table-cell py-3 px-4 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#86EFAC] whitespace-nowrap">
                           <CheckCircle2 className="h-3 w-3 shrink-0" />
                           <span>ACTIVE</span>
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <td className="py-3 px-3 sm:px-4 text-right whitespace-nowrap">
                         <button
                           onClick={() => handleDeleteStudent(student)}
                           disabled={deletingId === student.id}

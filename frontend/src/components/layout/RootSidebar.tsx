@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
@@ -41,7 +41,6 @@ const NAV_SECTIONS = [
         label: "Upload & Auto-Allocate",
         href: "/root/exams?upload=1",
         icon: UploadCloud,
-        highlight: true,
       },
       {
         label: "Reports & Print",
@@ -94,6 +93,19 @@ interface RootSidebarProps {
   onMobileOpenChange?: (open: boolean) => void;
 }
 
+const subscribeLocationSearch = (onStoreChange: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("popstate", onStoreChange);
+  window.addEventListener("gkce-open-exam-import", onStoreChange);
+  return () => {
+    window.removeEventListener("popstate", onStoreChange);
+    window.removeEventListener("gkce-open-exam-import", onStoreChange);
+  };
+};
+
+const getLocationSearchSnapshot = () =>
+  typeof window !== "undefined" ? window.location.search : "";
+
 export function RootSidebar({
   collapsed,
   onCollapsedChange,
@@ -104,10 +116,34 @@ export function RootSidebar({
   const router = useRouter();
   const { logout } = useAuth();
   const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+  const locationSearch = useSyncExternalStore(
+    subscribeLocationSearch,
+    getLocationSearchSnapshot,
+    () => ""
+  );
+  const isUploadMode =
+    pathname === "/root/exams" &&
+    new URLSearchParams(locationSearch).get("upload") === "1";
   const warmedRef = useRef(false);
 
   const isMobileOpen = mobileOpen !== undefined ? mobileOpen : internalMobileOpen;
   const setIsMobileOpen = onMobileOpenChange || setInternalMobileOpen;
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isMobileOpen, setIsMobileOpen]);
 
   const prefetchModule = (href: string) => {
     const cleanPath = href.split("?")[0];
@@ -234,7 +270,13 @@ export function RootSidebar({
               )}
               {section.items.map((item) => {
                 const Icon = item.icon;
-                const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+                const isUploadItem = item.href === "/root/exams?upload=1";
+                const isExamsItem = item.href === "/root/exams";
+                const isActive = isUploadItem
+                  ? isUploadMode
+                  : isExamsItem
+                  ? (pathname === "/root/exams" || pathname.startsWith("/root/exams/")) && !isUploadMode
+                  : pathname === item.href || pathname.startsWith(item.href + "/");
 
                 return (
                     <Link
@@ -244,7 +286,7 @@ export function RootSidebar({
                     onFocus={() => prefetchModule(item.href)}
                     onClick={() => {
                       setIsMobileOpen(false);
-                      if (item.href === "/root/exams?upload=1") {
+                      if (isUploadItem) {
                         window.dispatchEvent(new CustomEvent("gkce-open-exam-import"));
                       }
                     }}

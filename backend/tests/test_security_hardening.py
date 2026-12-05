@@ -151,21 +151,59 @@ def test_logout_revokes_token_and_change_password_invalidates_prior_sessions():
         assert client.get("/api/v1/auth/me", headers=h1).status_code == 401
         assert client.get(f"/api/v1/notifications/stream?token={tok1}").status_code == 401
 
-        # 3. Login again -> issue tok2 -> change password -> tok2 invalidated
+        # 3. Non-ROOT user cannot call change-password (403 Forbidden)
         tok2 = _login("SEC2026001", temp_pw)
         h2 = {"Authorization": f"Bearer {tok2}"}
-        cp_res = client.post(
+        stu_cp = client.post(
             "/api/v1/auth/change-password",
             json={"current_password": temp_pw, "new_password": "NewStrongPass@99"},
             headers=h2,
         )
-        assert cp_res.status_code == 200, cp_res.text
-        assert client.get("/api/v1/auth/me", headers=h2).status_code == 401
+        assert stu_cp.status_code == 403
 
-        # Old password rejected, new password works
-        assert client.post("/api/v1/auth/login", json={"identifier": "SEC2026001", "password": temp_pw}).status_code == 401
-        tok3 = _login("SEC2026001", "NewStrongPass@99")
-        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tok3}"}).status_code == 200
+        # 4. ROOT user can change password and prior ROOT tokens are invalidated
+        db = SessionLocal()
+        temp_root_email = "sec_temp_root@gkce.edu.in"
+        temp_root_pw = "TempRoot@2026"
+        existing_temp_root = db.execute(select(User).where(User.email == temp_root_email)).scalar_one_or_none()
+        if existing_temp_root:
+            db.delete(existing_temp_root)
+            db.commit()
+        temp_root = User(
+            email=temp_root_email,
+            username="sec_temp_root",
+            hashed_password=get_password_hash(temp_root_pw),
+            role="ROOT",
+            full_name="Temp Security Root",
+            is_active=True,
+        )
+        db.add(temp_root)
+        db.commit()
+        temp_root_id = temp_root.id
+        db.close()
+
+        try:
+            rtok = _login(temp_root_email, temp_root_pw)
+            rh = {"Authorization": f"Bearer {rtok}"}
+            cp_res = client.post(
+                "/api/v1/auth/change-password",
+                json={"current_password": temp_root_pw, "new_password": "NewStrongPass@99"},
+                headers=rh,
+            )
+            assert cp_res.status_code == 200, cp_res.text
+            assert client.get("/api/v1/auth/me", headers=rh).status_code == 401
+
+            # Old password rejected, new password works
+            assert client.post("/api/v1/auth/login", json={"identifier": temp_root_email, "password": temp_root_pw}).status_code == 401
+            rtok2 = _login(temp_root_email, "NewStrongPass@99")
+            assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {rtok2}"}).status_code == 200
+        finally:
+            db = SessionLocal()
+            tr = db.execute(select(User).where(User.id == temp_root_id)).scalar_one_or_none()
+            if tr:
+                db.delete(tr)
+                db.commit()
+            db.close()
     finally:
         client.delete(f"/api/v1/students/{created['id']}", headers=root_headers)
 

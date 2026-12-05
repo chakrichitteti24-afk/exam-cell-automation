@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { RootSidebar } from "@/components/layout/RootSidebar";
 import { Navbar } from "@/components/layout/Navbar";
@@ -14,19 +14,52 @@ const AdminAssistantChatbot = dynamic(
   { ssr: false }
 );
 
+const subscribeSidebar = (onStoreChange: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("gkce-sidebar-collapsed", onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("gkce-sidebar-collapsed", onStoreChange);
+  };
+};
+
+const getSidebarSnapshot = () => {
+  try {
+    return localStorage.getItem("sidebar_collapsed") === "true";
+  } catch {
+    return false;
+  }
+};
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeSidebar,
+    getSidebarSnapshot,
+    () => false
+  );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const setSidebarCollapsed = useCallback((next: boolean) => {
+    try {
+      localStorage.setItem("sidebar_collapsed", String(next));
+    } catch {
+      // Ignore storage errors
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("gkce-sidebar-collapsed"));
+    }
+  }, []);
 
   const handleToggleSidebar = () => {
     if (typeof window !== "undefined" && window.innerWidth < 768) {
       setMobileSidebarOpen((prev) => !prev);
     } else {
-      setSidebarCollapsed((prev) => !prev);
+      setSidebarCollapsed(!sidebarCollapsed);
     }
   };
 
@@ -50,7 +83,7 @@ export default function RootLayout({
               sidebarCollapsed ? "md:ml-20" : "md:ml-64"
             }`}
           >
-            <main className="p-4 sm:p-6 lg:p-8 pb-24 max-w-7xl w-full mx-auto flex-1 print:p-0 print:pb-0 print:max-w-none">
+            <main id="main-content" className="p-4 sm:p-6 lg:p-8 pb-24 max-w-7xl w-full mx-auto flex-1 print:p-0 print:pb-0 print:max-w-none">
               {children}
             </main>
           </div>

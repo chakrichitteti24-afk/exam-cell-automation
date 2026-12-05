@@ -703,6 +703,17 @@ export const api = {
     },
     getMe: (): Promise<ApiUserProfile> =>
       cachedGet("auth:me", () => request<ApiUserProfile>("/auth/me"), 5_000),
+    changePassword: (
+      currentPassword: string,
+      newPassword: string
+    ): Promise<{ message: string }> =>
+      request<{ message: string }>("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      }),
   },
 
   notifications: {
