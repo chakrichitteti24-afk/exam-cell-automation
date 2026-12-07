@@ -3,6 +3,13 @@ Lightweight thread-safe in-memory TTL micro-cache for remote PostgreSQL / Neon d
 
 Disabled automatically on local SQLite and during pytest runs so local tests and
 session-scoped SQLite fixtures remain 100% uncached and immediately consistent.
+
+Single-Worker Constraint:
+    ``_STORE`` is process-local (in-memory per Python worker process). Cache writes and
+    ``invalidate_cache`` calls do not propagate across processes. Keep the ASGI server
+    at a single worker (``--workers 1``); scaling to ``--workers > 1`` or multiple
+    backend instances requires replacing ``_STORE`` with a shared backend such as Redis
+    or disabling per-process caching.
 """
 
 from __future__ import annotations

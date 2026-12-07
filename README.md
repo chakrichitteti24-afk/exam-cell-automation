@@ -107,6 +107,9 @@ You can deploy the backend using either **Render Blueprints (Automated via `rend
 > ```
 > in the Render Shell or locally targeting your `DATABASE_URL`.
 
+> [!WARNING]
+> **Single-Worker In-Memory Cache Constraint**: The backend uses a process-local in-memory TTL cache (`_STORE` in `backend/app/core/cache.py`). Run Uvicorn as a single worker process (the default `uvicorn app.main:app ...` without `--workers > 1`). Scaling to `--workers > 1` or multiple backend instances requires replacing `_STORE` with a shared cache (such as Redis) or disabling per-process caching so invalidations stay consistent across workers.
+
 ---
 
 ### 2. Vercel Deployment Settings (Next.js Frontend)
