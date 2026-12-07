@@ -17,7 +17,7 @@ import sys
 import json
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -165,7 +165,7 @@ def import_fresh_students():
         for yr, cnt in sorted(batch_summary.items()):
             sem = sem_map.get(yr, 5)
             yr_label = "2nd Year" if sem == 3 else ("3rd Year" if sem == 5 else "4th Year")
-            print(f"  • {yr} Batch ({yr_label}, Sem {sem}): {cnt} Students")
+            print(f"  â€¢ {yr} Batch ({yr_label}, Sem {sem}): {cnt} Students")
         print(f"Default Student Password: gkce@1234")
         print(f"Default Student Email Pattern: <roll_number>@gkce.edu.in")
         print("=" * 65)

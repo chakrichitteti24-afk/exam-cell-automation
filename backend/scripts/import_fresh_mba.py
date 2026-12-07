@@ -13,7 +13,7 @@ import sys
 import json
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -106,8 +106,8 @@ def import_mba_students():
         print("GKCE Exam Cell: MBA Students Master Data Import Complete")
         print("=" * 65)
         print(f"Total MBA Students Successfully Imported: {total_imported} in {elapsed}s")
-        print(f"  • MBA Section A: {section_counts.get('A', 0)} Students")
-        print(f"  • MBA Section B: {section_counts.get('B', 0)} Students")
+        print(f"  â€¢ MBA Section A: {section_counts.get('A', 0)} Students")
+        print(f"  â€¢ MBA Section B: {section_counts.get('B', 0)} Students")
         print(f"Default Student Password: gkce@1234")
         print("=" * 65)
         return True

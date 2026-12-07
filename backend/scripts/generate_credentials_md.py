@@ -5,7 +5,7 @@ Dynamically includes all departments, batches, and semesters.
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.db.session import SessionLocal
 from app.models.academic import Department, Student
@@ -24,7 +24,7 @@ def generate():
 
         content = []
         content.append("# Gokula Krishna College of Engineering (GKCE)")
-        content.append("## Examination Cell — Credentials Registry")
+        content.append("## Examination Cell â€” Credentials Registry")
         content.append("")
         content.append("> **Confidential**: For official Examination Cell administration and candidate portal access.")
         content.append("")
