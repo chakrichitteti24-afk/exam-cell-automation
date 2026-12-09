@@ -1393,47 +1393,23 @@ function RootAllocationContent() {
           );
         })()}
 
-        {/* ── KPI Metrics Strip (4 Sleek Cards) ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Total Candidates</span>
-            <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">
-              {summary?.total_students_allocated ?? 0}
-            </p>
-            <span className={`text-[10px] font-bold mt-1 block ${(summary?.total_students_allocated ?? 0) > 0 ? "text-[#86EFAC]" : "text-[#FCD34D]"}`}>
-              {(summary?.total_students_allocated ?? 0) > 0 ? "All Registered Seated" : "Status: NULL (Unassigned)"}
+        {/* ── Compact Inline Metrics Strip ── */}
+        {(summary?.total_students_allocated ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 rounded-xl bg-[#1A1D24] border border-[#2E333D] text-xs">
+            <span className="text-[#9CA3AF]">
+              Seated: <strong className="font-mono text-[#F3F4F6]">{summary?.total_students_allocated ?? 0}</strong>
+            </span>
+            <span className="text-[#9CA3AF]">
+              Branch Mixing: <strong className="font-mono text-[#D4B483]">{summary?.branch_mixing_compliance_percent ?? 0}%</strong>
+            </span>
+            <span className="text-[#9CA3AF]">
+              Active Halls: <strong className="font-mono text-[#F3F4F6]">{summary?.total_rooms_utilized ?? 0}</strong>
+            </span>
+            <span className="text-[#86EFAC] font-semibold">
+              ✓ 0 Collisions
             </span>
           </div>
-
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Branch Mixing</span>
-            <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">
-              {summary?.branch_mixing_compliance_percent ?? 0}%
-            </p>
-            <span className="text-[10px] text-[#D4B483] font-bold mt-1 block">
-              {(summary?.total_students_allocated ?? 0) > 0 ? "100% Collision-Free" : "Optimal Guarantee"}
-            </span>
-          </div>
-
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Active Halls</span>
-            <div className="flex items-baseline gap-1.5 mt-1">
-              <span className="text-3xl font-black font-mono text-[#F3F4F6]">
-                {summary?.total_rooms_utilized ?? 0}
-              </span>
-              <span className="text-xs font-semibold text-[#9CA3AF]">Halls</span>
-            </div>
-            <span className="text-[10px] text-[#FCD34D] font-bold mt-1 block">
-              {(summary?.total_rooms_utilized ?? 0) > 0 ? `${summary?.total_rooms_utilized} Halls Occupied` : "Unassigned"}
-            </span>
-          </div>
-
-          <div className="apple-glass-card rounded-2xl p-4 shadow-2xs hover-lift transition min-w-0 flex flex-col justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">Seat Collisions</span>
-            <p className="text-3xl font-black font-mono text-[#F3F4F6] mt-1">0</p>
-            <span className="text-[10px] text-[#86EFAC] font-bold mt-1 block">Zero Double-Booking</span>
-          </div>
-        </div>
+        )}
 
         {/* Allocation Warnings & Notices Banner */}
         {warnings.length > 0 && (
@@ -1589,16 +1565,6 @@ function RootAllocationContent() {
                     {seatInteractionMode === "SWAP" ? "Swap Mode Active" : "Start Swap"}
                   </button>
                 </div>
-
-                <button
-                  onClick={() => window.print()}
-                  disabled={!currentMatrix || currentMatrix.allocatedCount === 0}
-                  className="h-9 flex items-center gap-1.5 px-3.5 rounded-xl apple-btn-primary text-xs font-semibold shadow-xs transition touch-target whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-                  title={`Print 2D Seating Grid for Room ${activeRoom.room_number}`}
-                >
-                  <Printer className="h-3.5 w-3.5 shrink-0" />
-                  <span>Print Room {activeRoom.room_number} Grid</span>
-                </button>
               </div>
             </div>
 

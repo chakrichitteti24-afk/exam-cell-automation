@@ -13,7 +13,6 @@ import {
   X,
   Loader2,
   Rocket,
-  ArrowRight,
   Trash2,
   DoorOpen,
   Layers,
@@ -1125,27 +1124,6 @@ export default function RootExamsPage() {
 
   return (
     <div className="space-y-6">
-      {/* 3-Step Pipeline Banner (Apple macOS / HarmonyOS Step Card) */}
-      <div className="rounded-2xl md:rounded-3xl apple-glass-card p-4 md:p-4.5 border border-[#3F4756] bg-[#1A1D24]">
-        <p className="text-xs font-bold text-[#F3F4F6] mb-2.5 tracking-tight">ROOT Workflow — Exam Allocation Pipeline</p>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#D4B483] to-[#E2C79D] text-[#111318] font-semibold shadow-xs max-w-full">
-            <span className="font-mono text-[10px] font-bold shrink-0">01</span>
-            <span>Schedule Exam</span>
-          </div>
-          <ArrowRight className="h-3.5 w-3.5 text-[#D4B483] shrink-0 hidden sm:block" />
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#1A1D24] border border-[#3F4756] text-[#D4B483] font-semibold shadow-2xs max-w-full">
-            <Rocket className="h-3.5 w-3.5 shrink-0" />
-            <span>Run Allocation Engine</span>
-          </div>
-          <ArrowRight className="h-3.5 w-3.5 text-[#D4B483] shrink-0 hidden sm:block" />
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#1A1D24] border border-[#3B5E52] text-[#86EFAC] font-semibold shadow-2xs max-w-full">
-            <CheckCircle2 className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
-            <span>Live for Students &amp; Invigilators</span>
-          </div>
-        </div>
-      </div>
-
       {/* Header */}
       <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
         <div className="min-w-0">
@@ -1204,62 +1182,6 @@ export default function RootExamsPage() {
           >
             <Plus className="h-4 w-4 shrink-0" />
             <span>Schedule Examination</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Auto-Allocate on Exam Upload Module Callout */}
-      <div className="apple-glass-card rounded-2xl p-4 border border-[#3B5E52]/70 bg-[#1C2D27]/25 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-[#F3F4F6]">
-              Auto-Allocate Rooms &amp; Invigilators on Exam Upload
-            </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] whitespace-nowrap shrink-0">
-              CSV · XLSX · JSON
-            </span>
-          </div>
-          <p className="text-[11px] text-[#9CA3AF]">
-            Upload an exam sheet containing <span className="font-mono text-[#D4B483]">department</span> and{" "}
-            <span className="font-mono text-[#D4B483]">rooms</span> (e.g. <span className="font-mono text-[#D4B483]">001,002</span> or{" "}
-            <span className="font-mono text-[#86EFAC]">AUTO</span>), or launch the no-file wizard to schedule &amp; allocate in one step.
-          </p>
-        </div>
-        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 lg:shrink-0">
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const blob = await api.exams.downloadImportTemplate("xlsx");
-                triggerBlobDownload(blob, "exams_sample_template.xlsx");
-              } catch (err: unknown) {
-                toast({
-                  variant: "error",
-                  title: "Download Failed",
-                  description: err instanceof Error ? err.message : "Could not download sample template.",
-                });
-              }
-            }}
-            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 rounded-2xl md:rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
-            <span>Sample Excel</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void openWizardModal()}
-            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 rounded-2xl md:rounded-xl text-xs font-semibold border-[#D4B483]/60 text-[#D4B483] hover:bg-[#232730] whitespace-nowrap shrink-0"
-          >
-            <Wand2 className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
-            <span>Quick Allocate Wizard</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsImportModalOpen(true)}
-            className="apple-btn-primary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 rounded-2xl md:rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
-          >
-            <UploadCloud className="h-3.5 w-3.5 shrink-0" />
-            <span>Upload &amp; Auto-Allocate</span>
           </button>
         </div>
       </div>

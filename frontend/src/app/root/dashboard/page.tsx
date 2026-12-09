@@ -8,7 +8,6 @@ import {
   Calendar,
   UserCheck,
   Grid3X3,
-  ArrowRight,
   ShieldCheck,
   Sparkles,
   CheckCircle2,
@@ -24,9 +23,7 @@ import {
   Trash2,
   Loader2,
   Plus,
-  Printer,
   Bot,
-  AlertTriangle,
 } from "lucide-react";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { SkeletonCard } from "@/components/ui/Skeleton";
@@ -346,15 +343,7 @@ export default function RootDashboardPage() {
             className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 rounded-2xl md:rounded-xl text-xs font-semibold border border-[#3B5E52] text-[#86EFAC] hover:border-[#86EFAC]/70 whitespace-nowrap"
           >
             <UploadCloud className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
-            <span>Upload Exam &amp; Auto-Allocate</span>
-          </Link>
-
-          <Link
-            href="/root/reports"
-            className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 rounded-2xl md:rounded-xl text-xs font-semibold whitespace-nowrap"
-          >
-            <Printer className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
-            <span>Reports &amp; Print</span>
+            <span>Upload &amp; Auto-Allocate</span>
           </Link>
 
           <Link
@@ -366,91 +355,6 @@ export default function RootDashboardPage() {
           </Link>
         </div>
       </div>
-
-      {/* ── 4-Step Exam-Day Readiness Bar ── */}
-      {(() => {
-        const roomsUtilized = summary?.total_rooms_utilized ?? 0;
-        const capacityOverflow = totalStudents > 0 && totalCapacity < totalStudents;
-        const unassignedHalls = Math.max(0, (roomsUtilized > 0 ? roomsUtilized : totalRooms) - assignedInvigilators);
-        const steps = [
-          {
-            num: 1,
-            label: "Exams Scheduled",
-            href: "/root/exams",
-            ready: exams.length > 0,
-            warn: false,
-            status: exams.length > 0 ? `${exams.length} Exams (${activeExams} active)` : "No exams yet",
-          },
-          {
-            num: 2,
-            label: "Rooms & Capacity",
-            href: "/root/rooms",
-            ready: totalRooms > 0 && !capacityOverflow,
-            warn: capacityOverflow,
-            status: capacityOverflow
-              ? `${totalCapacity} seats < ${totalStudents} students`
-              : `${totalRooms} Halls (${totalCapacity} seats)`,
-          },
-          {
-            num: 3,
-            label: "Seating Allocated",
-            href: "/root/allocation",
-            ready: isAllocated,
-            warn: !isAllocated && exams.length > 0,
-            status: isAllocated ? `${allocatedStudents} Seated (${roomsUtilized} halls)` : "Pending run",
-          },
-          {
-            num: 4,
-            label: "Invigilators Assigned",
-            href: "/root/invigilators",
-            ready: assignedInvigilators > 0 && unassignedHalls === 0,
-            warn: unassignedHalls > 0,
-            status:
-              unassignedHalls > 0
-                ? `${assignedInvigilators} assigned · ${unassignedHalls} unassigned`
-                : `${assignedInvigilators} Faculty on duty`,
-          },
-        ];
-
-        return (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {steps.map((step) => (
-              <Link
-                key={step.num}
-                href={step.href}
-                className={`h-full p-3.5 rounded-2xl border transition flex items-center justify-between gap-2.5 min-w-0 ${
-                  step.ready
-                    ? "bg-[#1C2D27]/40 border-[#3B5E52] hover:border-[#86EFAC]/60"
-                    : step.warn
-                    ? "bg-[#2E261B]/45 border-[#6B5335] hover:border-[#FCD34D]/60"
-                    : "bg-[#1A1D24] border-[#2E333D] hover:border-[#3F4756]"
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className={`h-6 w-6 rounded-full text-[11px] font-bold font-mono flex items-center justify-center shrink-0 ${
-                      step.ready
-                        ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
-                        : step.warn
-                        ? "bg-[#2E261B] text-[#FCD34D] border border-[#6B5335]"
-                        : "bg-[#232730] text-[#9CA3AF] border border-[#3F4756]"
-                    }`}
-                  >
-                    {step.ready ? <CheckCircle2 className="h-3.5 w-3.5" /> : step.warn ? <AlertTriangle className="h-3.5 w-3.5" /> : step.num}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#F3F4F6] truncate">{step.num}. {step.label}</div>
-                    <div className={`text-[10.5px] truncate mt-0.5 font-medium ${step.ready ? "text-[#86EFAC]" : step.warn ? "text-[#FCD34D]" : "text-[#9CA3AF]"}`}>
-                      {step.status}
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
-              </Link>
-            ))}
-          </div>
-        );
-      })()}
 
       {/* ── Contextual Hero Status Banner ── */}
       <div
@@ -480,7 +384,7 @@ export default function RootDashboardPage() {
                 <h2 className="text-base font-bold text-[#F3F4F6]">
                   {isAllocated
                     ? "Seating Allocation Active & Ready"
-                    : "Exam Session Configured • Seating Allotment Pending"}
+                    : "Seating Allotment Pending"}
                 </h2>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
@@ -496,7 +400,7 @@ export default function RootDashboardPage() {
                 {isAllocated
                   ? `${allocatedStudents} candidates assigned across ${
                       summary?.total_rooms_utilized ?? 0
-                    } halls • ${mixingCompliance}% cross-branch mixing • 0 collisions guaranteed`
+                    } halls • ${mixingCompliance}% cross-branch mixing • 0 collisions`
                   : `${totalStudents} registered students ready across ${totalRooms} halls (${totalCapacity} seats capacity)`}
               </p>
             </div>
@@ -536,7 +440,7 @@ export default function RootDashboardPage() {
         </div>
       </div>
 
-      {/* ── 4 Streamlined KPI Cards ── */}
+      {/* ── Unified 4-Card Overview & Readiness Row ── */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SkeletonCard />
@@ -546,321 +450,232 @@ export default function RootDashboardPage() {
         </div>
       ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Candidates Card */}
-        <div className="p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition flex flex-col justify-between min-w-0 h-full">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">
-                Candidates
-              </span>
-              <div className="p-2 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756]/60 shrink-0">
-                <Users className="h-4 w-4" />
+        {[
+          {
+            label: "Candidates",
+            value: totalStudents,
+            sub: totalStudents === 0 ? "No candidates yet" : "Enrolled across departments",
+            href: "/root/students",
+            cta: "Manage Candidates",
+            icon: <Users className="h-4 w-4 text-[#D4B483]" />,
+            warn: false,
+          },
+          {
+            label: "Exam Halls",
+            value: totalRooms,
+            sub:
+              totalStudents > 0 && totalCapacity < totalStudents
+                ? `${totalCapacity} seats (< ${totalStudents} students)`
+                : `${totalBenches} benches • ${totalCapacity} seats`,
+            href: "/root/rooms",
+            cta: "Manage Halls",
+            icon: <DoorOpen className="h-4 w-4 text-[#D4B483]" />,
+            warn: totalStudents > 0 && totalCapacity < totalStudents,
+          },
+          {
+            label: "Invigilators",
+            value: invigilators.length,
+            sub:
+              invigilators.length === 0
+                ? "No faculty registered"
+                : `${assignedInvigilators} assigned on duty`,
+            href: "/root/invigilators",
+            cta: "Manage Faculty",
+            icon: <UserCheck className="h-4 w-4 text-[#D4B483]" />,
+            warn: false,
+          },
+          {
+            label: "Scheduled Exams",
+            value: exams.length,
+            sub:
+              exams.length === 0
+                ? "No exams scheduled"
+                : `${examSessions.length} sessions • ${activeExams} active`,
+            href: "/root/exams",
+            cta: "View Timetable",
+            icon: <Calendar className="h-4 w-4 text-[#D4B483]" />,
+            warn: false,
+          },
+        ].map((card) => (
+          <Link
+            key={card.label}
+            href={card.href}
+            className="p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#D4B483]/50 transition flex flex-col justify-between min-w-0 h-full group"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">
+                  {card.label}
+                </span>
+                {card.icon}
               </div>
-            </div>
-            <div className="text-3xl font-black font-mono text-[#F3F4F6] mt-2">
-              {loading ? "..." : totalStudents}
-            </div>
-            <p className="text-xs text-[#9CA3AF] mt-1">
-              {totalStudents === 0 ? "No candidates in database" : "Enrolled across departments"}
-            </p>
-          </div>
-          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
-            <Link
-              href="/root/students"
-              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
-            >
-              <span>Manage Candidates</span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Examination Halls Card */}
-        <div className="p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition flex flex-col justify-between min-w-0 h-full">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">
-                Exam Halls
-              </span>
-              <div className="p-2 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756]/60 shrink-0">
-                <DoorOpen className="h-4 w-4" />
+              <div className="text-3xl font-black font-mono text-[#F3F4F6] mt-2">
+                {card.value}
               </div>
+              <p className={`text-xs mt-1 ${card.warn ? "text-[#FCD34D] font-semibold" : "text-[#9CA3AF]"}`}>
+                {card.sub}
+              </p>
             </div>
-            <div className="text-3xl font-black font-mono text-[#F3F4F6] mt-2">
-              {loading ? "..." : totalRooms}{" "}
-              <span className="text-xs font-normal text-[#6B7280]">Halls</span>
-            </div>
-            <p className="text-xs text-[#9CA3AF] mt-1">
-              {loading ? "..." : `${totalBenches} benches • ${totalCapacity} total seats`}
-            </p>
-          </div>
-          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
-            <Link
-              href="/root/rooms"
-              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
-            >
-              <span>Configure Halls &amp; Benches</span>
+            <div className="pt-2.5 mt-3 border-t border-[#2E333D]/60 text-xs font-semibold text-[#D4B483] flex items-center justify-between">
+              <span>{card.cta}</span>
               <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Faculty Invigilators Card */}
-        <div className="p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition flex flex-col justify-between min-w-0 h-full">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">
-                Invigilators
-              </span>
-              <div className="p-2 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756]/60 shrink-0">
-                <UserCheck className="h-4 w-4" />
-              </div>
             </div>
-            <div className="text-3xl font-black font-mono text-[#F3F4F6] mt-2">
-              {loading ? "..." : invigilators.length}
-            </div>
-            <p className="text-xs text-[#9CA3AF] mt-1">
-              {invigilators.length === 0
-                ? "No faculty supervisors assigned"
-                : `${assignedInvigilators} faculty assigned on duty`}
-            </p>
-          </div>
-          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
-            <Link
-              href="/root/invigilators"
-              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
-            >
-              <span>Manage Faculty Roster</span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Scheduled Exams Card */}
-        <div className="p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition flex flex-col justify-between min-w-0 h-full">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">
-                Scheduled Exams
-              </span>
-              <div className="p-2 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756]/60 shrink-0">
-                <Calendar className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="text-3xl font-black font-mono text-[#F3F4F6] mt-2">
-              {loading ? "..." : exams.length}
-            </div>
-            <p className="text-xs text-[#9CA3AF] mt-1">
-              {exams.length === 0
-                ? "No examination sessions created"
-                : `${examSessions.length} session groups • ${activeExams} active`}
-            </p>
-          </div>
-          <div className="pt-2 md:pt-3 mt-3 border-t border-[#2E333D]/60">
-            <Link
-              href="/root/exams"
-              className="min-h-[44px] md:min-h-0 text-xs font-semibold text-[#D4B483] hover:text-[#E5C79E] transition flex items-center justify-between group"
-            >
-              <span>View Exam Timetable</span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-        </div>
+          </Link>
+        ))}
       </div>
       )}
 
-      {/* ── Main Bento Grid ── */}
+      {/* ── Main Bento Grid (2 Balanced Cards) ── */}
       <BentoGrid cols={4}>
-        {/* ░░ Spotlight Bento Card: Seating Engine (2 cols × 2 rows) ░░ */}
+        {/* ░░ Seating Engine (2 cols × 2 rows) ░░ */}
         <BentoCard
           colSpan={2}
           rowSpan={2}
-          title="Autonomous Seating Allocation Engine"
-          subtitle="Deterministic multi-branch mixing with zero seat collision"
+          title="Seating Allocation Engine"
+          subtitle="Cross-branch mixing with zero seat collisions"
           icon={<Grid3X3 className="h-5 w-5" />}
           badge={
             isAllocated ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] shadow-2xs whitespace-nowrap shrink-0">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
-                <span>100% Collision-Free</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] whitespace-nowrap shrink-0">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Collision-Free</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] shadow-2xs whitespace-nowrap shrink-0">
-                <Clock className="h-3.5 w-3.5 text-[#FCD34D] shrink-0" />
-                <span>State: Unassigned</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] whitespace-nowrap shrink-0">
+                <Clock className="h-3.5 w-3.5 shrink-0" />
+                <span>Unassigned</span>
               </span>
             )
           }
         >
-          <div className="space-y-4 py-1">
-            {/* Session Mode Selector with Apple Segmented Control */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 rounded-2xl bg-[#232730] border border-[#2E333D] text-xs">
-              <div className="flex items-center gap-2 text-[#9CA3AF] px-1 shrink-0">
-                <Layers className="h-4 w-4 text-[#D4B483] shrink-0" />
-                <span className="font-semibold tracking-tight">Target Session:</span>
-              </div>
-              <div className="apple-segmented-group p-1 rounded-2xl md:rounded-xl w-full sm:w-auto flex">
-                <button
-                  type="button"
-                  onClick={() => setAllocationMode("MULTI_EXAM")}
-                  className={`flex-1 sm:flex-initial min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl md:rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-                    allocationMode === "MULTI_EXAM"
-                      ? "apple-segmented-item-active"
-                      : "apple-segmented-item-inactive"
-                  }`}
-                >
-                  Multi-Exam Session
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAllocationMode("COMMON_EXAM")}
-                  className={`flex-1 sm:flex-initial min-h-[44px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl md:rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-                    allocationMode === "COMMON_EXAM"
-                      ? "apple-segmented-item-active"
-                      : "apple-segmented-item-inactive"
-                  }`}
-                >
-                  Common Exam
-                </button>
-              </div>
-            </div>
-
-            {/* Visual KPI Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] shadow-2xs hover:border-[#3F4756] transition min-w-0 flex flex-col justify-between">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">
-                  Allocated
-                </span>
-                <div className="text-3xl font-black font-mono text-[#F3F4F6] mt-0.5">
-                  {loading ? "..." : allocatedStudents}
+          <div className="space-y-4 py-1 flex flex-col justify-between h-full">
+            <div className="space-y-4">
+              {/* Session Mode Selector */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-[#9CA3AF] shrink-0">
+                  <Layers className="h-4 w-4 text-[#D4B483] shrink-0" />
+                  <span className="font-semibold">Target Session:</span>
                 </div>
-                <span
-                  className={`text-[10px] font-bold ${
-                    isAllocated ? "text-[#86EFAC]" : "text-[#FCD34D]"
-                  }`}
-                >
-                  {isAllocated
-                    ? `${summary?.total_rooms_utilized ?? 0} Halls Occupied`
-                    : "Pending Run"}
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] shadow-2xs hover:border-[#3F4756] transition min-w-0 flex flex-col justify-between">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">
-                  Branch Mixing
-                </span>
-                <div className="text-3xl font-black font-mono text-[#F3F4F6] mt-0.5">
-                  {loading ? "..." : `${mixingCompliance}%`}
+                <div className="apple-segmented-group p-1 rounded-xl w-full sm:w-auto flex">
+                  <button
+                    type="button"
+                    onClick={() => setAllocationMode("MULTI_EXAM")}
+                    className={`flex-1 sm:flex-initial min-h-[40px] md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                      allocationMode === "MULTI_EXAM"
+                        ? "apple-segmented-item-active"
+                        : "apple-segmented-item-inactive"
+                    }`}
+                  >
+                    Multi-Exam
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllocationMode("COMMON_EXAM")}
+                    className={`flex-1 sm:flex-initial min-h-[40px] md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                      allocationMode === "COMMON_EXAM"
+                        ? "apple-segmented-item-active"
+                        : "apple-segmented-item-inactive"
+                    }`}
+                  >
+                    Common Exam
+                  </button>
                 </div>
-                <span className="text-[10px] text-[#D4B483] font-bold">
-                  {isAllocated ? "Cross-Branch Benches" : "Optimal Guarantee"}
-                </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] shadow-2xs hover:border-[#3F4756] transition min-w-0 flex flex-col justify-between">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">
-                  Security Rule
-                </span>
-                <div className="text-2xl font-black font-mono text-[#F3F4F6] mt-0.5">
-                  Distinct QPs
-                </div>
-                <span className="text-[10px] text-[#86EFAC] font-bold">
-                  Neighbour Mixing
-                </span>
-              </div>
-            </div>
-
-            {/* Status Highlights */}
-            {isAllocated ? (
-              <div className="space-y-2 text-xs bg-[#1C2D27]/40 p-3 rounded-xl border border-[#3B5E52] text-[#86EFAC]">
-                <div className="flex items-start gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#86EFAC] shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Multi-Department Mixing:</strong> Side-by-side candidates on each bench write different question papers.
+              {/* Clean 3-column inline metrics (no nested boxes) */}
+              <div className="grid grid-cols-3 gap-4 py-3 border-y border-[#2E333D]/70">
+                <div>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280] block">
+                    Allocated
+                  </span>
+                  <div className="text-2xl font-black font-mono text-[#F3F4F6] mt-0.5">
+                    {loading ? "..." : allocatedStudents}
+                  </div>
+                  <span className={`text-[10px] font-semibold ${isAllocated ? "text-[#86EFAC]" : "text-[#FCD34D]"}`}>
+                    {isAllocated ? `${summary?.total_rooms_utilized ?? 0} Halls` : "Pending"}
                   </span>
                 </div>
-                <div className="flex items-start gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#86EFAC] shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Zero Double-Booking:</strong> Every candidate is assigned an exclusive seat coordinate with zero collisions.
+
+                <div>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280] block">
+                    Branch Mixing
+                  </span>
+                  <div className="text-2xl font-black font-mono text-[#F3F4F6] mt-0.5">
+                    {loading ? "..." : `${mixingCompliance}%`}
+                  </div>
+                  <span className="text-[10px] text-[#D4B483] font-semibold">
+                    Cross-Branch
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280] block">
+                    Security Rule
+                  </span>
+                  <div className="text-xl font-black font-mono text-[#F3F4F6] mt-1">
+                    Distinct QPs
+                  </div>
+                  <span className="text-[10px] text-[#86EFAC] font-semibold">
+                    Neighbour Mix
                   </span>
                 </div>
               </div>
-            ) : (
-              <div className="p-3.5 rounded-xl bg-[#111318] border border-[#2E333D] text-xs text-[#9CA3AF] space-y-1">
-                <div className="font-bold text-[#F3F4F6] flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-[#D4B483]" />
-                  Initial State: Seating Allotment Pending
-                </div>
-                <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
-                  Click the <strong>Run Seating Engine</strong> button to generate automated seat matrices with deterministic cross-branch pairing.
-                </p>
-              </div>
-            )}
+            </div>
 
             {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
               <button
                 onClick={handleRunSeatingEngine}
                 disabled={isAllocating || exams.length === 0}
-                className="w-full sm:flex-1 min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center gap-2 px-4 rounded-2xl md:rounded-xl apple-btn-primary text-xs shadow-sm shadow-blue-700/20 transition whitespace-nowrap"
+                className="w-full sm:flex-1 min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center gap-2 px-4 rounded-xl apple-btn-primary text-xs transition whitespace-nowrap"
               >
                 <Sparkles className={`h-4 w-4 shrink-0 ${isAllocating ? "animate-spin" : ""}`} />
                 <span>
                   {isAllocating
-                    ? "Executing Seating Engine..."
+                    ? "Running Seating Engine..."
                     : isAllocated
                     ? "Re-run Seating Engine"
-                    : "Run Seating Engine (Auto-Allot Seats)"}
+                    : "Run Seating Engine"}
                 </span>
               </button>
 
               {isAllocated && (
-                <>
-                  <Link
-                    href="/root/allocation"
-                    className="w-full sm:w-auto min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center gap-1.5 px-4 rounded-2xl md:rounded-xl bg-[#232730] hover:bg-[#2A2F3A] text-[#D4B483] border border-[#3F4756] font-bold text-xs transition shadow-xs whitespace-nowrap"
-                  >
-                    <span>View Matrix</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
-                  </Link>
-                  <button
-                    onClick={handleResetAllocations}
-                    disabled={isAllocating}
-                    title="Reset allocations back to unassigned"
-                    className="w-full sm:w-10 min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center rounded-2xl md:rounded-xl border border-[#3F4756] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#FDA4AF] hover:border-[#7F1D1D] hover:bg-[#2D1A1E] text-xs font-semibold shadow-2xs transition shrink-0"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                  </button>
-                </>
+                <button
+                  onClick={handleResetAllocations}
+                  disabled={isAllocating}
+                  title="Reset allocations back to unassigned"
+                  className="w-full sm:w-10 min-h-[44px] md:min-h-0 md:h-10 flex items-center justify-center rounded-xl border border-[#3F4756] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#FDA4AF] hover:border-[#7F1D1D] hover:bg-[#2D1A1E] text-xs font-semibold transition shrink-0"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                </button>
               )}
             </div>
           </div>
         </BentoCard>
 
-        {/* ░░ Bento Card: Live Hall Capacity Radar (2 cols × 1 row) ░░ */}
+        {/* ░░ Live Hall Capacity Roster (2 cols × 2 rows) ░░ */}
         <BentoCard
           colSpan={2}
-          rowSpan={1}
+          rowSpan={2}
           title="Hall Allocation Roster"
-          subtitle="Live occupied seats and capacity fill rate per examination room"
+          subtitle="Live occupied seats per examination room"
           icon={<Building2 className="h-5 w-5" />}
           badge={
             <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756]/60 whitespace-nowrap shrink-0">
-              <Activity className="h-3 w-3 text-[#D4B483] shrink-0" /> Live Halls
+              <Activity className="h-3 w-3 text-[#D4B483] shrink-0" /> {rooms.length} Halls
             </span>
           }
         >
-          <div className="space-y-2 py-1">
+          <div className="space-y-3 py-1 flex flex-col justify-between h-full">
             {rooms.length === 0 ? (
-              <div className="p-4 text-center text-xs text-[#6B7280]">
+              <div className="p-6 text-center text-xs text-[#6B7280]">
                 No rooms configured.{" "}
                 <Link href="/root/rooms" className="text-[#D4B483] font-semibold hover:underline">
                   + Add a Hall
                 </Link>
               </div>
             ) : (
-              <div className="max-h-64 overflow-y-auto space-y-2 pr-1 no-scrollbar">
+              <div className="max-h-72 overflow-y-auto divide-y divide-[#2E333D]/60 pr-1 no-scrollbar">
                 {rooms.map((room) => {
                   const currentOccupancy = summary?.room_occupancy?.[room.id] || 0;
                   const fillPercent =
@@ -869,52 +684,25 @@ export default function RootDashboardPage() {
                       : 0;
 
                   return (
-                    <div
-                      key={room.id}
-                      className="p-3 rounded-2xl md:rounded-xl border border-[#2E333D]/90 bg-[#111318] flex items-center gap-3"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="font-bold text-xs text-[#F3F4F6] truncate">
-                            Room {room.room_number}
-                          </span>
-                          <span className="text-[10px] px-1.5 rounded font-semibold text-[#9CA3AF] border border-[#2E333D] bg-[#1A1D24] whitespace-nowrap shrink-0">
-                            {room.block}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full bg-[#232730] rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-[#D4B483] rounded-full transition-all duration-300"
-                            style={{ width: `${fillPercent}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[11px] mt-1">
-                          <span className="font-bold text-[#F3F4F6]">
-                            {currentOccupancy} / {room.capacity} seats
-                          </span>
-                          <span
-                            className={
-                              currentOccupancy > 0
-                                ? "text-[#D4B483] font-bold"
-                                : "text-[#6B7280]"
-                            }
-                          >
-                            {fillPercent}%
-                          </span>
-                        </div>
+                    <div key={room.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[#F3F4F6] truncate">
+                          Room {room.room_number}{" "}
+                          <span className="font-normal text-[#6B7280]">({room.block})</span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#9CA3AF] shrink-0">
+                          <strong className={currentOccupancy > 0 ? "text-[#D4B483]" : "text-[#9CA3AF]"}>
+                            {currentOccupancy}
+                          </strong>{" "}
+                          / {room.capacity} ({fillPercent}%)
+                        </span>
                       </div>
-                      <button
-                        onClick={() => setDeleteRoomConfirm(room)}
-                        disabled={deletingId === room.id}
-                        title={`Delete Room ${room.room_number}`}
-                        className="shrink-0 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 flex items-center justify-center rounded-xl md:rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40"
-                      >
-                        {deletingId === room.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                      </button>
+                      <div className="h-1.5 w-full bg-[#232730] rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#D4B483] rounded-full transition-all duration-300"
+                          style={{ width: `${fillPercent}%` }}
+                        />
+                      </div>
                     </div>
                   );
                 })}
@@ -922,62 +710,10 @@ export default function RootDashboardPage() {
             )}
             <Link
               href="/root/rooms"
-              className="min-h-[44px] md:min-h-0 md:h-9 flex items-center justify-center gap-1.5 w-full px-3 rounded-2xl md:rounded-xl apple-btn-secondary text-xs font-semibold transition mt-2 hover:border-[#D4B483] hover:text-[#D4B483] whitespace-nowrap"
+              className="min-h-[44px] md:min-h-0 md:h-9 flex items-center justify-center gap-1.5 w-full px-3 rounded-xl apple-btn-secondary text-xs font-semibold transition hover:border-[#D4B483] hover:text-[#D4B483] whitespace-nowrap"
             >
-              <Plus className="h-3.5 w-3.5 shrink-0" /> Add Examination Hall
+              <Plus className="h-3.5 w-3.5 shrink-0" /> Manage Examination Halls
             </Link>
-          </div>
-        </BentoCard>
-
-        {/* ░░ Bento Card: Anti-Cheating Architecture (2 cols × 1 row) ░░ */}
-        <BentoCard
-          colSpan={2}
-          rowSpan={1}
-          title="Anti-Cheating Security Architecture"
-          subtitle="Automated cross-department candidate separation & verification"
-          icon={<ShieldCheck className="h-5 w-5" />}
-          badge={
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] whitespace-nowrap shrink-0">
-              <CheckCircle2 className="h-3 w-3 text-[#86EFAC] shrink-0" /> Active Enforced
-            </span>
-          }
-        >
-          <div className="space-y-2 py-1 text-xs">
-            <div className="flex items-center justify-between gap-3 p-3 md:p-2.5 rounded-2xl md:rounded-xl bg-[#111318] border border-[#2E333D]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <CheckCircle2 className="h-4 w-4 text-[#D4B483] shrink-0" />
-                <span className="text-[#9CA3AF] font-medium">
-                  Distinct examination question papers per bench neighbour
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-[#D4B483] bg-[#232730] px-2 py-0.5 rounded border border-[#3F4756]/60 font-mono whitespace-nowrap shrink-0">
-                Mixing Rule
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 p-3 md:p-2.5 rounded-2xl md:rounded-xl bg-[#111318] border border-[#2E333D]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <CheckCircle2 className="h-4 w-4 text-[#D4B483] shrink-0" />
-                <span className="text-[#9CA3AF] font-medium">
-                  Invigilator attendance access sandboxed strictly to assigned room
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-[#D4B483] bg-[#232730] px-2 py-0.5 rounded border border-[#3F4756]/60 font-mono whitespace-nowrap shrink-0">
-                RBAC Lock
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 p-3 md:p-2.5 rounded-2xl md:rounded-xl bg-[#111318] border border-[#2E333D]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <CheckCircle2 className="h-4 w-4 text-[#D4B483] shrink-0" />
-                <span className="text-[#9CA3AF] font-medium">
-                  Candidate desk slips isolated — students view only their own assigned seat
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-[#D4B483] bg-[#232730] px-2 py-0.5 rounded border border-[#3F4756]/60 font-mono whitespace-nowrap shrink-0">
-                Zero Leakage
-              </span>
-            </div>
           </div>
         </BentoCard>
       </BentoGrid>

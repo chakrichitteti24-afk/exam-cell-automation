@@ -518,34 +518,18 @@ export default function RootRoomsPage() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="h-2.5 w-2.5 rounded-full bg-[#86EFAC]" title="Active Hall" />
-                      <button
-                        onClick={() => {
-                          setFormError("");
-                          setDeleteConfirmRoom(room);
-                        }}
-                        disabled={deletingId === room.id}
-                        title={`Delete Room ${room.roomNumber}`}
-                        aria-label={`Delete Room ${room.roomNumber}`}
-                        className="inline-flex items-center justify-center h-11 w-11 md:h-7 md:w-7 rounded-xl md:rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40 shrink-0"
-                      >
-                        {deletingId === room.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                      </button>
                     </div>
                   </div>
 
                   {/* Bench metrics */}
-                  <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2 rounded-xl bg-[#111318] border border-[#2E333D] min-w-0">
-                      <span className="text-[#6B7280] text-[10px] block">Benches</span>
-                      <p className="font-bold text-[#F3F4F6] text-sm">{room.benchCount}</p>
+                  <div className="mt-4 flex items-center justify-between gap-4 py-2.5 border-y border-[#2E333D]/70 text-xs">
+                    <div>
+                      <span className="text-[#6B7280] text-[10px] uppercase font-bold block">Benches</span>
+                      <p className="font-bold text-[#F3F4F6] text-base font-mono">{room.benchCount}</p>
                     </div>
-                    <div className="p-2 rounded-xl bg-[#1A1D24] border border-[#3F4756] min-w-0">
-                      <span className="text-[#D4B483] text-[10px] font-medium block">Capacity</span>
-                      <p className="font-bold text-[#D4B483] text-sm whitespace-nowrap">{room.capacity} Seats</p>
+                    <div className="text-right">
+                      <span className="text-[#D4B483] text-[10px] uppercase font-bold block">Capacity</span>
+                      <p className="font-bold text-[#D4B483] text-base font-mono whitespace-nowrap">{room.capacity} Seats</p>
                     </div>
                   </div>
                 </div>
