@@ -12,8 +12,22 @@ import {
   Trash2,
   AlertTriangle,
   Loader2,
+  Clock,
+  Sparkles,
+  Download,
+  RotateCcw,
+  UploadCloud,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import {
+  ArrangementDirectionSetting,
+  DEFAULT_SYSTEM_SETTINGS,
+  SystemCustomizationSettings,
+  loadSystemSettings,
+  resetSystemSettings,
+  saveSystemSettings,
+} from "@/lib/settings";
+import { triggerBlobDownload } from "@/components/import/BulkImportModal";
 
 export default function RootSettingsPage() {
   const [saved, setSaved] = useState(false);
@@ -29,15 +43,16 @@ export default function RootSettingsPage() {
   const [isPurgeConfirmOpen, setIsPurgeConfirmOpen] = useState(false);
   const [purgeMsg, setPurgeMsg] = useState("");
 
-  const [settings, setSettings] = useState({
-    collegeName: "Gokula Krishna College of Engineering",
-    academicYear: "2026-2027 (Fall / Odd)",
-    defaultBenchesPerRoom: 24,
-    defaultSeatsPerBench: 2,
-    strictBranchMixing: true,
-    allowSameBranchFallback: true,
-    bufferTimeMinutes: 15,
-  });
+  const [settings, setSettings] = useState<SystemCustomizationSettings>(
+    DEFAULT_SYSTEM_SETTINGS
+  );
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      setSettings(loadSystemSettings());
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   const loadDbStatus = async () => {
     setDbLoading(true);
@@ -95,8 +110,26 @@ export default function RootSettingsPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    saveSystemSettings(settings);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
+  };
+
+  const handleResetDefaults = () => {
+    const defaults = resetSystemSettings();
+    setSettings(defaults);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 3000);
+  };
+
+  const handleExportConfig = () => {
+    const blob = new Blob([JSON.stringify(settings, null, 2)], {
+      type: "application/json",
+    });
+    triggerBlobDownload(
+      blob,
+      `gkce_exam_settings_${new Date().toISOString().slice(0, 10)}.json`
+    );
   };
 
   return (
@@ -208,7 +241,7 @@ export default function RootSettingsPage() {
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md focus:bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium shadow-2xs transition"
               />
               <span className="text-[10.5px] text-[#6B7280] mt-1 block">
-                Standard college configuration: 32 benches / 64 seats
+                Standard college configuration: 24 benches / 48 seats
               </span>
             </div>
 
@@ -285,6 +318,343 @@ export default function RootSettingsPage() {
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md focus:bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium shadow-2xs transition"
               />
             </div>
+
+            <div className="min-w-0 sm:col-span-2">
+              <label className="font-semibold text-[#9CA3AF] block mb-1.5 tracking-tight">
+                Chief Superintendent / Report Signatory Title
+              </label>
+              <input
+                type="text"
+                value={settings.chiefSuperintendentTitle}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    chiefSuperintendentTitle: e.target.value,
+                  })
+                }
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md focus:bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium shadow-2xs transition"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Session Timings & Automation Defaults */}
+        <div className="apple-glass-card squircle-2xl p-6 sm:p-7 shadow-sm space-y-5">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-[#2E333D]">
+            <div className="h-8 w-8 rounded-xl bg-[#2E261B] text-[#FCD34D] flex items-center justify-center border border-[#6B5335] shrink-0">
+              <Clock className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-[#F3F4F6]">
+                Session Timings &amp; Allocation Automation
+              </h2>
+              <p className="text-[11px] text-[#9CA3AF]">
+                Default Morning (FN) / Afternoon (AN) slots, arrangement flow, and auto-allocation behavior
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="min-w-0">
+              <label className="font-semibold text-[#9CA3AF] block mb-1.5 tracking-tight">
+                Default Arrangement Direction
+              </label>
+              <select
+                value={settings.defaultArrangementDirection}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    defaultArrangementDirection: e.target.value as ArrangementDirectionSetting,
+                  })
+                }
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium"
+              >
+                <option value="COLUMN_WISE">Column-Wise (Standard Front-to-Back)</option>
+                <option value="ROW_WISE">Row-Wise (Left-to-Right)</option>
+                <option value="SNAKE_COLUMN">Snake Column (Zig-Zag)</option>
+                <option value="SNAKE_ROW">Snake Row (Serpentine)</option>
+              </select>
+            </div>
+
+            <div className="min-w-0">
+              <label className="font-semibold text-[#9CA3AF] block mb-1.5 tracking-tight">
+                Default Exam Session Slot
+              </label>
+              <select
+                value={settings.defaultSession}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    defaultSession: e.target.value as "Morning (FN)" | "Afternoon (AN)",
+                  })
+                }
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium"
+              >
+                <option value="Morning (FN)">Morning (FN)</option>
+                <option value="Afternoon (AN)">Afternoon (AN)</option>
+              </select>
+            </div>
+
+            <div className="min-w-0">
+              <label className="font-semibold text-[#9CA3AF] block mb-1.5 tracking-tight">
+                Morning (FN) Default Timing
+              </label>
+              <input
+                type="text"
+                value={settings.morningSlotLabel}
+                onChange={(e) =>
+                  setSettings({ ...settings, morningSlotLabel: e.target.value })
+                }
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label className="font-semibold text-[#9CA3AF] block mb-1.5 tracking-tight">
+                Afternoon (AN) Default Timing
+              </label>
+              <input
+                type="text"
+                value={settings.afternoonSlotLabel}
+                onChange={(e) =>
+                  setSettings({ ...settings, afternoonSlotLabel: e.target.value })
+                }
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label className="font-semibold text-[#9CA3AF] block mb-1.5 tracking-tight">
+                Candidate Reporting Buffer (Minutes)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={60}
+                value={settings.bufferTimeMinutes}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    bufferTimeMinutes: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 text-xs pt-1">
+            {[
+              {
+                key: "strictSessionIsolation" as const,
+                title: "Strict Morning (FN) / Afternoon (AN) Session Isolation",
+                desc: "Never mix Morning and Afternoon papers in the same seating run or invigilator assignment.",
+              },
+              {
+                key: "autoPickFreeRooms" as const,
+                title: "Auto-Pick Free Rooms When Rooms = AUTO",
+                desc: "Automatically reserve unoccupied 24-bench halls based on enrolled student count.",
+              },
+              {
+                key: "autoAssignConflictFreeInvigilators" as const,
+                title: "Auto-Assign Conflict-Free Invigilators",
+                desc: "Automatically pair faculty who are free in the slot and not teaching the paper being written.",
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="flex items-start sm:items-center justify-between gap-4 p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition"
+              >
+                <div className="min-w-0">
+                  <span className="font-bold text-[#F3F4F6] block">{item.title}</span>
+                  <span className="text-[11px] text-[#9CA3AF] leading-relaxed block mt-0.5">
+                    {item.desc}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings[item.key]}
+                  onChange={(e) =>
+                    setSettings({ ...settings, [item.key]: e.target.checked })
+                  }
+                  className="h-4.5 w-4.5 shrink-0 mt-0.5 sm:mt-0 rounded-md text-[#D4B483] focus:ring-[#D4B483]/20 border-[#3F4756]"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Upload Validation & Reports Preferences */}
+        <div className="apple-glass-card squircle-2xl p-6 sm:p-7 shadow-sm space-y-5">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-[#2E333D]">
+            <div className="h-8 w-8 rounded-xl bg-[#1E293B] text-[#93C5FD] flex items-center justify-center border border-[#475569] shrink-0">
+              <UploadCloud className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-[#F3F4F6]">
+                Upload Validation, Supply &amp; Print Preferences
+              </h2>
+              <p className="text-[11px] text-[#9CA3AF]">
+                Controls bulk import safety checks, roll-range limits, and report layouts
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            {[
+              {
+                key: "requireUploadPreviewConfirm" as const,
+                title: "Require Preview & Confirm Before Bulk Upload",
+                desc: "Show parsed sample rows and column checks before committing CSV, Excel, or JSON files.",
+              },
+              {
+                key: "requireInvigilatorSubjectsOnImport" as const,
+                title: "Require Subject Handling Column on Invigilator Import",
+                desc: "Block invigilator sheets missing subjects_handled / subject_handling_name.",
+              },
+              {
+                key: "showQuestionPaperBreakdown" as const,
+                title: "Show Question Paper Breakdown on Door Notices",
+                desc: "Include subject-wise paper counts on printed room door notices.",
+              },
+              {
+                key: "showQrOnDeskSlips" as const,
+                title: "Include QR Hall-Ticket Code on Student Desk Slips",
+                desc: "Render scannable verification QR codes on student seating slips.",
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="flex items-start sm:items-center justify-between gap-4 p-4 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition"
+              >
+                <div className="min-w-0">
+                  <span className="font-bold text-[#F3F4F6] block">{item.title}</span>
+                  <span className="text-[11px] text-[#9CA3AF] leading-relaxed block mt-0.5">
+                    {item.desc}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings[item.key]}
+                  onChange={(e) =>
+                    setSettings({ ...settings, [item.key]: e.target.checked })
+                  }
+                  className="h-4.5 w-4.5 shrink-0 mt-0.5 sm:mt-0 rounded-md text-[#D4B483] focus:ring-[#D4B483]/20 border-[#3F4756]"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-1">
+            <div className="min-w-0">
+              <label className="font-semibold text-[#9CA3AF] block mb-1.5 tracking-tight">
+                Max Supply Roll-Number Range Expansion
+              </label>
+              <input
+                type="number"
+                min={50}
+                max={1000}
+                value={settings.maxRollRangeExpansion}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    maxRollRangeExpansion: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium"
+              />
+              <span className="text-[10.5px] text-[#6B7280] mt-1 block">
+                Safety cap for hyphenated ranges like 23JK1A0501-23JK1A0520
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Future Improvements & Extensibility Hub */}
+        <div className="apple-glass-card squircle-2xl p-6 sm:p-7 shadow-sm space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#2E333D]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-8 w-8 rounded-xl bg-[#232730] text-[#D4B483] flex items-center justify-center border border-[#3F4756] shrink-0">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-[#F3F4F6]">
+                  Future Improvements &amp; Feature Customizations
+                </h2>
+                <p className="text-[11px] text-[#9CA3AF]">
+                  Enable or stage upcoming institutional modules for future rollout
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+              Roadmap Toggles
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {[
+              {
+                key: "timetableClashDetector" as const,
+                title: "Automated Timetable Clash Detector",
+                desc: "Warn when a student or branch has overlapping papers in the same session.",
+                badge: "Ready",
+              },
+              {
+                key: "qrGateAttendance" as const,
+                title: "QR Hall-Ticket Gate Check-In",
+                desc: "Allow invigilators to scan student desk slips for instant attendance marking.",
+                badge: "Preview",
+              },
+              {
+                key: "smsWhatsappAlerts" as const,
+                title: "SMS / WhatsApp Exam Alerts",
+                desc: "Send room & bench numbers automatically to students and faculty before exams.",
+                badge: "Planned",
+              },
+              {
+                key: "utilizationAnalytics" as const,
+                title: "Room Utilization & Heat-Map Analytics",
+                desc: "Track bench occupancy trends across blocks and exam cycles.",
+                badge: "Planned",
+              },
+              {
+                key: "customPdfWatermark" as const,
+                title: "Custom College Logo & PDF Watermark",
+                desc: "Embed institutional seal and custom footer across exported notices and sheets.",
+                badge: "Planned",
+              },
+            ].map((feat) => (
+              <div
+                key={feat.key}
+                className="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-[#1A1D24] border border-[#2E333D] hover:border-[#3F4756] transition"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-[#F3F4F6]">{feat.title}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-[#111318] text-[#D4B483] border border-[#2E333D]">
+                      {feat.badge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+                    {feat.desc}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.futureFeatures[feat.key]}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      futureFeatures: {
+                        ...settings.futureFeatures,
+                        [feat.key]: e.target.checked,
+                      },
+                    })
+                  }
+                  className="h-4.5 w-4.5 shrink-0 mt-0.5 rounded-md text-[#D4B483] focus:ring-[#D4B483]/20 border-[#3F4756]"
+                />
+              </div>
+            ))}
           </div>
         </div>
 
@@ -394,11 +764,27 @@ export default function RootSettingsPage() {
         {saved && (
           <div className="p-3.5 bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] rounded-2xl text-xs flex items-center gap-2 font-semibold shadow-2xs animate-in fade-in duration-200">
             <CheckCircle2 className="h-4 w-4 text-[#86EFAC] shrink-0" />
-            <span>Settings saved successfully!</span>
+            <span>Settings saved to browser profile!</span>
           </div>
         )}
 
-        <div className="flex justify-end pt-2">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+          <button
+            type="button"
+            onClick={handleExportConfig}
+            className="apple-btn-secondary h-10 flex items-center justify-center gap-2 px-4 rounded-2xl text-xs font-semibold whitespace-nowrap"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0 text-[#93C5FD]" />
+            <span>Export JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleResetDefaults}
+            className="apple-btn-secondary h-10 flex items-center justify-center gap-2 px-4 rounded-2xl text-xs font-semibold whitespace-nowrap"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]" />
+            <span>Reset Defaults</span>
+          </button>
           <button
             type="submit"
             className="apple-btn-primary h-10 w-full sm:w-auto flex items-center justify-center gap-2 px-6 rounded-2xl text-xs font-semibold shadow-sm transition touch-target whitespace-nowrap"

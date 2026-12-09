@@ -39,6 +39,7 @@ import {
 import { RoomSeatingMatrix } from "@/types";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
 import { useToast } from "@/components/ui/ToastProvider";
+import { matchesAssignedRoom } from "@/lib/utils";
 import Link from "next/link";
 
 function RootAllocationContent() {
@@ -313,7 +314,7 @@ function RootAllocationContent() {
   const activeRoom = visibleRooms.find((r) => r.id === activeRoomId) || (visibleRooms.length > 0 ? visibleRooms[0] : null);
   const activeRoomInvigilator = React.useMemo(() => {
     if (!activeRoom) return undefined;
-    return invigilators.find((inv) => inv.assigned_room?.includes(activeRoom.room_number));
+    return invigilators.find((inv) => matchesAssignedRoom(inv.assigned_room, activeRoom));
   }, [invigilators, activeRoom]);
 
   const openInvigModal = () => {

@@ -9,12 +9,9 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
-  Eye,
   FileSpreadsheet,
   KeyRound,
-  ListChecks,
   Loader2,
-  ShieldAlert,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -820,7 +817,8 @@ export function BulkImportModal({
   const [selectedImportFileName, setSelectedImportFileName] = useState<string>("");
   const [preflightReport, setPreflightReport] = useState<PreflightReport | null>(null);
   const [pendingUploadFile, setPendingUploadFile] = useState<File | null>(null);
-  const [showOptionalAttributes, setShowOptionalAttributes] = useState(Boolean(defaultShowOptional));
+  const [showColumnGuide, setShowColumnGuide] = useState(Boolean(defaultShowOptional));
+  const [showSamplePreview, setShowSamplePreview] = useState(false);
   const [runAutomation, setRunAutomation] = useState(Boolean(automationOption?.enabledByDefault));
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -848,6 +846,7 @@ export function BulkImportModal({
     setSelectedImportFileName("");
     setPreflightReport(null);
     setPendingUploadFile(null);
+    setShowSamplePreview(false);
     setRunAutomation(Boolean(automationOption?.enabledByDefault));
     setIsDraggingFile(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -1124,13 +1123,13 @@ export function BulkImportModal({
         if (e.key === "Escape") handleClose();
       }}
     >
-      <div className="apple-glass-modal rounded-3xl max-w-2xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-[#2E333D]">
-        <div className="px-6 pt-5 pb-4 border-b border-[#2E333D]/80 flex items-start justify-between gap-3 shrink-0">
+      <div className="apple-glass-modal rounded-3xl max-w-lg w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-[#2E333D]">
+        {/* Header */}
+        <div className="px-6 pt-5 pb-4 border-b border-[#2E333D]/70 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">{title}</h3>
-            <p className="text-[11px] text-[#9CA3AF] mt-0.5">
-              Supported formats: <strong>CSV (.csv)</strong>, <strong>JSON (.json)</strong>, and{" "}
-              <strong>Excel (.xlsx)</strong>
+            <p className="text-xs text-[#9CA3AF] mt-0.5">
+              Supports .xlsx, .csv, or .json (max 5 MB)
             </p>
           </div>
           <button
@@ -1144,783 +1143,478 @@ export function BulkImportModal({
           </button>
         </div>
 
-        <div className="px-6 py-4 overflow-y-auto flex-1 space-y-3.5 text-xs text-[#9CA3AF]">
-          {/* Format badges & sample download */}
-          <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="font-semibold text-xs text-[#F3F4F6]">Accepted File Types (Max 5 MB)</span>
-              <div className="flex items-center gap-1.5 font-mono text-[10px] shrink-0">
-                <span className="px-1.5 py-0.5 rounded bg-[#2E261B] text-[#FCD34D] border border-[#6B5335] font-bold leading-none">.CSV</span>
-                <span className="px-1.5 py-0.5 rounded bg-[#1E293B] text-[#93C5FD] border border-[#475569] font-bold leading-none">.JSON</span>
-                <span className="px-1.5 py-0.5 rounded bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] font-bold leading-none">.XLSX</span>
-              </div>
-            </div>
-            <p className="text-[10.5px] text-[#6B7280]">
-              Note: Legacy binary <span className="font-mono text-[#9CA3AF]">.xls</span> files are not supported — please save as <span className="font-mono text-[#86EFAC]">.xlsx</span>, <span className="font-mono text-[#FCD34D]">.csv</span>, or <span className="font-mono text-[#93C5FD]">.json</span>.
-            </p>
-            {highlightBanner && (
-              <div className="p-2.5 rounded-xl bg-[#1C2D27]/60 border border-[#3B5E52] text-[11px] text-[#86EFAC] leading-relaxed">
-                {highlightBanner}
-              </div>
-            )}
-            {!attributes?.length ? (
-              <>
-                <p className="text-[11px] text-[#9CA3AF]">
-                  Columns (aliases auto-mapped): <span className="font-mono text-[#D4B483]">{columnsText}</span>
-                </p>
-                <p className="text-[10.5px] text-[#6B7280]">{requiredHint}</p>
-              </>
-            ) : (
-              requiredHint && (
-                <p className="text-[10.5px] text-[#9CA3AF] leading-relaxed">{requiredHint}</p>
-              )
-            )}
-            <div className="flex items-center gap-2 pt-2 border-t border-[#2E333D]/60 text-[11px] flex-wrap">
-              <span className="text-[#6B7280]">Sample Templates:</span>
-              <button
-                type="button"
-                disabled={Boolean(downloadingTemplate)}
-                onClick={() => void handleTemplateClick("csv")}
-                className="text-[#D4B483] hover:underline font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+        {/* Body */}
+        <div className="px-6 py-5 overflow-y-auto flex-1 space-y-4 text-xs text-[#9CA3AF]">
+          {/* Step 1: Pick a File */}
+          {!importResult && !pendingUploadFile && (
+            <>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!isBusy) setIsDraggingFile(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDraggingFile(false);
+                }}
+                onDrop={handleDrop}
+                onClick={() => {
+                  if (!isBusy) fileInputRef.current?.click();
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if ((e.key === "Enter" || e.key === " ") && !isBusy) {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className={`rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors cursor-pointer ${
+                  isDraggingFile
+                    ? "border-[#D4B483] bg-[#232730]/60"
+                    : "border-[#2E333D] bg-[#111318]/70 hover:border-[#D4B483]/60"
+                } ${isBusy ? "opacity-60 pointer-events-none" : ""}`}
               >
-                {downloadingTemplate === "csv" ? "Downloading CSV..." : "CSV Template"}
-              </button>
-              <span className="text-slate-600" aria-hidden="true">·</span>
-              <button
-                type="button"
-                disabled={Boolean(downloadingTemplate)}
-                onClick={() => void handleTemplateClick("xlsx")}
-                className="text-[#86EFAC] hover:underline font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-              >
-                <FileSpreadsheet className="h-3 w-3 shrink-0" />
-                {downloadingTemplate === "xlsx" ? "Downloading Excel..." : "Excel (.xlsx) Template"}
-              </button>
-              <span className="text-slate-600" aria-hidden="true">·</span>
-              <button
-                type="button"
-                disabled={Boolean(downloadingTemplate)}
-                onClick={() => void handleTemplateClick("json")}
-                className="text-[#93C5FD] hover:underline font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-              >
-                {downloadingTemplate === "json" ? "Downloading JSON..." : "JSON Template"}
-              </button>
-            </div>
-          </div>
-
-          {/* Required & Optional Attributes Checklist */}
-          {attributes && attributes.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-2.5">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-1.5">
-                  <ListChecks className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
-                  Required Attributes Checklist ({requiredAttrs.length} Required)
-                </span>
-                {preflightReport && (
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
-                      preflightReport.passed
-                        ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
-                        : "bg-[#2D1A1E] text-[#FDA4AF] border-[#7F1D1D]"
-                    }`}
-                  >
-                    {preflightReport.passed ? "Pre-check Passed" : "Blocked"}
-                  </span>
-                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,.json,.xlsx,text/csv,application/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  onChange={handleFileChange}
+                  disabled={isBusy}
+                  className="hidden"
+                />
+                <div className="flex flex-col items-center gap-2">
+                  {isBusy ? (
+                    <Loader2 className="h-7 w-7 text-[#D4B483] animate-spin" />
+                  ) : (
+                    <UploadCloud className="h-7 w-7 text-[#D4B483]" />
+                  )}
+                  <p className="text-sm font-semibold text-[#F3F4F6]">
+                    {inspectingFile
+                      ? `Checking ${selectedImportFileName}...`
+                      : importLoading
+                      ? `Uploading ${selectedImportFileName}...`
+                      : "Drop file here or click to browse"}
+                  </p>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Excel (.xlsx), CSV, or JSON
+                  </p>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                {requiredAttrs.map((attr) => {
-                  const status = preflightReport?.attributeStatuses[attr.key];
-                  const isOk = status === "matched";
-                  const isBad = status === "missing" || status === "empty";
-                  const previewAliases = attr.aliases.slice(0, 5);
-                  const extraAliasCount = Math.max(0, attr.aliases.length - previewAliases.length);
-
-                  return (
-                    <div
-                      key={attr.key}
-                      className={`p-2.5 rounded-xl border transition-colors flex items-start gap-2 ${
-                        isBad
-                          ? "bg-[#2D1A1E]/70 border-[#7F1D1D]"
-                          : isOk
-                          ? "bg-[#1C2D27]/50 border-[#3B5E52]"
-                          : "bg-[#1A1D24] border-[#2E333D]"
-                      }`}
-                    >
-                      <span className="w-4 h-4 flex items-center justify-center shrink-0 mt-0.5">
-                        {isBad ? (
-                          <AlertCircle className="h-3.5 w-3.5 text-[#FDA4AF]" />
-                        ) : isOk ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#86EFAC]" />
-                        ) : (
-                          <span className="h-2 w-2 rounded-full bg-[#D4B483]" />
-                        )}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                            <span className="font-semibold text-[#F3F4F6] text-[11.5px]">
-                              {attr.label}
-                            </span>
-                            <code className="text-[10px] font-mono text-[#D4B483] bg-[#111318] px-1.5 py-0.5 rounded border border-[#2E333D]">
-                              {attr.key}
-                            </code>
-                          </div>
-                          <span
-                            className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border shrink-0 whitespace-nowrap leading-none ${
-                              isBad
-                                ? "bg-[#2D1A1E] text-[#FDA4AF] border-[#7F1D1D]"
-                                : isOk
-                                ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
-                                : "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
-                            }`}
-                          >
-                            {status === "missing"
-                              ? "MISSING COLUMN"
-                              : status === "empty"
-                              ? "EMPTY VALUES"
-                              : status === "matched"
-                              ? "DETECTED"
-                              : "REQUIRED"}
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-[#9CA3AF] mt-1 font-mono leading-relaxed break-words">
-                          Aliases: {previewAliases.join(", ")}
-                          {extraAliasCount > 0 ? ` (+${extraAliasCount} more)` : ""}
-                        </p>
-                        {attr.hint && (
-                          <p className="text-[10px] text-[#6B7280] mt-0.5 leading-relaxed">{attr.hint}</p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {optionalAttrs.length > 0 && (
-                <div className="pt-1.5 border-t border-[#2E333D]/70">
+              {/* Template links & optional column guide toggle */}
+              <div className="flex items-center justify-between gap-3 flex-wrap text-[11px]">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[#6B7280]">Sample:</span>
                   <button
                     type="button"
-                    onClick={() => setShowOptionalAttributes((prev) => !prev)}
-                    className="flex items-center justify-between w-full text-[11px] font-semibold text-[#9CA3AF] hover:text-[#F3F4F6] py-0.5"
+                    disabled={Boolean(downloadingTemplate)}
+                    onClick={() => void handleTemplateClick("xlsx")}
+                    className="text-[#86EFAC] hover:underline font-semibold disabled:opacity-50"
                   >
-                    <span>Optional Attributes &amp; Defaults ({optionalAttrs.length})</span>
-                    {showOptionalAttributes ? (
-                      <ChevronUp className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                    )}
+                    {downloadingTemplate === "xlsx" ? "Downloading..." : "Excel (.xlsx)"}
                   </button>
-                  {showOptionalAttributes && (
-                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {optionalAttrs.map((attr) => {
-                        const status = preflightReport?.attributeStatuses[attr.key];
-                        const isMatched = status === "matched";
-                        return (
-                          <div
-                            key={attr.key}
-                            className={`p-2.5 rounded-xl border text-[10.5px] min-w-0 flex flex-col justify-start gap-1 ${
-                              isMatched
-                                ? "bg-[#1C2D27]/35 border-[#3B5E52]/70"
-                                : "bg-[#1A1D24]/70 border-[#2E333D]"
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-center justify-between gap-1.5">
-                                <span className="font-semibold text-[#F3F4F6] truncate min-w-0">
-                                  {attr.label}
-                                </span>
-                                <span className="font-mono text-[9.5px] text-[#D4B483] shrink-0">
-                                  {attr.key}
-                                </span>
-                              </div>
-                              {attr.hint && (
-                                <p className="text-[10px] text-[#6B7280] mt-0.5 leading-snug">{attr.hint}</p>
-                              )}
-                            </div>
-                            <p className="text-[9.5px] text-[#9CA3AF] font-mono mt-0.5 truncate" title={attr.aliases.join(", ")}>
-                              Aliases: {attr.aliases.slice(0, 4).join(", ")}
-                              {attr.aliases.length > 4 ? ` +${attr.aliases.length - 4}` : ""}
-                            </p>
-                          </div>
-                        );
-                      })}
+                  <span className="text-[#2E333D]">·</span>
+                  <button
+                    type="button"
+                    disabled={Boolean(downloadingTemplate)}
+                    onClick={() => void handleTemplateClick("csv")}
+                    className="text-[#D4B483] hover:underline font-semibold disabled:opacity-50"
+                  >
+                    {downloadingTemplate === "csv" ? "Downloading..." : "CSV"}
+                  </button>
+                  <span className="text-[#2E333D]">·</span>
+                  <button
+                    type="button"
+                    disabled={Boolean(downloadingTemplate)}
+                    onClick={() => void handleTemplateClick("json")}
+                    className="text-[#93C5FD] hover:underline font-semibold disabled:opacity-50"
+                  >
+                    {downloadingTemplate === "json" ? "Downloading..." : "JSON"}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowColumnGuide((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-[#9CA3AF] hover:text-[#F3F4F6] font-medium"
+                >
+                  <span>{showColumnGuide ? "Hide columns" : "Expected columns"}</span>
+                  {showColumnGuide ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+
+              {showColumnGuide && (
+                <div className="border-l-2 border-[#2E333D] pl-3.5 py-0.5 space-y-1.5 text-[11px]">
+                  {highlightBanner && (
+                    <p className="text-[#86EFAC] leading-relaxed">{highlightBanner}</p>
+                  )}
+                  {requiredHint && (
+                    <p className="text-[#9CA3AF] leading-relaxed">{requiredHint}</p>
+                  )}
+                  {attributes && attributes.length > 0 ? (
+                    <div className="space-y-1 pt-0.5">
+                      {requiredAttrs.length > 0 && (
+                        <p className="text-[#F3F4F6]">
+                          <span className="text-[#FDA4AF] font-semibold">Required: </span>
+                          {requiredAttrs.map((a, i) => (
+                            <React.Fragment key={a.key}>
+                              {i > 0 && ", "}
+                              <code className="text-[#D4B483] font-mono">{a.key}</code>
+                            </React.Fragment>
+                          ))}
+                        </p>
+                      )}
+                      {optionalAttrs.length > 0 && (
+                        <p className="text-[#9CA3AF]">
+                          <span className="text-[#6B7280] font-semibold">Optional: </span>
+                          {optionalAttrs.map((a) => a.key).join(", ")}
+                        </p>
+                      )}
                     </div>
+                  ) : (
+                    columnsText && (
+                      <p className="text-[#9CA3AF] font-mono">{columnsText}</p>
+                    )
                   )}
                 </div>
               )}
-            </div>
+            </>
           )}
 
-          {/* Drag-and-drop + File input */}
-          {!importResult && !pendingUploadFile && (
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!isBusy) setIsDraggingFile(true);
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setIsDraggingFile(false);
-              }}
-              onDrop={handleDrop}
-              onClick={() => {
-                if (!isBusy) fileInputRef.current?.click();
-              }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if ((e.key === "Enter" || e.key === " ") && !isBusy) {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              className={`relative rounded-2xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer ${
-                isDraggingFile
-                  ? "border-[#D4B483] bg-[#232730]/70"
-                  : "border-[#2E333D] bg-[#111318] hover:border-[#3F4756]"
-              } ${isBusy ? "opacity-60 pointer-events-none" : ""}`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv,.json,.xlsx,text/csv,application/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                onChange={handleFileChange}
-                disabled={isBusy}
-                className="hidden"
-              />
-              <div className="flex flex-col items-center gap-2">
-                <div className="h-10 w-10 rounded-xl bg-[#232730] border border-[#3F4756] flex items-center justify-center text-[#D4B483]">
-                  {isBusy ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <UploadCloud className="h-5 w-5" />
-                  )}
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs font-semibold text-[#F3F4F6]">
-                    {inspectingFile
-                      ? `Inspecting ${selectedImportFileName}...`
-                      : importLoading
-                      ? `Processing ${selectedImportFileName}...`
-                      : "Drop CSV, JSON, or Excel (.xlsx) file here, or click to browse"}
-                  </p>
-                  {selectedImportFileName && !isBusy && (
-                    <p className="text-[11px] font-mono text-[#D4B483]">
-                      Last selected: {selectedImportFileName}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Preview & Confirm Upload Panel */}
+          {/* Step 2: Ready to Upload */}
           {pendingUploadFile && !importResult && !isBusy && (
-            <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#3B5E52] space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Eye className="h-4 w-4 text-[#86EFAC] shrink-0" />
-                  <p className="text-xs font-bold text-[#F3F4F6]">
-                    {preflightReport ? "Format Verified — Preview & Proceed" : "Preview & Proceed"}
-                  </p>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-[#2E333D]/70">
+                <div className="flex items-center gap-3 min-w-0">
+                  <FileSpreadsheet className="h-5 w-5 text-[#86EFAC] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#F3F4F6] truncate">{pendingUploadFile.name}</p>
+                    <p className="text-[11px] text-[#9CA3AF]">
+                      {preflightReport
+                        ? `${preflightReport.totalRecords} row${preflightReport.totalRecords === 1 ? "" : "s"} · ${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`
+                        : `${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`}
+                    </p>
+                  </div>
                 </div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] shrink-0 whitespace-nowrap">
-                  <CheckCircle2 className="h-3 w-3 shrink-0" />
-                  {preflightReport
-                    ? `Format Valid: ${preflightReport.totalRecords} row${
-                        preflightReport.totalRecords === 1 ? "" : "s"
-                      } verified`
-                    : `Ready to Proceed: ${pendingUploadFile.name}`}
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#86EFAC] shrink-0">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Ready
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#9CA3AF] flex-wrap">
-                <span className="font-mono text-[#D4B483] truncate min-w-0 flex-1">{pendingUploadFile.name}</span>
-                {preflightReport && (
-                  <span className="uppercase font-mono text-[10px] text-[#6B7280] shrink-0">
-                    {preflightReport.format} · {Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB
-                  </span>
-                )}
-              </div>
-
-              {preflightReport && preflightReport.detectedHeaders.length > 0 && (
-                <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#2E333D] space-y-1.5">
-                  <p className="text-[10.5px] font-semibold text-[#F3F4F6]">
-                    Detected Columns ({preflightReport.detectedHeaders.length}):
-                  </p>
-                  <div className="flex flex-wrap gap-1">
-                    {preflightReport.detectedHeaders.map((header) => (
-                      <span
-                        key={header}
-                        className="px-1.5 py-0.5 rounded bg-[#111318] border border-[#2E333D] font-mono text-[10px] text-[#D4B483]"
-                      >
-                        {header}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {automationOption && (
-                <label className="p-2.5 rounded-xl bg-[#1C2D27]/50 border border-[#3B5E52]/80 text-[11px] text-[#86EFAC] flex items-start gap-2.5 cursor-pointer select-none">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none py-1">
                   <input
                     type="checkbox"
                     checked={runAutomation}
                     onChange={(e) => setRunAutomation(e.target.checked)}
-                    className="mt-0.5 h-3.5 w-3.5 rounded border-[#3B5E52] bg-[#111318] text-[#D4B483] accent-[#86EFAC] shrink-0"
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-[#3B5E52] bg-[#111318] accent-[#86EFAC] shrink-0"
                   />
                   <div className="min-w-0 space-y-0.5">
-                    <p className="font-bold text-[#86EFAC]">{automationOption.title}</p>
-                    <p className="text-[10.5px] text-[#86EFAC]/90 leading-relaxed">
+                    <p className="font-semibold text-[#F3F4F6]">{automationOption.title}</p>
+                    <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
                       {automationOption.description}
-                      {(hasRoomsColumn || hasAutoAllocateColumn) && (
-                        <>
-                          {" "}
-                          Detected{" "}
-                          <span className="font-mono font-semibold">
-                            {[hasRoomsColumn ? "rooms" : "", hasAutoAllocateColumn ? "auto_allocate" : ""]
-                              .filter(Boolean)
-                              .join(" & ")}
-                          </span>{" "}
-                          in your file.
-                        </>
-                      )}
                     </p>
                   </div>
                 </label>
               )}
 
               {!automationOption && (hasRoomsColumn || hasAutoAllocateColumn) && (
-                <div className="p-2.5 rounded-xl bg-[#1C2D27]/50 border border-[#3B5E52]/80 text-[11px] text-[#86EFAC] flex items-start gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                  <span>
-                    Detected{" "}
-                    <span className="font-mono font-semibold">
-                      {[hasRoomsColumn ? "rooms" : "", hasAutoAllocateColumn ? "auto_allocate" : ""]
-                        .filter(Boolean)
-                        .join(" & ")}
-                    </span>{" "}
-                    column{hasRoomsColumn && hasAutoAllocateColumn ? "s" : ""} — seating &amp; invigilator
-                    auto-allocation will run when confirmed.
-                  </span>
-                </div>
+                <p className="text-[11px] text-[#86EFAC] flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>Seating &amp; invigilator auto-allocation will run on upload.</span>
+                </p>
               )}
 
               {preflightReport && preflightReport.warnings.length > 0 && (
-                <div className="p-2.5 rounded-xl bg-[#2E261B] border border-[#6B5335] space-y-1">
-                  <p className="text-[11px] font-semibold text-[#FCD34D] flex items-center gap-1.5">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    Preflight Warnings
-                  </p>
-                  <ul className="list-disc pl-4 space-y-0.5 text-[10.5px] text-[#FCD34D]/90">
-                    {preflightReport.warnings.map((w, idx) => (
-                      <li key={idx}>{w}</li>
-                    ))}
-                  </ul>
+                <div className="border-l-2 border-[#FCD34D]/60 pl-3 space-y-0.5 text-[11px] text-[#FCD34D]">
+                  {preflightReport.warnings.map((w, idx) => (
+                    <p key={idx}>{w}</p>
+                  ))}
                 </div>
               )}
 
               {preflightReport &&
                 preflightReport.sampleRows.length > 0 &&
                 preflightReport.sampleColumns.length > 0 && (
-                  <div className="space-y-1.5">
-                    <p className="text-[10.5px] font-semibold text-[#9CA3AF]">
-                      Sample Preview (first {preflightReport.sampleRows.length} of{" "}
-                      {preflightReport.totalRecords} row{preflightReport.totalRecords === 1 ? "" : "s"}):
-                    </p>
-                    <div className="overflow-x-auto max-h-60 overflow-y-auto rounded-xl border border-[#2E333D] bg-[#161920]">
-                      <table className="w-full text-left border-collapse text-[10px] font-mono">
-                        <thead className="sticky top-0 z-10 bg-[#1A1D24]">
-                          <tr className="border-b border-[#2E333D] text-[#9CA3AF]">
-                            <th className="py-1.5 px-2">Row</th>
-                            {preflightReport.sampleColumns.map((col) => (
-                              <th key={col} className="py-1.5 px-2 whitespace-nowrap">
-                                {col}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#2E333D]/60">
-                          {preflightReport.sampleRows.map((row) => (
-                            <tr key={row.rowNumber}>
-                              <td className="py-1.5 px-2 text-[#6B7280]">{row.rowNumber}</td>
-                              {preflightReport.sampleColumns.map((col) => {
-                                const val = row.values[col] ?? "";
-                                return (
-                                  <td
-                                    key={col}
-                                    className={`py-1.5 px-2 max-w-[160px] truncate ${
-                                      val.trim() === "" ? "text-[#6B7280] italic" : "text-[#F3F4F6]"
-                                    }`}
-                                    title={val || "(empty)"}
-                                  >
-                                    {val || "—"}
-                                  </td>
-                                );
-                              })}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSamplePreview((prev) => !prev)}
+                      className="text-[11px] font-semibold text-[#9CA3AF] hover:text-[#F3F4F6] inline-flex items-center gap-1"
+                    >
+                      <span>
+                        {showSamplePreview ? "Hide" : "Preview"} sample rows ({preflightReport.sampleRows.length} of{" "}
+                        {preflightReport.totalRecords})
+                      </span>
+                      {showSamplePreview ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+
+                    {showSamplePreview && (
+                      <div className="mt-2 overflow-x-auto max-h-44 overflow-y-auto rounded-xl border border-[#2E333D] bg-[#111318]">
+                        <table className="w-full text-left border-collapse text-[10px] font-mono">
+                          <thead className="sticky top-0 z-10 bg-[#1A1D24]">
+                            <tr className="border-b border-[#2E333D] text-[#9CA3AF]">
+                              <th className="py-1.5 px-2">Row</th>
+                              {preflightReport.sampleColumns.map((col) => (
+                                <th key={col} className="py-1.5 px-2 whitespace-nowrap">
+                                  {col}
+                                </th>
+                              ))}
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          </thead>
+                          <tbody className="divide-y divide-[#2E333D]/60">
+                            {preflightReport.sampleRows.map((row) => (
+                              <tr key={row.rowNumber}>
+                                <td className="py-1.5 px-2 text-[#6B7280]">{row.rowNumber}</td>
+                                {preflightReport.sampleColumns.map((col) => {
+                                  const val = row.values[col] ?? "";
+                                  return (
+                                    <td
+                                      key={col}
+                                      className={`py-1.5 px-2 max-w-[150px] truncate ${
+                                        val.trim() === "" ? "text-[#6B7280] italic" : "text-[#F3F4F6]"
+                                      }`}
+                                      title={val || "(empty)"}
+                                    >
+                                      {val || "—"}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 )}
-
-              <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
-                <button
-                  type="button"
-                  onClick={resetState}
-                  className="apple-btn-secondary px-3.5 py-2 text-xs font-semibold"
-                >
-                  Cancel / Pick Another File
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleConfirmUpload()}
-                  className="apple-btn-primary px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {automationOption && runAutomation
-                      ? automationOption.proceedLabel || "Proceed & Run Automation"
-                      : "Proceed & Upload"}
-                  </span>
-                </button>
-              </div>
             </div>
           )}
 
-          {/* Loading state */}
-          {isBusy && (
-            <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] flex items-center gap-2 text-[#D4B483]">
-              <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-              <span>
-                {inspectingFile
-                  ? `Validating headers & sample rows before uploading ${entityLabel}...`
-                  : `Uploading and processing ${entityLabel}...`}
-              </span>
-            </div>
-          )}
-
-          {/* Result / Blocked status banner */}
-          {importStatus && !isBusy && (
-            <div
-              className={`p-3 rounded-xl font-medium border flex items-start gap-2 ${
-                importStatusType === "success"
-                  ? "bg-[#1C2D27] border-[#3B5E52] text-[#86EFAC]"
-                  : importStatusType === "warning"
-                  ? "bg-[#2E261B] border-[#6B5335] text-[#FCD34D]"
-                  : "bg-[#2D1A1E] border-[#7F1D1D] text-[#FDA4AF]"
-              }`}
-            >
-              {importStatusType === "success" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-              ) : (
+          {/* Unified Validation / Upload Error Notice */}
+          {!isBusy && (importStatusType === "error" || (preflightReport && !preflightReport.passed)) && (
+            <div className="p-3.5 rounded-2xl bg-[#2D1A1E]/70 border border-[#7F1D1D] space-y-2 text-[#FDA4AF]">
+              <div className="flex items-start gap-2 font-medium">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              )}
-              <div className="min-w-0">
-                {selectedImportFileName && (
-                  <p className="text-[10px] font-mono opacity-80 truncate">{selectedImportFileName}</p>
-                )}
-                <p>{importStatus}</p>
+                <p>{importStatus || "Please fix the issues below and try again."}</p>
               </div>
-            </div>
-          )}
-
-          {/* Pre-upload Blocked Details: Missing Attributes, Row Errors & Sample Preview */}
-          {preflightReport && !preflightReport.passed && !isBusy && (
-            <div className="space-y-2.5 p-3.5 rounded-2xl bg-[#1A1215] border border-[#7F1D1D]">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <p className="font-bold text-[#FDA4AF] flex items-center gap-1.5 text-xs">
-                  <ShieldAlert className="h-4 w-4 shrink-0" />
-                  Pre-Upload Validation Blocked Import
-                </p>
-                <span className="text-[10px] font-mono text-[#FDA4AF]/80 shrink-0">
-                  {preflightReport.totalRecords} row{preflightReport.totalRecords === 1 ? "" : "s"} scanned
-                </span>
-              </div>
-
-              {preflightReport.missingAttributes.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold text-[#FDA4AF]">
-                    Missing or Empty Required Attributes:
-                  </p>
-                  <ul className="space-y-1">
-                    {preflightReport.missingAttributes.map((missing) => (
-                      <li
-                        key={missing.key}
-                        className="p-2 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D]/80 text-[11px] text-[#FDA4AF]"
-                      >
-                        <div className="font-semibold">
-                          {missing.label}{" "}
-                          <span className="font-mono text-[10px] text-[#FCD34D]">({missing.key})</span> —{" "}
-                          {missing.reason === "all_empty"
-                            ? "column exists, but all rows are empty"
-                            : "required column not found"}
-                        </div>
-                        <div className="text-[10px] font-mono text-[#FDA4AF]/85 mt-0.5">
-                          Accepted headers: {missing.aliases.join(", ")}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+              {preflightReport && !preflightReport.passed && preflightReport.missingAttributes.length > 0 && (
+                <ul className="pl-6 list-disc space-y-0.5 text-[11px]">
+                  {preflightReport.missingAttributes.map((missing) => (
+                    <li key={missing.key}>
+                      <span className="font-semibold">{missing.label}</span>{" "}
+                      <code className="text-[10px] text-[#FCD34D]">({missing.key})</code> —{" "}
+                      {missing.reason === "all_empty"
+                        ? "column is empty"
+                        : `missing column (e.g. ${missing.aliases.slice(0, 3).join(", ")})`}
+                    </li>
+                  ))}
+                </ul>
               )}
-
-              {preflightReport.rowErrors.length > 0 && (
-                <div className="space-y-1">
-                  <p className="text-[11px] font-semibold text-[#FDA4AF]">
-                    {preflightReport.totalRowErrors > preflightReport.rowErrors.length
-                      ? `Row-Level Issues (showing ${preflightReport.rowErrors.length} of ${preflightReport.totalRowErrors}):`
-                      : `Row-Level Issues (${preflightReport.rowErrors.length}):`}
-                  </p>
-                  <div className="max-h-28 overflow-y-auto rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] p-2 space-y-1">
-                    {preflightReport.rowErrors.map((err, i) => (
-                      <p key={i} className="text-[10.5px] text-[#FDA4AF] font-mono">
-                        {err}
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {preflightReport.detectedHeaders.length > 0 && (
-                <div className="text-[10.5px] text-[#9CA3AF]">
-                  <span className="font-semibold text-[#F3F4F6]">Detected columns: </span>
-                  <span className="font-mono text-[#D4B483]">
-                    {preflightReport.detectedHeaders.join(", ")}
-                  </span>
-                </div>
-              )}
-
-              {preflightReport.sampleRows.length > 0 && preflightReport.sampleColumns.length > 0 && (
-                <div className="space-y-1">
-                  <p className="text-[10.5px] font-semibold text-[#9CA3AF]">
-                    Sample Rows Inspected (first {preflightReport.sampleRows.length}):
-                  </p>
-                  <div className="overflow-x-auto max-h-60 overflow-y-auto rounded-xl border border-[#2E333D] bg-[#111318]">
-                    <table className="w-full text-left border-collapse text-[10px] font-mono">
-                      <thead className="sticky top-0 z-10 bg-[#161920]">
-                        <tr className="border-b border-[#2E333D] text-[#9CA3AF]">
-                          <th className="py-1.5 px-2">Row</th>
-                          {preflightReport.sampleColumns.map((col) => (
-                            <th key={col} className="py-1.5 px-2 whitespace-nowrap">
-                              {col}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#2E333D]/60">
-                        {preflightReport.sampleRows.map((row) => (
-                          <tr key={row.rowNumber}>
-                            <td className="py-1 px-2 text-[#6B7280]">{row.rowNumber}</td>
-                            {preflightReport.sampleColumns.map((col) => {
-                              const val = row.values[col] || "";
-                              const isMissingReq =
-                                requiredAttrs.some((a) => a.key === col) && val.trim() === "";
-                              return (
-                                <td
-                                  key={col}
-                                  className={`py-1 px-2 max-w-[140px] truncate ${
-                                    isMissingReq ? "text-[#FDA4AF] italic" : "text-[#F3F4F6]"
-                                  }`}
-                                  title={val || "(empty)"}
-                                >
-                                  {val || "(empty)"}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+              {preflightReport && !preflightReport.passed && preflightReport.rowErrors.length > 0 && (
+                <div className="max-h-28 overflow-y-auto pl-6 space-y-0.5 text-[10.5px] font-mono">
+                  {preflightReport.rowErrors.map((err, i) => (
+                    <p key={i}>{err}</p>
+                  ))}
                 </div>
               )}
             </div>
           )}
 
-          {/* Result stats bar */}
+          {/* Step 3: Result Summary */}
           {importResult && (
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="p-2.5 rounded-xl bg-[#1C2D27] border border-[#3B5E52]">
-                  <p className="text-lg font-black text-[#86EFAC]">{importResult.imported}</p>
-                  <p className="text-[10px] font-semibold text-[#86EFAC]">Imported</p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-[#2E261B] border border-[#6B5335]">
-                  <p className="text-lg font-black text-[#FCD34D]">{importResult.skipped}</p>
-                  <p className="text-[10px] font-semibold text-[#FCD34D]">Skipped</p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-[#111318] border border-[#2E333D]">
-                  <p className="text-lg font-black text-[#9CA3AF]">{importResult.total}</p>
-                  <p className="text-[10px] font-semibold text-[#9CA3AF]">Total Rows</p>
+            <div className="space-y-4">
+              {/* Clean single-block result summary */}
+              <div
+                className={`p-3.5 rounded-2xl border flex items-start gap-2.5 ${
+                  importStatusType === "success"
+                    ? "bg-[#1C2D27]/70 border-[#3B5E52] text-[#86EFAC]"
+                    : "bg-[#2E261B]/70 border-[#6B5335] text-[#FCD34D]"
+                }`}
+              >
+                {importStatusType === "success" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold text-[#F3F4F6]">{importStatus}</p>
+                  <p className="text-[11px] opacity-90">
+                    Imported: <span className="font-bold">{importResult.imported}</span>
+                    {importResult.skipped > 0 && (
+                      <> · Skipped: <span className="font-bold">{importResult.skipped}</span></>
+                    )}
+                    {" · "}Total rows: {importResult.total}
+                  </p>
                 </div>
               </div>
 
               {(importResult.autoAllocatedExams ?? 0) > 0 && (
-                <div className="p-3 rounded-xl bg-[#1C2D27]/60 border border-[#3B5E52] text-[11px] text-[#86EFAC] space-y-2">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      Auto-Allocated {importResult.studentsAllocated ?? 0} candidate(s) across{" "}
-                      {importResult.roomsUtilized ?? 0} hall(s) &amp; assigned{" "}
-                      {importResult.invigilatorsAssigned ?? 0} invigilator(s)
-                    </span>
-                  </div>
+                <div className="border-l-2 border-[#3B5E52] pl-3.5 space-y-1.5 text-[11px]">
+                  <p className="font-semibold text-[#86EFAC]">
+                    Auto-allocated {importResult.studentsAllocated ?? 0} candidate(s) across{" "}
+                    {importResult.roomsUtilized ?? 0} hall(s) &amp; {importResult.invigilatorsAssigned ?? 0}{" "}
+                    invigilator(s)
+                  </p>
                   {(importResult.allocationWarnings || []).length > 0 && (
-                    <ul className="list-disc pl-4 text-[10.5px] text-[#FCD34D] space-y-0.5 pt-1">
+                    <ul className="list-disc pl-4 text-[#FCD34D] space-y-0.5">
                       {importResult.allocationWarnings!.map((w, idx) => (
                         <li key={idx}>{w}</li>
                       ))}
                     </ul>
                   )}
-                  <div className="pt-2 border-t border-[#3B5E52]/60 flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-3 pt-0.5">
                     <Link
                       href="/root/allocation"
                       onClick={handleClose}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C2D27] hover:bg-[#243B33] border border-[#3B5E52] text-[#86EFAC] text-[11px] font-semibold transition-colors whitespace-nowrap"
+                      className="text-[#D4B483] hover:underline font-semibold inline-flex items-center gap-1"
                     >
-                      <span>Open Seating Grid</span>
-                      <ArrowRight className="h-3 w-3 shrink-0" />
+                      <span>Seating Grid</span>
+                      <ArrowRight className="h-3 w-3" />
                     </Link>
                     <Link
                       href="/root/reports"
                       onClick={handleClose}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C2D27] hover:bg-[#243B33] border border-[#3B5E52] text-[#86EFAC] text-[11px] font-semibold transition-colors whitespace-nowrap"
+                      className="text-[#D4B483] hover:underline font-semibold inline-flex items-center gap-1"
                     >
-                      <span>Print Door Notices</span>
-                      <ArrowRight className="h-3 w-3 shrink-0" />
+                      <span>Door Notices</span>
+                      <ArrowRight className="h-3 w-3" />
                     </Link>
                     <Link
                       href="/root/invigilators"
                       onClick={handleClose}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C2D27] hover:bg-[#243B33] border border-[#3B5E52] text-[#86EFAC] text-[11px] font-semibold transition-colors whitespace-nowrap"
+                      className="text-[#D4B483] hover:underline font-semibold inline-flex items-center gap-1"
                     >
-                      <span>View Invigilator Duties</span>
-                      <ArrowRight className="h-3 w-3 shrink-0" />
+                      <span>Invigilators</span>
+                      <ArrowRight className="h-3 w-3" />
                     </Link>
+                  </div>
+                </div>
+              )}
+
+              {/* Server row errors */}
+              {importErrors.length > 0 && (
+                <div className="space-y-1">
+                  <p className="font-semibold text-[#FDA4AF]">
+                    {totalImportErrors > importErrors.length
+                      ? `Showing ${importErrors.length} of ${totalImportErrors} issues:`
+                      : `${importErrors.length} issue${importErrors.length > 1 ? "s" : ""}:`}
+                  </p>
+                  <div className="max-h-28 overflow-y-auto border-l-2 border-[#7F1D1D] pl-3 space-y-0.5 text-[11px] text-[#FDA4AF] font-mono">
+                    {importErrors.map((err, i) => (
+                      <p key={i}>{err}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* One-time credentials download */}
+              {credentialConfig && importCredentials.length > 0 && (
+                <div className="p-3 rounded-2xl bg-[#232730]/80 border border-[#3F4756] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[#D4B483] flex items-center gap-1.5">
+                      <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                      {importCredentials.length} temporary credential{importCredentials.length === 1 ? "" : "s"}
+                    </p>
+                    {credentialsDownloaded && (
+                      <span className="text-[10.5px] font-semibold text-[#86EFAC]">
+                        Downloaded ({credentialsDownloaded.toUpperCase()})
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {credentialConfig.onDownloadXlsx && (
+                      <button
+                        type="button"
+                        disabled={downloadingCredsXlsx}
+                        onClick={() => void handleDownloadCredentialsXlsx()}
+                        className="flex-1 min-w-[140px] flex items-center gap-1.5 px-3 py-2 rounded-xl apple-btn-primary text-xs font-bold justify-center disabled:opacity-50"
+                      >
+                        {downloadingCredsXlsx ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>{downloadingCredsXlsx ? "Exporting..." : "Download Excel (.xlsx)"}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleDownloadCredentialsCsv}
+                      className={`flex-1 min-w-[120px] flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold justify-center ${
+                        credentialConfig.onDownloadXlsx ? "apple-btn-secondary" : "apple-btn-primary"
+                      }`}
+                    >
+                      <Download className="h-3.5 w-3.5 shrink-0" />
+                      <span>Download CSV</span>
+                    </button>
                   </div>
                 </div>
               )}
             </div>
           )}
-
-          {/* Error list */}
-          {importErrors.length > 0 && (
-            <div className="space-y-1">
-              <p className="font-semibold text-[#FDA4AF] flex items-center gap-1">
-                <AlertCircle className="h-3.5 w-3.5" />
-                {totalImportErrors > importErrors.length
-                  ? `Showing ${importErrors.length} of ${totalImportErrors} issues detected:`
-                  : `${importErrors.length} issue${importErrors.length > 1 ? "s" : ""} detected:`}
-              </p>
-              <div className="max-h-32 overflow-y-auto rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] p-2 space-y-1">
-                {importErrors.map((err, i) => (
-                  <p key={i} className="text-[11px] text-[#FDA4AF] font-mono">
-                    {err}
-                  </p>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* One-time credentials download (Students & Invigilators) */}
-          {credentialConfig && importCredentials.length > 0 && (
-            <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-[#D4B483] flex items-center gap-1.5">
-                  <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                  {importCredentials.length} temporary credential{importCredentials.length === 1 ? "" : "s"} ready
-                </p>
-                {credentialsDownloaded && (
-                  <span className="text-[10px] font-semibold text-[#86EFAC] inline-flex items-center gap-1 whitespace-nowrap">
-                    <CheckCircle2 className="h-3 w-3 shrink-0" />
-                    {credentialsDownloaded === "xlsx" ? "Excel Downloaded" : "CSV Downloaded"}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-[#D4B483]">
-                Download and distribute securely. Passwords are shown only once and are never stored in plaintext.
-              </p>
-              <div className="max-h-36 overflow-y-auto rounded-lg border border-[#2E333D] bg-[#111318] divide-y divide-[#2E333D]/60 text-[10.5px] font-mono">
-                <div className="px-2.5 py-1.5 grid grid-cols-[minmax(88px,0.9fr)_minmax(0,1.6fr)_auto] items-center gap-3 bg-[#1A1D24] text-[9.5px] font-semibold uppercase tracking-wider text-[#6B7280] sticky top-0 z-10">
-                  <span className="truncate">{credentialConfig.idLabel}</span>
-                  <span className="truncate">Email</span>
-                  <span className="text-right shrink-0">Temp Password</span>
-                </div>
-                {importCredentials.slice(0, 50).map((c, idx) => (
-                  <div
-                    key={`${c[credentialConfig.idField] ?? idx}-${c.email}`}
-                    className="px-2.5 py-1.5 grid grid-cols-[minmax(88px,0.9fr)_minmax(0,1.6fr)_auto] items-center gap-3"
-                  >
-                    <span className="text-[#F3F4F6] truncate min-w-0">
-                      {c[credentialConfig.idField] || credentialConfig.idLabel}
-                    </span>
-                    <span className="text-[#9CA3AF] truncate min-w-0">{c.email}</span>
-                    <span className="text-[#D4B483] shrink-0 text-right">{c.temp_password}</span>
-                  </div>
-                ))}
-                {importCredentials.length > 50 && (
-                  <div className="px-2.5 py-1.5 text-center text-[#9CA3AF]">
-                    +{importCredentials.length - 50} more included in download
-                  </div>
-                )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {credentialConfig.onDownloadXlsx && (
-                  <button
-                    type="button"
-                    disabled={downloadingCredsXlsx}
-                    onClick={() => void handleDownloadCredentialsXlsx()}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl apple-btn-primary text-xs font-bold shadow-sm transition justify-center disabled:opacity-50"
-                  >
-                    {downloadingCredsXlsx ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                    ) : (
-                      <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <span className="whitespace-nowrap">{downloadingCredsXlsx ? "Exporting..." : "Download Excel (.xlsx)"}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleDownloadCredentialsCsv}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shadow-sm transition justify-center whitespace-nowrap ${
-                    credentialConfig.onDownloadXlsx ? "apple-btn-secondary" : "apple-btn-primary sm:col-span-2"
-                  }`}
-                >
-                  <Download className="h-3.5 w-3.5 shrink-0" />
-                  <span>Download CSV</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Try another file button */}
-          {importResult && (
-            <button
-              type="button"
-              onClick={resetState}
-              className="text-[11px] text-[#D4B483] hover:underline"
-            >
-              ← Import another file
-            </button>
-          )}
         </div>
 
-        <div className="px-6 py-3.5 border-t border-[#2E333D]/80 flex items-center justify-end gap-2 shrink-0 bg-[#1A1D24]/95">
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isBusy}
-            className="apple-btn-secondary px-5 py-2 text-xs font-semibold disabled:opacity-40"
-          >
-            Close
-          </button>
+        {/* Footer */}
+        <div className="px-6 py-3.5 border-t border-[#2E333D]/70 flex items-center justify-between gap-2 shrink-0 bg-[#1A1D24]/95">
+          <div>
+            {pendingUploadFile && !importResult && !isBusy && (
+              <button
+                type="button"
+                onClick={resetState}
+                className="text-xs font-semibold text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors"
+              >
+                Change file
+              </button>
+            )}
+            {importResult && (
+              <button
+                type="button"
+                onClick={resetState}
+                className="text-xs font-semibold text-[#D4B483] hover:underline"
+              >
+                Import another file
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isBusy}
+              className="apple-btn-secondary px-4 py-2 text-xs font-semibold disabled:opacity-40"
+            >
+              {importResult ? "Done" : pendingUploadFile ? "Cancel" : "Close"}
+            </button>
+
+            {pendingUploadFile && !importResult && !isBusy && (
+              <button
+                type="button"
+                onClick={() => void handleConfirmUpload()}
+                className="apple-btn-primary px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {automationOption && runAutomation
+                    ? automationOption.proceedLabel || "Upload & Allocate"
+                    : "Upload"}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

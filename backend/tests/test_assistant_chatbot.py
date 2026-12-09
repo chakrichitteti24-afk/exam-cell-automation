@@ -586,3 +586,66 @@ def test_schedule_exam_with_sections_rooms_and_mid_sem(isolated_client):
     assert proceed_res.json()["action_executed"] is True
     assert proceed_res.json()["execution_result"]["subject_code"] == "EC502"
     assert proceed_res.json()["execution_result"]["total_students_allocated"] == 5
+
+
+def test_assign_year_per_dept_sections_rooms_and_invigilators_with_typos(isolated_client):
+    """Natural command with year, per-department sections, and typos auto-assigns rooms & invigilators."""
+    client, SessionMaker = isolated_client
+    root_headers = _login(client, "root@gkce.edu.in", "gkce@1234")
+
+    with SessionMaker() as db:
+        cse = db.query(Department).filter(Department.code == "CSE").first()
+        ece = db.query(Department).filter(Department.code == "ECE").first()
+        assert cse is not None and ece is not None
+
+        # Add 3rd year (semester 5) CSE Sec B, ECE Sec B, and 2nd year (semester 3) CSE Sec A
+        # (isolated_client already seeds 4 CSE-A sem-5 and 5 ECE-A sem-5 students)
+        db.add_all([
+            Student(roll_number="23CSE201", name="CSE B1", department_id=cse.id, semester=5, section="B", email="cseb1@gkce.edu.in"),
+            Student(roll_number="23CSE202", name="CSE B2", department_id=cse.id, semester=5, section="B", email="cseb2@gkce.edu.in"),
+            Student(roll_number="23ECE201", name="ECE B1", department_id=ece.id, semester=5, section="B", email="eceb1@gkce.edu.in"),
+            Student(roll_number="24CSE101", name="2ndYr CSE A", department_id=cse.id, semester=3, section="A", email="2csea@gkce.edu.in"),
+        ])
+        db.commit()
+
+        expected_count = (
+            db.query(Student)
+            .filter(Student.semester.in_([5, 6]))
+            .filter(
+                ((Student.department_id == cse.id) & (Student.section.in_(["A", "B"])))
+                | ((Student.department_id == ece.id) & (Student.section == "A"))
+            )
+            .count()
+        )
+
+    res = client.post(
+        "/api/v1/assistant/chat",
+        json={
+            "message": "assign 3rd year cse section a and b and ece a section ,rooms and invisialtors"
+        },
+        headers=root_headers,
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["intent"] == "SCHEDULE_EXAM"
+    prop = data["pending_action"]
+    assert prop is not None
+    assert prop["can_confirm"] is True
+    assert prop["details"]["Students Matched"] == expected_count
+    assert "CSE-A" in prop["details"]["Cohort Breakdown"]
+    assert "CSE-B" in prop["details"]["Cohort Breakdown"]
+    assert "ECE-A" in prop["details"]["Cohort Breakdown"]
+    assert "ECE-B" not in prop["details"]["Cohort Breakdown"]
+    assert prop["details"]["Target Rooms"]
+
+    confirm_res = client.post(
+        "/api/v1/assistant/confirm",
+        json={"proposal_id": prop["proposal_id"], "confirm": True},
+        headers=root_headers,
+    )
+    assert confirm_res.status_code == 200
+    cdata = confirm_res.json()
+    assert cdata["action_executed"] is True
+    assert cdata["execution_result"]["total_students_allocated"] == expected_count
+    assert cdata["execution_result"]["rooms_utilized"] >= 1
+    assert cdata["execution_result"]["invigilators_assigned"] >= 1

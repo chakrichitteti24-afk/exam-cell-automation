@@ -7,15 +7,8 @@ import {
   Clock,
   MapPin,
   Printer,
-  Copy,
-  Check,
-  ShieldCheck,
   Lock,
-  CheckCircle2,
   ExternalLink,
-  Compass,
-  Navigation,
-  BookOpen,
   CalendarPlus,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -51,16 +44,6 @@ const formatFloor = (floor?: number | string | null) => {
   return /floor|ground/i.test(s) ? s : `Floor ${s}`;
 };
 
-const BRANCH_STYLES: Record<string, { bg: string; border: string; text: string }> = {
-  CSE: { bg: "#1E293B", border: "#475569", text: "#93C5FD" },
-  ECE: { bg: "#1C2D27", border: "#3B5E52", text: "#86EFAC" },
-  EEE: { bg: "#2E261B", border: "#6B5335", text: "#FCD34D" },
-  MECH: { bg: "#2F1F21", border: "#6E4247", text: "#FDA4AF" },
-  CIVIL: { bg: "#262130", border: "#554869", text: "#D8B4FE" },
-};
-
-const DEFAULT_BRANCH_STYLE = { bg: "#1E293B", border: "#475569", text: "#93C5FD" };
-
 export default function StudentDashboardPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -68,7 +51,6 @@ export default function StudentDashboardPage() {
   const [allSlips, setAllSlips] = useState<ApiStudentDeskSlip[]>([]);
   const [selectedSlipIdx, setSelectedSlipIdx] = useState<number>(0);
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -125,13 +107,6 @@ export default function StudentDashboardPage() {
   const handlePrint = () => {
     setDownloading(true);
     setTimeout(() => { setDownloading(false); window.print(); }, 300);
-  };
-
-  const handleCopyToken = () => {
-    const token = deskSlip?.qr_payload || "GKCE-PENDING-PASS";
-    navigator.clipboard.writeText(token);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownloadIcs = () => {
@@ -233,20 +208,8 @@ export default function StudentDashboardPage() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
-              Candidate Examination Hall Pass
+              My Exam Hall Pass
             </h1>
-            <span
-              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border max-w-full sm:whitespace-nowrap"
-              style={{
-                backgroundColor: "#232730",
-                borderColor: "rgba(255, 255, 255, 0.08)",
-                color: champagneColor,
-              }}
-            >
-              {isSem
-                ? `Semester Exam • Single Seater (${totalBenches}/Room)`
-                : `Mid Exam • Dual Seater (${totalBenches * 2}/Room)`}
-            </span>
             {examCountdown && (
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border max-w-full sm:whitespace-nowrap ${
@@ -265,32 +228,25 @@ export default function StudentDashboardPage() {
             )}
           </div>
           <p className="text-xs text-[#9CA3AF] mt-1">
-            Verified candidate hall allocation pass with interactive BookMyShow-style seat locator.
+            Your assigned exam room, bench, and seat location.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto shrink-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto shrink-0">
           {deskSlip && (
             <>
               <button
                 type="button"
                 onClick={handleDownloadIcs}
-                className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
+                className="apple-btn-secondary flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
               >
                 <CalendarPlus className="h-4 w-4 text-[#D4B483] shrink-0" />
-                <span className="truncate">Add to Calendar (.ics)</span>
-              </button>
-              <button
-                onClick={handleCopyToken}
-                className="apple-btn-secondary flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
-              >
-                {copied ? <Check className="h-4 w-4 text-[#86EFAC] shrink-0" /> : <Copy className="h-4 w-4 shrink-0" />}
-                <span>{copied ? "Copied Token" : "Copy Token"}</span>
+                <span>Add to Calendar</span>
               </button>
               <button
                 onClick={handlePrint}
                 disabled={downloading}
-                className="apple-btn-primary col-span-2 sm:col-span-1 flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-bold active:scale-[0.98] transition whitespace-nowrap"
+                className="apple-btn-primary flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-bold active:scale-[0.98] transition whitespace-nowrap"
               >
                 <Printer className="h-4 w-4 shrink-0" />
                 <span>{downloading ? "Preparing..." : "Print Hall Pass"}</span>
@@ -329,108 +285,51 @@ export default function StudentDashboardPage() {
         </div>
       ) : deskSlip ? (
         <div className="space-y-4">
-          {/* Institutional Header Card */}
-          <div className="p-4 sm:p-6 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4" style={cardStyle}>
-            <div className="space-y-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="px-2 py-0.5 rounded font-mono text-[10px] font-bold tracking-widest uppercase whitespace-nowrap"
-                  style={{ backgroundColor: "#232730", color: champagneColor, border: "1px solid #3F4756" }}
-                >
-                  GKCE EXAM CELL
-                </span>
-                <span className="text-[11px] text-[#9CA3AF]">
-                  Approved by AICTE • Affiliated to JNTUA
-                </span>
-              </div>
-              <h2 className="text-base sm:text-lg font-bold text-[#F3F4F6] uppercase">
-                Gokula Krishna College of Engineering
-              </h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Controller of Examinations • {isSem ? "Semester Exam (1 Student / Bench)" : "Mid Exam (2 Students / Bench)"}
-              </p>
-            </div>
-
-            <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 shrink-0 flex-wrap pt-2.5 sm:pt-0 border-t border-white/[0.08] sm:border-t-0">
-              <div
-                className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border whitespace-nowrap"
-                style={{ backgroundColor: "#232730", borderColor: "#3F4756", color: champagneColor }}
-              >
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                <span>{isSem ? "SEM SINGLE-SEATER" : "MID DUAL-SEATER"}</span>
-              </div>
-              <span className="font-mono text-[10px] text-[#9CA3AF]">
-                VERIFIED STATUS: ACTIVE
-              </span>
-            </div>
-          </div>
-
-          {/* Row 1: Candidate Identity & Seating Coordinates */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Candidate Card */}
-            <div className="p-4 sm:p-5 rounded-2xl flex flex-col justify-between space-y-4" style={cardStyle}>
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="h-11 w-11 shrink-0 rounded-xl flex items-center justify-center font-bold text-base"
-                  style={{ backgroundColor: "#232730", border: "1px solid #3F4756", color: champagneColor }}
-                >
-                  {candidateName.charAt(0)}
+          {/* Card 1: Unified Exam & Seat Hall Pass */}
+          <div className="p-4 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
+            {/* Exam Info Row */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+                    {deskSlip.subject_code}
+                  </span>
+                  <h2 className="text-base sm:text-lg font-bold text-[#F3F4F6] truncate">
+                    {deskSlip.subject_name}
+                  </h2>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-bold text-[#F3F4F6] truncate">{candidateName}</span>
-                    <span
-                      className="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold shrink-0 whitespace-nowrap"
-                      style={{
-                        backgroundColor: (BRANCH_STYLES[deskSlip.department_code] || DEFAULT_BRANCH_STYLE).bg,
-                        borderColor: (BRANCH_STYLES[deskSlip.department_code] || DEFAULT_BRANCH_STYLE).border,
-                        color: (BRANCH_STYLES[deskSlip.department_code] || DEFAULT_BRANCH_STYLE).text,
-                        border: "1px solid",
-                      }}
-                    >
-                      {deskSlip.department_code}
-                    </span>
-                  </div>
-                  <div className="font-mono font-semibold text-xs text-[#9CA3AF] mt-0.5 truncate">{candidateRoll}</div>
-                </div>
-              </div>
-
-              <div className="border-t border-white/[0.08] pt-3 space-y-1.5 text-xs text-[#9CA3AF]">
-                <div className="flex justify-between gap-2">
-                  <span>Semester:</span>
-                  <span className="font-medium text-[#F3F4F6]">Semester {deskSlip.semester}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span>Verification:</span>
-                  <span className="font-medium text-[#86EFAC] flex items-center gap-1 whitespace-nowrap">
-                    <CheckCircle2 className="h-3 w-3 shrink-0" /> Biometrically Cleared
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[#9CA3AF] mt-1.5">
+                  <span className="flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                    {deskSlip.exam_date}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                    {deskSlip.time_slot}
+                  </span>
+                  <span>
+                    • {isSem ? "Semester (1/Bench)" : "Mid Exam (2/Bench)"}
                   </span>
                 </div>
               </div>
+
+              <span className="self-start sm:self-auto text-xs font-mono text-[#D4B483] shrink-0">
+                Row {myRow} · Column {myCol}
+              </span>
             </div>
 
-            {/* Coordinates Strip */}
-            <div className="md:col-span-2 p-4 sm:p-5 rounded-2xl flex flex-col justify-between space-y-3" style={cardStyle}>
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF] flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-[#D4B483]" />
-                  Assigned Hall Coordinates
-                </span>
-                <span className="text-[11px] font-mono text-[#D4B483]">
-                  Row {myRow} • Column {myCol}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            {/* 4 Key Seat Coordinates + Compact Entry QR */}
+            <div className="flex flex-col md:flex-row items-stretch gap-3">
+              <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                 {[
                   { label: "ROOM", value: deskSlip.room_number, sub: formatFloor(deskSlip.floor), isYou: false },
                   { label: "BLOCK", value: deskSlip.block, sub: "Main Campus", isYou: false },
-                  { label: "BENCH", value: String(deskSlip.bench_number).padStart(2, "0"), sub: "Assigned Desk", isYou: true },
-                  { label: "SEAT", value: deskSlip.seat_number === 1 ? "A (Left)" : "B (Right)", sub: deskSlip.seat_label || "Seat 01", isYou: true },
+                  { label: "BENCH", value: String(deskSlip.bench_number).padStart(2, "0"), sub: `Row ${myRow} · Col ${myCol}`, isYou: true },
+                  { label: "SEAT", value: deskSlip.seat_number === 1 ? "A (Left)" : "B (Right)", sub: deskSlip.seat_label || "Assigned", isYou: true },
                 ].map(({ label, value, sub, isYou }) => (
                   <div
                     key={label}
-                    className="p-3 rounded-xl text-center"
+                    className="p-3 rounded-xl text-center flex flex-col justify-center"
                     style={{
                       backgroundColor: isYou ? "rgba(212, 180, 131, 0.08)" : "#15171C",
                       border: isYou ? "1px solid #D4B483" : "1px solid rgba(255, 255, 255, 0.08)",
@@ -438,7 +337,7 @@ export default function StudentDashboardPage() {
                   >
                     <span className="text-[10px] font-bold uppercase tracking-wider block text-[#9CA3AF]">{label}</span>
                     <div
-                      className="text-xl sm:text-3xl font-bold font-mono my-0.5"
+                      className="text-xl sm:text-2xl font-bold font-mono my-0.5"
                       style={{ color: isYou ? champagneColor : "#F3F4F6" }}
                     >
                       {value}
@@ -447,89 +346,32 @@ export default function StudentDashboardPage() {
                   </div>
                 ))}
               </div>
-            </div>
-          </div>
 
-          {/* Row 2: Anti-Copying Branch Mixing Details */}
-          <div className="p-4 sm:p-5 rounded-2xl space-y-3" style={cardStyle}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <BookOpen className="h-4 w-4 text-[#D4B483] shrink-0" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#F3F4F6]">
-                  {isSem ? "Semester Single-Seater Allocation Rule" : "Anti-Copying Branch Mixing Pair"}
-                </h3>
-              </div>
-              <span
-                className="px-2 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap shrink-0"
-                style={{ backgroundColor: "#232730", borderColor: "#3F4756", color: champagneColor }}
-              >
-                {isSem ? "Single-Seater Policy" : "Branch Mixing Enforced"}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              {/* Your Subject */}
-              <div className="p-3.5 rounded-xl border border-white/[0.08] bg-[#15171C] space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[10px] text-[#9CA3AF] uppercase">Your Question Paper</span>
-                  <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
-                    {deskSlip.subject_code}
-                  </span>
-                </div>
-                <div className="text-sm font-bold text-[#F3F4F6]">{deskSlip.subject_name}</div>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#9CA3AF] pt-1">
-                  <span className="flex items-center gap-1"><Calendar className="h-3 w-3 shrink-0" /> {deskSlip.exam_date}</span>
-                  <span className="flex items-center gap-1"><Clock className="h-3 w-3 shrink-0" /> {deskSlip.time_slot}</span>
-                </div>
-              </div>
-
-              {/* Bench Partner / Locked Seat */}
-              {isSem ? (
-                <div className="p-3.5 rounded-xl border border-dashed border-[#22252D] bg-[#15171C] space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-[#4B5563] uppercase">Seat B Status</span>
-                    <span className="px-1.5 py-0.5 rounded font-mono text-[9px] bg-[#1A1D24] text-[#4B5563] border border-[#22252D]">
-                      LOCKED / VACANT
-                    </span>
-                  </div>
-                  <div className="text-sm font-medium text-[#6B7280]">Strict Single-Seater Mode</div>
-                  <div className="text-[11px] text-[#4B5563] pt-1">
-                    Seat B remains locked to guarantee maximum physical isolation.
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-xl border border-white/[0.08] bg-[#15171C] space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-[#9CA3AF] uppercase">Bench Partner (Seat {deskSlip.seat_number === 1 ? "B" : "A"})</span>
-                    <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]">
-                      {deskSlip.partner_department || "Different Branch"}
-                    </span>
-                  </div>
-                  <div className="text-sm font-bold text-[#F3F4F6]">
-                    {deskSlip.partner_subject_name || `${deskSlip.partner_department || "Mixed"} Department Exam`}
-                  </div>
-                  <div className="text-[11px] text-[#9CA3AF] pt-1">
-                    Anti-copying rule verified: Bench partner belongs to a different branch.
-                  </div>
+              {qrDataUrl && (
+                <div
+                  className="md:w-28 shrink-0 rounded-xl p-2 flex md:flex-col items-center justify-center gap-2"
+                  style={{ backgroundColor: "#111318", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={qrDataUrl} alt={`QR Pass for ${candidateRoll}`} className="h-20 w-20 object-contain rounded" />
+                  <span className="text-[10px] font-mono text-[#9CA3AF]">Entry QR</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Row 3: BookMyShow-Style 2D Visual Seating Grid (4 Cols × 8 Rows = 32 Benches) */}
+          {/* Card 2: 2D Visual Seating Grid */}
           <div className="p-4 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
             {/* Floorplan Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center bg-[#232730] border border-[#3F4756]">
-                  <Navigation className="h-4 w-4 text-[#D4B483]" />
-                </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <MapPin className="h-4 w-4 text-[#D4B483] shrink-0" />
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-bold text-[#F3F4F6] uppercase">
-                    2D Seating Layout — Room {deskSlip.room_number} ({deskSlip.block})
+                    Room {deskSlip.room_number} Seat Map ({deskSlip.block})
                   </h3>
                   <p className="text-xs text-[#9CA3AF]">
-                    {totalBenches} Benches • {totalCols} Columns × {totalRows} Rows • {formatFloor(deskSlip.floor)}
+                    Your seat is at <strong className="text-[#D4B483]">Bench {String(deskSlip.bench_number).padStart(2, "0")} ({deskSlip.seat_number === 1 ? "Seat A" : "Seat B"})</strong> · Row {myRow}, Col {myCol}
                   </p>
                 </div>
               </div>
@@ -539,11 +381,6 @@ export default function StudentDashboardPage() {
                 <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#232730] border border-[#D4B483] text-[#D4B483] font-bold whitespace-nowrap">
                   <span className="h-2 w-2 rounded-full bg-[#D4B483] shrink-0" /> Your Seat
                 </span>
-                {!isSem && deskSlip.partner_department && (
-                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] whitespace-nowrap">
-                    Bench Partner ({deskSlip.partner_department})
-                  </span>
-                )}
                 {isSem && (
                   <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#15171C] border border-dashed border-[#22252D] text-[#6B7280] whitespace-nowrap">
                     Locked (Sem)
@@ -556,19 +393,15 @@ export default function StudentDashboardPage() {
             </div>
 
             {/* Blackboard / Invigilator Podium Front Header */}
-            <div className="rounded-xl border border-[#2E333D] p-3 text-center bg-[#15171C]">
-              <div className="text-xs font-mono font-bold tracking-widest text-[#D4B483] uppercase">
-                ▲ BLACKBOARD / INVIGILATOR SUPERVISION PODIUM ▲
-              </div>
-              <div className="text-[10px] text-[#6B7280] mt-0.5">
-                Front of Room • Entrance Door at Left Corner
+            <div className="rounded-xl border border-[#2E333D] p-2.5 text-center bg-[#15171C]">
+              <div className="text-[11px] font-mono font-bold tracking-widest text-[#D4B483] uppercase">
+                ▲ BLACKBOARD / INVIGILATOR DESK (FRONT) ▲
               </div>
             </div>
 
-            {/* 2D Grid: 4 Columns × 8 Rows = 32 Benches */}
+            {/* 2D Grid */}
             <div className="w-full overflow-x-auto pb-2 no-scrollbar">
               <div className="min-w-[620px] space-y-2.5">
-                {/* Column Headers with Aisle Spacing */}
                 <div className="flex items-center gap-2 text-center text-[10px] font-mono text-[#6B7280]">
                   <div className="w-8 shrink-0">ROW</div>
                   <div className="flex-1 grid grid-cols-4 gap-3">
@@ -579,7 +412,6 @@ export default function StudentDashboardPage() {
                   </div>
                 </div>
 
-                {/* Rows Loop */}
                 {hallRows.map((rowNum) => (
                   <div key={rowNum} className="flex items-stretch gap-2">
                     <div className="w-8 shrink-0 flex items-center justify-center font-mono text-[10px] text-[#6B7280] font-bold">
@@ -606,7 +438,6 @@ export default function StudentDashboardPage() {
                               boxShadow: isMyBench ? "0 2px 10px rgba(212, 180, 131, 0.15)" : "none",
                             }}
                           >
-                            {/* Bench Label */}
                             <div className="flex items-center justify-between text-[9px] font-mono pb-1 border-b border-[#2E333D]/60 text-[#6B7280]">
                               <span style={{ color: isMyBench ? champagneColor : "#9CA3AF", fontWeight: isMyBench ? 700 : 500 }}>
                                 B-{String(benchNum).padStart(2, "0")}
@@ -614,9 +445,7 @@ export default function StudentDashboardPage() {
                               <span>R{rowNum}·C{colNum}</span>
                             </div>
 
-                            {/* Two Seats (Seat A and Seat B) */}
                             <div className="grid grid-cols-2 gap-1.5 mt-1">
-                              {/* Seat A (Left) */}
                               <div
                                 className="p-1 rounded-md text-center flex flex-col items-center justify-center transition-all"
                                 style={
@@ -632,7 +461,6 @@ export default function StudentDashboardPage() {
                                 </span>
                               </div>
 
-                              {/* Seat B (Right) */}
                               {isSem ? (
                                 <div
                                   className="p-1 rounded-md text-center flex flex-col items-center justify-center border border-dashed border-[#22252D] bg-[#111318]"
@@ -665,67 +493,6 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
                 ))}
-              </div>
-            </div>
-
-            {/* Rear of Hall */}
-            <div className="pt-2 border-t border-dashed border-[#2E333D] text-center">
-              <span className="text-[10px] font-mono tracking-widest uppercase text-[#6B7280]">
-                ▼ REAR OF EXAMINATION HALL • BACK AISLE ▼
-              </span>
-            </div>
-
-            {/* Direction Walkthrough */}
-            <div className="p-3.5 rounded-xl border border-white/[0.08] bg-[#15171C] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-start gap-2.5">
-                <Compass className="h-4 w-4 shrink-0 mt-0.5 text-[#D4B483]" />
-                <div>
-                  <span className="font-bold text-[#F3F4F6] block">Direct Navigation Instructions</span>
-                  <p className="text-[11px] text-[#9CA3AF] mt-0.5 leading-relaxed">
-                    Enter Room <strong className="text-[#F3F4F6]">{deskSlip.room_number}</strong> from the main entrance. Walk down{" "}
-                    <strong className="text-[#F3F4F6]">Column {myCol}</strong> to <strong className="text-[#F3F4F6]">Row {myRow}</strong>. Your assigned position is{" "}
-                    <strong className="text-[#D4B483]">Bench #{String(deskSlip.bench_number).padStart(2, "0")} ({deskSlip.seat_number === 1 ? "Seat A / Left" : "Seat B / Right"})</strong>.
-                  </p>
-                </div>
-              </div>
-
-              <div className="self-start sm:self-auto shrink-0 font-mono text-[11px] px-3 py-1.5 rounded-lg bg-[#1A1D24] border border-white/[0.08] text-[#D4B483] font-bold">
-                ROOM {deskSlip.room_number} • BENCH {String(deskSlip.bench_number).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-
-          {/* Row 4: Cryptographic QR Code & Verification Block */}
-          <div className="p-4 sm:p-6 rounded-2xl flex flex-col sm:flex-row items-center gap-4 sm:gap-5" style={cardStyle}>
-            <div
-              className="h-24 w-24 shrink-0 rounded-xl p-2 flex items-center justify-center"
-              style={{ backgroundColor: "#111318", border: "1px solid rgba(255, 255, 255, 0.08)" }}
-            >
-              {qrDataUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={qrDataUrl} alt={`QR Verification for ${candidateRoll}`} className="w-full h-full object-contain rounded-lg" />
-              ) : (
-                <div className="text-[10px] text-[#9CA3AF] font-mono">Generating QR...</div>
-              )}
-            </div>
-
-            <div className="flex-1 min-w-0 w-full space-y-1 text-xs text-center sm:text-left">
-              <div className="font-mono text-[11px] font-bold text-[#F3F4F6]">CRYPTOGRAPHIC VERIFICATION TOKEN</div>
-              <p className="font-mono text-[10px] text-[#D4B483] break-all p-2 rounded-lg bg-[#15171C] border border-white/[0.08]">
-                {deskSlip.qr_payload}
-              </p>
-              <p className="text-[11px] text-[#9CA3AF]">
-                Scanned by invigilators upon entry into Room {deskSlip.room_number}.
-              </p>
-            </div>
-
-            <div className="shrink-0 w-full sm:w-auto text-center sm:text-right border-t sm:border-t-0 sm:border-l border-white/[0.08] pt-3 sm:pt-0 sm:pl-5">
-              <div className="font-serif italic text-sm font-bold text-[#F3F4F6] border-b border-[#2E333D] pb-1 inline-block">
-                Authorized Signatory
-              </div>
-              <div className="text-[10px] uppercase font-bold text-[#9CA3AF] mt-1">Controller of Examinations</div>
-              <div className="text-[9px] text-[#86EFAC] font-semibold flex items-center justify-center sm:justify-end gap-1 mt-0.5">
-                <ShieldCheck className="h-3 w-3" /> Digitally Certified
               </div>
             </div>
           </div>

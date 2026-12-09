@@ -43,19 +43,19 @@ interface ChatItem {
 }
 
 const QUICK_COMMANDS = [
+  "Assign 3rd year CSE section A and B and ECE A section, rooms and invigilators.",
   "Schedule MID-1 exam CS501 DBMS for CSE section A, B in Room 101, 102.",
   "What is today's examination?",
   "Allocate all students to available rooms automatically.",
   "Assign invigilators to all examination rooms.",
   "Show me Room 101 details.",
-  "Show allocation report and unallocated students.",
 ];
 
 const INITIAL_MESSAGE: ChatItem = {
   id: "welcome-msg",
   role: "assistant",
   content:
-    "Welcome to the GKCE Exam Cell AI Assistant. You can schedule MID or SEM exams by typing the exam, sections, and rooms (e.g. 'Schedule MID-1 exam CS501 DBMS for CSE section A, B in Room 101, 102'), inspect today's examinations, preview room allocations, and manage invigilators. All database changes require your confirmation before saving.",
+    "Welcome to the GKCE Exam Cell AI Assistant. You can type natural commands like 'Assign 3rd year CSE section A and B and ECE A section, rooms and invigilators' or schedule specific MID/SEM exams, inspect today's examinations, and manage invigilators. All database changes require your confirmation before saving.",
   suggestedCommands: QUICK_COMMANDS,
   timestamp: "",
 };

@@ -14,6 +14,7 @@ import {
 import { RoomSeatingMatrix } from "@/types";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
 import { useToast } from "@/components/ui/ToastProvider";
+import { matchesAssignedRoom } from "@/lib/utils";
 
 export default function RootReportsPage() {
   const { toast } = useToast();
@@ -496,7 +497,7 @@ export default function RootReportsPage() {
                 interactive={false}
                 invigilatorName={(() => {
                   const rm = rooms.find((r) => r.id === selectedRoomId);
-                  const inv = invigilators.find((i) => rm && i.assigned_room?.includes(rm.room_number));
+                  const inv = invigilators.find((i) => rm && matchesAssignedRoom(i.assigned_room, rm));
                   return inv ? `${inv.name} (${inv.department_code || "Faculty"})` : undefined;
                 })()}
                 examDate={exams.find((e) => e.id === selectedExamId)?.exam_date}

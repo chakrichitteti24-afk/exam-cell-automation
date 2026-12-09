@@ -33,11 +33,11 @@ audit_logger = logging.getLogger("audit")
 
 DEFAULT_SUGGESTIONS = [
     "What is today's examination?",
+    "Assign 3rd year CSE section A and B and ECE A section, rooms and invigilators.",
     "Schedule MID-1 exam CS501 DBMS for CSE section A, B in Room 101, 102.",
     "Allocate all students to available rooms automatically.",
     "Assign invigilators to all examination rooms.",
     "Show me Room 101 details.",
-    "Show allocation report and unallocated students.",
 ]
 
 CAPABILITIES = [
@@ -47,6 +47,87 @@ CAPABILITIES = [
     "Invigilator availability, duty schedules, conflict detection, additions, and room assignments",
     "Room-wise allocation reports, invigilator rosters, unallocated students, and unassigned rooms",
 ]
+
+
+def _has_invigilator_word(lower: str) -> bool:
+    """Match invigilator/supervisor terms including common typos like 'invisialtors'."""
+    return bool(
+        re.search(r"\b(?:invi[a-z]{3,}|invig|supervisors?|faculty)\b", lower)
+    )
+
+
+def _has_cohort_cue(lower: str) -> bool:
+    """Detect student cohort filters such as '3rd year', 'section A and B', or 'sem 5'."""
+    return bool(
+        re.search(
+            r"\b(?:(?:1st|2nd|3rd|4th|first|second|third|fourth|final|i{1,3}|iv)\s*(?:yr|year)|year\s*[1-4]|sections?|sec|sem(?:ester)?\s*[1-8])\b",
+            lower,
+        )
+    )
+
+
+def _extract_year_and_semesters(lower: str) -> Tuple[Optional[int], List[int]]:
+    """Extract academic year (1-4) and corresponding semesters (1-8) from prompt."""
+    sem_match = re.search(r"\bsem(?:ester)?[\s\-:]*([1-8])\b", lower)
+    if sem_match:
+        sem = int(sem_match.group(1))
+        return ((sem + 1) // 2, [sem])
+
+    year_patterns = [
+        (1, r"\b(?:1st|first|1|i)\s*(?:yr|year)\b|\byear\s*1\b"),
+        (2, r"\b(?:2nd|second|2|ii)\s*(?:yr|year)\b|\byear\s*2\b"),
+        (3, r"\b(?:3rd|third|3|iii)\s*(?:yr|year)\b|\byear\s*3\b"),
+        (4, r"\b(?:4th|fourth|final|4|iv)\s*(?:yr|year)\b|\byear\s*4\b"),
+    ]
+    for yr, pat in year_patterns:
+        if re.search(pat, lower):
+            return (yr, [yr * 2 - 1, yr * 2])
+
+    return (None, [])
+
+
+def _extract_sections_from_text(text: str) -> List[str]:
+    """Extract section codes (e.g. A, B) from a prompt slice."""
+    sec_stop = {
+        "IN", "ON", "AT", "FOR", "ROOM", "ROOMS", "HALL", "HALLS", "MID", "SEM",
+        "SEMESTER", "EXAM", "EXAMINATION", "MORNING", "AFTERNOON", "FN", "AN",
+        "AND", "OR", "WITH", "TO", "OF", "THE", "YEAR", "YR",
+    }
+    sections: List[str] = []
+
+    def _add_group(group_str: str) -> None:
+        for tok in re.split(r"\s*(?:,|&|/|\band\b)\s*", group_str.strip(), flags=re.IGNORECASE):
+            clean = tok.strip(" .:;()").upper()
+            if clean and clean not in sec_stop and len(clean) <= 3 and not clean.isdigit() and clean not in sections:
+                sections.append(clean)
+
+    # Pattern 1: "section A and B", "sec A, B"
+    for grp in re.findall(
+        r"\b(?:sections?|sec)[\s\-:]*([A-Za-z0-9]+(?:\s*(?:,|&|/|\band\b)\s*[A-Za-z0-9]+)*)",
+        text,
+        re.IGNORECASE,
+    ):
+        _add_group(grp)
+
+    # Pattern 2: "A section", "A and B section"
+    for grp in re.findall(
+        r"\b([A-Za-z](?:\s*(?:,|&|/|\band\b)\s*[A-Za-z])*)\s+(?:sections?|sec)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        _add_group(grp)
+
+    # Pattern 3: Compact form right after dept code, e.g. "CSE A and B" or "ECE A"
+    if not sections:
+        compact = re.match(
+            r"^\s*([A-Za-z](?:\s*(?:,|&|/|\band\b)\s*[A-Za-z])*)(?=\s*(?:,|&|/|\band\b|\broom|\bhall|\binvi|\bsupervisor|\bfor|\bin|\bon|\bmid|\bsem|$))",
+            text,
+            re.IGNORECASE,
+        )
+        if compact:
+            _add_group(compact.group(1))
+
+    return sections
 
 
 def _extract_room_numbers(msg: str) -> List[str]:
@@ -372,9 +453,10 @@ class ExamCellChatbotService:
         if any(k in lower for k in ["add invigilator", "create invigilator", "new invigilator", "register invigilator", "add faculty"]):
             return "ADD_INVIGILATOR"
 
-        # Batch assign invigilators to all rooms
+        # Batch assign invigilators to all rooms (when not targeting a specific student cohort)
         if (
-            any(k in lower for k in ["invigilator", "invigilators", "supervisor", "supervisors", "faculty"])
+            _has_invigilator_word(lower)
+            and not _has_cohort_cue(lower)
             and any(k in lower for k in ["all room", "all exam", "every room", "auto assign", "auto-assign", "auto distribute", "to all"])
         ):
             return "BATCH_ASSIGN_INVIGILATORS"
@@ -383,7 +465,8 @@ class ExamCellChatbotService:
         if (
             any(k in lower for k in ["assign", "reassign", "move", "change", "update", "shift"])
             and _extract_room_numbers(msg)
-            and any(k in lower for k in ["invigilator", "dr", "prof", "fac", "faculty", "duty", "room"])
+            and (_has_invigilator_word(lower) or any(k in lower for k in ["dr", "prof", "fac", "duty", "room"]))
+            and not _has_cohort_cue(lower)
         ):
             # Distinguish "assign invigilator to room X" vs "allocate students to room X"
             if not any(k in lower for k in ["student", "candidate", "seating"]):
@@ -403,11 +486,14 @@ class ExamCellChatbotService:
         if any(k in lower for k in ["available invigilator", "list invigilator", "show invigilator", "all invigilator", "standby invigilator", "available faculty"]):
             return "LIST_INVIGILATORS"
 
-        # Schedule / create a new exam with sections, rooms, and MID/SEM auto-allocation
+        # Schedule / assign rooms & invigilators for a cohort (year/dept/sections) or exam
         if (
-            any(k in lower for k in ["schedule", "create", "add", "conduct", "arrange", "set up", "setup", "book"])
-            and any(k in lower for k in ["exam", "examination", "mid", "mid-1", "mid 1", "mid-2", "mid 2", "sem", "semester", "test", "paper"])
-            and not any(k in lower for k in ["duty schedule", "invigilator schedule", "what is", "show ", "list ", "view "])
+            any(k in lower for k in ["schedule", "create", "add", "conduct", "arrange", "set up", "setup", "book", "assign", "allot", "allocate"])
+            and (
+                _has_cohort_cue(lower)
+                or any(k in lower for k in ["exam", "examination", "mid", "mid-1", "mid 1", "mid-2", "mid 2", "sem", "semester", "test", "paper"])
+            )
+            and not any(k in lower for k in ["duty schedule", "invigilator schedule", "what is", "show ", "list ", "view ", "report", "summary", "unallocated", "unassigned"])
         ):
             return "SCHEDULE_EXAM"
 
@@ -757,11 +843,9 @@ class ExamCellChatbotService:
         else:
             exam_type, exam_subdivision = "MID", "MID_1"
 
-        # 2. Semester (1-8)
-        semester: Optional[int] = None
-        sem_match = re.search(r"\bsem(?:ester)?[\s\-:]*([1-8])\b", lower)
-        if sem_match:
-            semester = int(sem_match.group(1))
+        # 2. Year & Semester (1-8)
+        year, semesters = _extract_year_and_semesters(lower)
+        semester: Optional[int] = semesters[0] if len(semesters) == 1 else None
 
         # 3. Exam Date
         exam_date_str = date.today().isoformat()
@@ -788,28 +872,47 @@ class ExamCellChatbotService:
             start_time = "10:00 AM"
             end_time = "12:00 PM" if exam_type == "MID" else "01:00 PM"
 
-        # 5. Departments
+        # 5. Departments & per-department Sections
+        # Supports both "CSE section A and B and ECE A section" and "CSE and ECE section A, B"
         all_depts = list(self.db.execute(select(Department).order_by(Department.code)).scalars().all())
-        dept_codes: List[str] = []
+        dept_mentions: List[Tuple[int, int, str]] = []
         for d in all_depts:
-            if re.search(rf"\b{re.escape(d.code)}\b", msg, re.IGNORECASE):
-                dept_codes.append(d.code.upper())
+            for m in re.finditer(rf"\b{re.escape(d.code)}\b", msg, re.IGNORECASE):
+                dept_mentions.append((m.start(), m.end(), d.code.upper()))
+        dept_mentions.sort(key=lambda x: x[0])
 
-        # 6. Sections (e.g. "section A, B", "sec A & B", "sections A, B, C")
+        dept_codes: List[str] = []
+        dept_sections: Dict[str, List[str]] = {}
+        for idx, (_, end_pos, code) in enumerate(dept_mentions):
+            if code not in dept_codes:
+                dept_codes.append(code)
+            next_start = dept_mentions[idx + 1][0] if idx + 1 < len(dept_mentions) else len(msg)
+            slice_text = msg[end_pos:next_start]
+            secs = _extract_sections_from_text(slice_text)
+            if code not in dept_sections:
+                dept_sections[code] = []
+            for s in secs:
+                if s not in dept_sections[code]:
+                    dept_sections[code].append(s)
+
+        # Propagate shared trailing sections (e.g. "CSE and ECE section A, B")
+        if len(dept_mentions) >= 2:
+            for idx in range(len(dept_mentions) - 2, -1, -1):
+                _, end_pos, code = dept_mentions[idx]
+                next_start, _, next_code = dept_mentions[idx + 1]
+                connector_slice = msg[end_pos:next_start].strip(" ,&/")
+                if not dept_sections.get(code) and connector_slice.lower() in {"", "and", "or"} and dept_sections.get(next_code):
+                    dept_sections[code] = list(dept_sections[next_code])
+
+        # Global sections fallback (e.g. "section A, B for CSE")
         sections: List[str] = []
-        sec_stop = {
-            "IN", "ON", "AT", "FOR", "ROOM", "ROOMS", "HALL", "HALLS", "MID", "SEM",
-            "SEMESTER", "EXAM", "EXAMINATION", "MORNING", "AFTERNOON", "FN", "AN",
-        }
-        for sec_group in re.findall(
-            r"\b(?:sections?|sec)[\s\-:]*([A-Za-z0-9]+(?:\s*(?:,|&|/|\band\b)\s*[A-Za-z0-9]+)*)",
-            msg,
-            re.IGNORECASE,
-        ):
-            for tok in re.split(r"\s*(?:,|&|/|\band\b)\s*", sec_group.strip(), flags=re.IGNORECASE):
-                clean = tok.strip(" .:;()").upper()
-                if clean and clean not in sec_stop and len(clean) <= 4 and clean not in sections:
-                    sections.append(clean)
+        if any(dept_sections.values()):
+            for code in dept_codes:
+                for s in dept_sections.get(code, []):
+                    if s not in sections:
+                        sections.append(s)
+        else:
+            sections = _extract_sections_from_text(msg)
 
         # 7. Rooms
         requested_rooms = _extract_room_numbers(msg)
@@ -848,13 +951,14 @@ class ExamCellChatbotService:
 
         if not subject_code:
             prefix = dept_codes[0] if dept_codes else "EX"
-            sem_num = semester or 5
+            sem_num = semester or (semesters[0] if semesters else 5)
             subject_code = f"{prefix}{sem_num}01"
 
         if not subject_name:
             dept_label = "/".join(dept_codes) if dept_codes else "Combined"
             sub_label = exam_subdivision.replace("_", "-")
-            subject_name = f"{dept_label} {sub_label} Examination"
+            year_label = f"{year}{'st' if year == 1 else 'nd' if year == 2 else 'rd' if year == 3 else 'th'} Year " if year else ""
+            subject_name = f"{year_label}{dept_label} {sub_label} Examination"
 
         return {
             "subject_code": subject_code,
@@ -865,8 +969,11 @@ class ExamCellChatbotService:
             "session": session,
             "start_time": start_time,
             "end_time": end_time,
+            "year": year,
             "semester": semester,
+            "semesters": semesters,
             "dept_codes": dept_codes,
+            "dept_sections": dept_sections,
             "sections": sections,
             "requested_rooms": requested_rooms,
         }
@@ -876,43 +983,67 @@ class ExamCellChatbotService:
     ) -> AssistantChatResponse:
         parsed = self._parse_schedule_exam_prompt(msg)
         dept_codes: List[str] = parsed["dept_codes"]
+        dept_sections: Dict[str, List[str]] = parsed.get("dept_sections") or {}
         sections: List[str] = parsed["sections"]
+        year: Optional[int] = parsed.get("year")
         semester: Optional[int] = parsed["semester"]
+        semesters: List[int] = parsed.get("semesters") or ([semester] if semester is not None else [])
         requested_rooms: List[str] = parsed["requested_rooms"]
         exam_type: str = parsed["exam_type"]
         exam_subdivision: str = parsed["exam_subdivision"]
 
-        # 1. Resolve matching students
+        # 1. Resolve matching students (supports per-dept sections & year->semesters)
         student_stmt = (
             select(Student, Department.code)
             .join(Department, Student.department_id == Department.id)
         )
-        if dept_codes:
-            student_stmt = student_stmt.where(func.upper(Department.code).in_(dept_codes))
-        if sections:
-            student_stmt = student_stmt.where(func.upper(func.trim(Student.section)).in_(sections))
-        if semester is not None:
-            student_stmt = student_stmt.where(Student.semester == semester)
+        if dept_codes and any(dept_sections.get(c) for c in dept_codes):
+            dept_clauses = []
+            for code in dept_codes:
+                code_match = func.upper(Department.code) == code
+                secs = dept_sections.get(code) or []
+                if secs:
+                    dept_clauses.append(code_match & func.upper(func.trim(Student.section)).in_(secs))
+                else:
+                    dept_clauses.append(code_match)
+            student_stmt = student_stmt.where(or_(*dept_clauses))
+        else:
+            if dept_codes:
+                student_stmt = student_stmt.where(func.upper(Department.code).in_(dept_codes))
+            if sections:
+                student_stmt = student_stmt.where(func.upper(func.trim(Student.section)).in_(sections))
+        if semesters:
+            student_stmt = student_stmt.where(Student.semester.in_(semesters))
 
         student_rows = self.db.execute(
             student_stmt.order_by(Department.code, Student.section, Student.roll_number)
         ).all()
 
         if not student_rows:
-            filter_desc = ", ".join(
-                p
-                for p in [
-                    f"dept={','.join(dept_codes)}" if dept_codes else "",
-                    f"section={','.join(sections)}" if sections else "",
-                    f"sem={semester}" if semester is not None else "",
-                ]
-                if p
-            ) or "all active students"
+            cohort_parts = []
+            if year:
+                cohort_parts.append(f"year={year} (sem {'/'.join(str(s) for s in semesters)})")
+            elif semesters:
+                cohort_parts.append(f"sem={','.join(str(s) for s in semesters)}")
+            if dept_codes and any(dept_sections.get(c) for c in dept_codes):
+                cohort_parts.append(
+                    ", ".join(
+                        f"{c} Sec {'/'.join(dept_sections[c])}" if dept_sections.get(c) else c
+                        for c in dept_codes
+                    )
+                )
+            else:
+                if dept_codes:
+                    cohort_parts.append(f"dept={','.join(dept_codes)}")
+                if sections:
+                    cohort_parts.append(f"section={','.join(sections)}")
+            filter_desc = ", ".join(cohort_parts) or "all active students"
             return AssistantChatResponse(
-                reply=f"No active students matched ({filter_desc}). Please check the department or section names and try again.",
+                reply=f"No active students matched ({filter_desc}). Please check the year, department, or section names and try again.",
                 intent="SCHEDULE_EXAM",
                 engine_mode=engine_mode,
                 suggested_commands=[
+                    "Assign 3rd year CSE section A and B and ECE A section, rooms and invigilators.",
                     "Schedule MID-1 exam CS501 DBMS for CSE section A in Room 101.",
                     "What is today's examination?",
                 ],
@@ -921,7 +1052,13 @@ class ExamCellChatbotService:
         matched_student_ids = [s.id for s, _ in student_rows]
         matched_depts = sorted({dcode for _, dcode in student_rows})
         matched_sections = sorted({(s.section or "A").strip().upper() for s, _ in student_rows})
-        inferred_semester = semester if semester is not None else (student_rows[0][0].semester or 5)
+        cohort_breakdown_counts: Dict[str, int] = {}
+        for stu, dcode in student_rows:
+            sec = (stu.section or "A").strip().upper()
+            key = f"{dcode}-{sec}"
+            cohort_breakdown_counts[key] = cohort_breakdown_counts.get(key, 0) + 1
+        cohort_breakdown_str = ", ".join(f"{k}: {v}" for k, v in sorted(cohort_breakdown_counts.items()))
+        inferred_semester = semester if semester is not None else (student_rows[0][0].semester or (semesters[0] if semesters else 5))
 
         # 2. Resolve target rooms
         all_available_rooms = list(
@@ -1021,6 +1158,26 @@ class ExamCellChatbotService:
                 f"Selected rooms have {total_capacity} seats for {len(matched_student_ids)} students ({unallocated_est} would remain unallocated — add another room if needed)."
             )
 
+        total_invigilators = self.db.execute(select(func.count(Invigilator.id))).scalar() or 0
+        busy_invig_ids = set(
+            self.db.execute(
+                select(InvigilatorAllocation.invigilator_id)
+                .join(Exam, Exam.id == InvigilatorAllocation.exam_id)
+                .where(
+                    Exam.exam_date == parsed["exam_date"],
+                    Exam.session == parsed["session"],
+                )
+                .distinct()
+            )
+            .scalars()
+            .all()
+        )
+        free_invigilators_count = max(0, total_invigilators - len(busy_invig_ids))
+        if free_invigilators_count < len(target_rooms):
+            warnings.append(
+                f"Only {free_invigilators_count} conflict-free invigilator(s) available for {len(target_rooms)} room(s)."
+            )
+
         proposal_payload = {
             "subject_code": parsed["subject_code"],
             "subject_name": parsed["subject_name"],
@@ -1053,10 +1210,11 @@ class ExamCellChatbotService:
                 "Subject": f"{parsed['subject_code']} — {parsed['subject_name']}",
                 "Mode": f"{exam_type} / {exam_subdivision} ({per_bench_label})",
                 "Date & Session": f"{parsed['exam_date']} · {parsed['session']}",
-                "Departments & Sections": f"{', '.join(matched_depts)} (Sec {', '.join(matched_sections)})",
+                "Cohort Breakdown": cohort_breakdown_str,
                 "Students Matched": len(matched_student_ids),
                 "Target Rooms": ", ".join(r.room_number for r in target_rooms),
                 "Total Seat Capacity": total_capacity,
+                "Invigilators Ready": f"{min(free_invigilators_count, len(target_rooms))} of {len(target_rooms)} hall(s) (auto-assigned)",
             },
         )
 

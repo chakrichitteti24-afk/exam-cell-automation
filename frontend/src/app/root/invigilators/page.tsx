@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { api, ApiInvigilator, ApiRoom, ApiDepartment } from "@/lib/api";
+import { matchesAssignedRoom } from "@/lib/utils";
 import {
   ImportAttributeSpec,
   triggerBlobDownload,
@@ -312,7 +313,7 @@ export default function RootInvigilatorsPage() {
   const roomCoverage = useMemo(() => {
     return rooms.map((room) => {
       const assignedFaculty = invigilators.find((inv) =>
-        inv.assigned_room?.includes(room.room_number)
+        matchesAssignedRoom(inv.assigned_room, room)
       );
       return {
         room,
@@ -450,8 +451,8 @@ export default function RootInvigilatorsPage() {
       // BUG-11 FIX: when HOLD (0) is selected, resolve the currently assigned
       // invigilator by room number so the backend can unassign them correctly.
       if (invigId === 0) {
-        const currentlyAssigned = invigilators.find(
-          (i) => i.assigned_room === roomAssignModal.room!.room_number
+        const currentlyAssigned = invigilators.find((i) =>
+          matchesAssignedRoom(i.assigned_room, roomAssignModal.room!)
         );
         if (!currentlyAssigned) {
           // Room already unassigned — nothing to do
@@ -950,7 +951,7 @@ export default function RootInvigilatorsPage() {
                       type="button"
                       onClick={() => {
                         const match = inv.assigned_room
-                          ? rooms.find((r) => inv.assigned_room?.includes(r.room_number))
+                          ? rooms.find((r) => matchesAssignedRoom(inv.assigned_room, r))
                           : null;
                         setAssignModal({
                           isOpen: true,
@@ -1110,7 +1111,7 @@ export default function RootInvigilatorsPage() {
                   >
                     <option value={0}>-- Keep on Standby (Unassigned) --</option>
                     {rooms.map((r) => {
-                      const occ = invigilators.find((i) => i.assigned_room?.includes(r.room_number));
+                      const occ = invigilators.find((i) => matchesAssignedRoom(i.assigned_room, r));
                       return (
                         <option key={r.id} value={r.id}>
                           Room {r.room_number} ({r.block}) {occ ? `[Occupied: ${occ.name}]` : "[HOLD - Free]"}
@@ -1185,7 +1186,7 @@ export default function RootInvigilatorsPage() {
                     const occ = invigilators.find(
                       (i) =>
                         i.id !== assignModal.invigilator?.id &&
-                        i.assigned_room?.includes(r.room_number)
+                        matchesAssignedRoom(i.assigned_room, r)
                     );
                     return (
                       <option key={r.id} value={r.id}>
