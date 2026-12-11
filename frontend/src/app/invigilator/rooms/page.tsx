@@ -229,25 +229,25 @@ function InvigilatorRoomsContent() {
   const assignedRoomId = duties.length > 0 ? duties[0].room_id : null;
 
   return (
-    <div className="space-y-6 text-[#F3F4F6]">
+    <div className="space-y-6 text-slate-900">
       {/* Header */}
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Assigned Room Seating Roster
           </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#232730] text-[#D4B483] border border-white/[0.08] whitespace-nowrap">
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-amber-700 border border-slate-200 whitespace-nowrap">
             Authorized Access
           </span>
         </div>
-        <p className="text-xs text-[#9CA3AF] mt-1">
+        <p className="text-xs text-slate-600 mt-1">
           Supervise seating allocation, verify bench labels, and confirm identity of candidates in your assigned room.
         </p>
       </div>
 
       {/* Room Selector with Security Capsules */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 p-4 rounded-2xl bg-[#1A1D24] border border-white/[0.08]">
-        <span className="text-xs font-semibold text-[#9CA3AF] tracking-tight">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 p-4 rounded-2xl bg-white border border-slate-200">
+        <span className="text-xs font-semibold text-slate-600 tracking-tight">
           Select Examination Hall:
         </span>
 
@@ -264,14 +264,14 @@ function InvigilatorRoomsContent() {
                   isSelected
                     ? isDutyRoom
                       ? "apple-btn-primary"
-                      : "bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D]"
-                    : "bg-[#232730] text-[#9CA3AF] border border-white/[0.08] hover:text-[#F3F4F6]"
+                      : "bg-rose-50 text-rose-700 border border-rose-200"
+                    : "bg-slate-100 text-slate-600 border border-slate-200 hover:text-slate-900"
                 }`}
               >
                 {isDutyRoom ? (
                   <ShieldCheck className="h-4 w-4 shrink-0" />
                 ) : (
-                  <Lock className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+                  <Lock className="h-4 w-4 text-slate-600 shrink-0" />
                 )}
                 <span>Room {room.room_number} {isDutyRoom ? "(Assigned Duty)" : "(Other Hall)"}</span>
               </button>
@@ -282,10 +282,10 @@ function InvigilatorRoomsContent() {
 
       {/* Authorization Check Enforcement */}
       {!isAccessDenied && matrix ? (
-        <div className="bg-[#1A1D24] border border-white/[0.08] rounded-2xl p-4 sm:p-7 shadow-lg space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-3.5 rounded-xl bg-[#1C2D27] border border-[#3B5E52] text-[#86EFAC] text-xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-lg space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
             <div className="flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#86EFAC] mt-0.5" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
               <span>
                 <strong>Access Granted:</strong> You are the verified duty supervisor for <strong>Room {matrix.roomNumber} ({matrix.block})</strong>. {matrix.totalBenches || 24}-bench layout and candidate attendance register are active.
               </span>
@@ -308,16 +308,16 @@ function InvigilatorRoomsContent() {
           <RoomSeatingGrid matrix={matrix} interactive={true} onUpdateAttendance={handleUpdateAttendance} />
         </div>
       ) : isAccessDenied ? (
-        <div className="rounded-2xl border border-[#7F1D1D] bg-[#2D1A1E]/80 p-6 sm:p-12 text-center space-y-4 shadow-lg">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2D1A1E] text-[#F87171] border border-[#7F1D1D]">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/80 p-6 sm:p-12 text-center space-y-4 shadow-lg">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200">
             <ShieldAlert className="h-8 w-8" />
           </div>
 
           <div className="space-y-1">
-            <h3 className="text-xl font-bold text-[#F87171]">
+            <h3 className="text-xl font-bold text-rose-600">
               403 Forbidden — Hall Access Restricted
             </h3>
-            <p className="text-xs text-[#FDA4AF] max-w-md mx-auto">
+            <p className="text-xs text-rose-700 max-w-md mx-auto">
               {accessDeniedMessage || "You are not authorized to inspect seating allocations in this examination hall. Faculty invigilators are sandboxed strictly to their assigned duties."}
             </p>
           </div>
@@ -326,7 +326,7 @@ function InvigilatorRoomsContent() {
             {assignedRoomId && (
               <button
                 onClick={() => setSelectedRoomId(assignedRoomId)}
-                className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-[#232730] text-[#D4B483] border border-white/[0.08] hover:bg-[#2E333D] active:scale-[0.98] transition"
+                className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-slate-100 text-amber-700 border border-slate-200 hover:bg-[#2E333D] active:scale-[0.98] transition"
               >
                 <DoorOpen className="h-4 w-4 shrink-0" />
                 <span>Return to Assigned Duty Room</span>
@@ -335,7 +335,7 @@ function InvigilatorRoomsContent() {
           </div>
         </div>
       ) : (
-        <div className="p-12 text-center text-xs text-[#9CA3AF] bg-[#1A1D24] border border-white/[0.08] rounded-2xl">
+        <div className="p-12 text-center text-xs text-slate-600 bg-white border border-slate-200 rounded-2xl">
           Loading room roster...
         </div>
       )}
@@ -345,7 +345,7 @@ function InvigilatorRoomsContent() {
 
 export default function InvigilatorRoomsPage() {
   return (
-    <Suspense fallback={<div className="p-12 text-center text-xs text-[#9CA3AF] bg-[#1A1D24] border border-white/[0.08] rounded-2xl">Loading room roster...</div>}>
+    <Suspense fallback={<div className="p-12 text-center text-xs text-slate-600 bg-white border border-slate-200 rounded-2xl">Loading room roster...</div>}>
       <InvigilatorRoomsContent />
     </Suspense>
   );

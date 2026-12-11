@@ -65,7 +65,7 @@ export default function RootLayout({
 
   return (
     <ProtectedRoute allowedRoles={["ROOT"]}>
-      <div className="min-h-screen bg-[#111318] text-[#F3F4F6] flex flex-col">
+      <div className="min-h-screen bg-white text-slate-900 flex flex-col">
         <Navbar
           showSidebarToggle={true}
           onToggleSidebar={handleToggleSidebar}

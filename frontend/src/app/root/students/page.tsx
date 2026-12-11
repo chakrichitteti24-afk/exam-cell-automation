@@ -151,14 +151,14 @@ const STUDENT_IMPORT_ATTRIBUTES: ImportAttributeSpec[] = [
 const STUDENT_JSON_WRAPPER_KEYS = ["students", "candidates", "records", "data", "items", "results"];
 
 const DEPT_STYLES: Record<string, { color: string; bgColor: string }> = {
-  CSE: { color: "text-[#93C5FD]", bgColor: "bg-[#1E293B]" },
-  ECE: { color: "text-[#86EFAC]", bgColor: "bg-[#1C2D27]" },
-  EEE: { color: "text-[#FCD34D]", bgColor: "bg-[#2E261B]" },
-  MECH: { color: "text-[#FDA4AF]", bgColor: "bg-[#2F1F21]" },
-  CIVIL: { color: "text-[#D8B4FE]", bgColor: "bg-[#262130]" },
-  "AI-DS": { color: "text-[#86EFAC]", bgColor: "bg-[#1C2D27]" },
-  "AI-ML": { color: "text-[#93C5FD]", bgColor: "bg-[#1E293B]" },
-  MBA: { color: "text-[#D4B483]", bgColor: "bg-[#232730]" },
+  CSE: { color: "text-blue-700", bgColor: "bg-blue-50" },
+  ECE: { color: "text-emerald-700", bgColor: "bg-emerald-50" },
+  EEE: { color: "text-amber-700", bgColor: "bg-amber-50" },
+  MECH: { color: "text-rose-700", bgColor: "bg-rose-50" },
+  CIVIL: { color: "text-violet-700", bgColor: "bg-violet-50" },
+  "AI-DS": { color: "text-emerald-700", bgColor: "bg-emerald-50" },
+  "AI-ML": { color: "text-blue-700", bgColor: "bg-blue-50" },
+  MBA: { color: "text-amber-700", bgColor: "bg-slate-100" },
 };
 
 export default function RootStudentsPage() {
@@ -380,14 +380,14 @@ export default function RootStudentsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-black tracking-tight text-[#F3F4F6]">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900">
               Student Directory
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap shrink-0">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-amber-700 border border-slate-300 whitespace-nowrap shrink-0">
               {students.length} Database Records
             </span>
           </div>
-          <p className="text-xs text-[#9CA3AF] mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             Real student database records, batch enrollment import, and credential management.
           </p>
         </div>
@@ -400,9 +400,9 @@ export default function RootStudentsPage() {
             className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
           >
             {isExportingXlsx ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC] shrink-0" />
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-700 shrink-0" />
             ) : (
-              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC] shrink-0" />
+              <FileSpreadsheet className="h-4 w-4 text-emerald-700 shrink-0" />
             )}
             <span>{isExportingXlsx ? "Exporting..." : "Export Excel"}</span>
           </button>
@@ -411,9 +411,9 @@ export default function RootStudentsPage() {
             onClick={() => setIsImportModalOpen(true)}
             className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
           >
-            <UploadCloud className="h-4 w-4 text-[#D4B483] shrink-0" />
+            <UploadCloud className="h-4 w-4 text-amber-700 shrink-0" />
             <span>Import Candidates</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 leading-none rounded bg-[#111318] text-[#D4B483] border border-[#3F4756] whitespace-nowrap shrink-0">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 leading-none rounded bg-white text-amber-700 border border-slate-300 whitespace-nowrap shrink-0">
               JSON · Excel · CSV
             </span>
           </button>
@@ -432,16 +432,16 @@ export default function RootStudentsPage() {
 
       {/* One-time generated credential notice */}
       {generatedCredential && (
-        <div className="p-4 rounded-2xl bg-[#232730] border border-[#3F4756] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="p-4 rounded-2xl bg-slate-100 border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="space-y-1 min-w-0">
-            <p className="font-bold text-[#D4B483] flex items-center gap-1.5">
+            <p className="font-bold text-amber-700 flex items-center gap-1.5">
               <KeyRound className="h-4 w-4 shrink-0" />
               <span>One-Time Student Temporary Password Generated (Shown Once)</span>
             </p>
-            <p className="text-[#9CA3AF] break-words">
-              Roll No: <strong className="font-mono text-[#F3F4F6]">{generatedCredential.rollNumber}</strong> · Email:{" "}
-              <span className="font-mono text-[#F3F4F6]">{generatedCredential.email}</span> · Password:{" "}
-              <code className="font-mono text-[#D4B483] bg-[#15171C] px-2 py-0.5 rounded border border-[#2E333D]">
+            <p className="text-slate-600 break-words">
+              Roll No: <strong className="font-mono text-slate-900">{generatedCredential.rollNumber}</strong> · Email:{" "}
+              <span className="font-mono text-slate-900">{generatedCredential.email}</span> · Password:{" "}
+              <code className="font-mono text-amber-700 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
                 {generatedCredential.tempPassword}
               </code>
             </p>
@@ -459,7 +459,7 @@ export default function RootStudentsPage() {
       {/* Filter and Search Bar with Apple Glass and Segmented Controls */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5 apple-glass-card p-3.5 sm:p-4 rounded-3xl">
         <div className="relative w-full sm:w-80 shrink-0">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6B7280] pointer-events-none" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
           <input
             type="text"
             placeholder="Search by Roll No, Name or Email..."
@@ -468,12 +468,12 @@ export default function RootStudentsPage() {
               setSearch(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full h-9 pl-10 pr-4 text-xs bg-[#1A1D24] backdrop-blur-md rounded-2xl border border-[#2E333D] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition"
+            className="w-full h-9 pl-10 pr-4 text-xs bg-white backdrop-blur-md rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition"
           />
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-          <span className="text-xs text-[#6B7280] font-semibold tracking-tight whitespace-nowrap shrink-0">Branch:</span>
+          <span className="text-xs text-slate-500 font-semibold tracking-tight whitespace-nowrap shrink-0">Branch:</span>
           <div className="apple-segmented-group p-1 rounded-xl inline-flex items-center gap-0.5 shrink-0">
             {branchOptions.map((branch) => (
               <button
@@ -496,11 +496,11 @@ export default function RootStudentsPage() {
       </div>
 
       {/* Students Data Table */}
-      <div className="overflow-hidden rounded-3xl border border-[#2E333D] apple-glass-card shadow-sm">
+      <div className="overflow-hidden rounded-3xl border border-slate-200 apple-glass-card shadow-sm">
         <div className="overflow-x-auto max-h-[68vh] overflow-y-auto">
           <table className="w-full md:min-w-[680px] text-left border-collapse text-xs">
-            <thead className="sticky top-0 z-10 bg-[#111318]/95 backdrop-blur-md">
-              <tr className="border-b border-[#2E333D] font-bold text-[#9CA3AF]">
+            <thead className="sticky top-0 z-10 bg-white/95 backdrop-blur-md">
+              <tr className="border-b border-slate-200 font-bold text-slate-600">
                 <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Roll Number</th>
                 <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Student Name</th>
                 <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Dept</th>
@@ -510,31 +510,31 @@ export default function RootStudentsPage() {
                 <th className="py-3 px-3 sm:px-4 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E333D] text-[#9CA3AF]">
+            <tbody className="divide-y divide-[#2E333D] text-slate-600">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-[#6B7280]">
+                  <td colSpan={7} className="py-8 text-center text-slate-500">
                     Loading GKCE database records...
                   </td>
                 </tr>
               ) : paginatedStudents.length > 0 ? (
                 paginatedStudents.map((student) => {
                   const dept = student.department_code || "N/A";
-                  const style = DEPT_STYLES[dept] || { color: "text-[#F3F4F6]", bgColor: "bg-[#232730]" };
+                  const style = DEPT_STYLES[dept] || { color: "text-slate-900", bgColor: "bg-slate-100" };
                   return (
                     <tr
                       key={student.id}
-                      className="hover:bg-[#111318] transition-colors cv-auto"
+                      className="hover:bg-white transition-colors cv-auto"
                     >
-                      <td className="py-3 px-3 sm:px-4 font-mono font-bold text-[#F3F4F6] whitespace-nowrap">
+                      <td className="py-3 px-3 sm:px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
                         {student.roll_number}
                       </td>
                       <td className="py-3 px-3 sm:px-4 max-w-[160px] sm:max-w-[240px]">
-                        <div className="font-semibold text-[#F3F4F6] truncate">
+                        <div className="font-semibold text-slate-900 truncate">
                           {student.name}
                         </div>
-                        <div className="text-[11px] text-[#6B7280] truncate">{student.email}</div>
-                        <div className="md:hidden text-[10px] text-[#9CA3AF] mt-0.5">
+                        <div className="text-[11px] text-slate-500 truncate">{student.email}</div>
+                        <div className="md:hidden text-[10px] text-slate-600 mt-0.5">
                           Sem {student.semester} • {student.academic_year}
                         </div>
                       </td>
@@ -546,9 +546,9 @@ export default function RootStudentsPage() {
                         </span>
                       </td>
                       <td className="hidden md:table-cell py-3 px-4 font-medium whitespace-nowrap">Sem {student.semester}</td>
-                      <td className="hidden md:table-cell py-3 px-4 text-[#6B7280] whitespace-nowrap">{student.academic_year}</td>
+                      <td className="hidden md:table-cell py-3 px-4 text-slate-500 whitespace-nowrap">{student.academic_year}</td>
                       <td className="hidden lg:table-cell py-3 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#86EFAC] whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 whitespace-nowrap">
                           <CheckCircle2 className="h-3 w-3 shrink-0" />
                           <span>ACTIVE</span>
                         </span>
@@ -559,7 +559,7 @@ export default function RootStudentsPage() {
                           disabled={deletingId === student.id}
                           title="Delete student"
                           aria-label={`Delete ${student.name}`}
-                          className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40"
+                          className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-[#3D2228] hover:text-rose-600 transition disabled:opacity-40"
                         >
                           {deletingId === student.id ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -573,7 +573,7 @@ export default function RootStudentsPage() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-[#6B7280]">
+                  <td colSpan={7} className="py-8 text-center text-slate-500">
                     No matching students found in the database.
                   </td>
                 </tr>
@@ -583,7 +583,7 @@ export default function RootStudentsPage() {
         </div>
 
         {/* Pagination Controls */}
-        <div className="p-3 border-t border-[#2E333D] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#9CA3AF]">
+        <div className="p-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
           <div className="whitespace-nowrap">
             Showing <span className="font-bold tabular-nums">{paginatedStudents.length}</span> of{" "}
             <span className="font-bold tabular-nums">{filteredStudents.length}</span> students
@@ -594,18 +594,18 @@ export default function RootStudentsPage() {
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
               aria-label="Previous page"
-              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-[#2E333D] disabled:opacity-40 hover:bg-[#111318] transition"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-white transition"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="font-mono font-bold text-[#9CA3AF] px-1.5 whitespace-nowrap tabular-nums">
+            <span className="font-mono font-bold text-slate-600 px-1.5 whitespace-nowrap tabular-nums">
               {currentPage} / {totalPages}
             </span>
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
               aria-label="Next page"
-              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-[#2E333D] disabled:opacity-40 hover:bg-[#111318] transition"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-white transition"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -616,16 +616,16 @@ export default function RootStudentsPage() {
       {/* Add Student Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-[#2E333D]">
-            <div className="px-6 py-4 sm:px-7 border-b border-[#2E333D] flex items-start justify-between gap-3 shrink-0">
-              <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-6 py-4 sm:px-7 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
+              <h3 className="text-base font-bold text-slate-900 tracking-tight">
                 Register New Student
               </h3>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition shrink-0"
+                className="p-1 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -634,14 +634,14 @@ export default function RootStudentsPage() {
             <form onSubmit={handleAddStudent} className="flex-1 flex flex-col min-h-0 text-xs">
               <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-3.5">
                 {formError && (
-                  <div className="p-2.5 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] text-xs flex items-center gap-2">
+                  <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{formError}</span>
                   </div>
                 )}
 
                 <div>
-                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                  <label className="block font-semibold text-slate-600 mb-1.5">
                     Full Name
                   </label>
                   <input
@@ -650,13 +650,13 @@ export default function RootStudentsPage() {
                     placeholder="e.g. Ch. Tharun Kumar"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Roll Number
                     </label>
                     <input
@@ -667,11 +667,11 @@ export default function RootStudentsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, rollNumber: e.target.value })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] uppercase focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white uppercase focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Branch / Dept
                     </label>
                     <select
@@ -682,7 +682,7 @@ export default function RootStudentsPage() {
                           departmentCode: e.target.value,
                         })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     >
                       {branchOptions
                         .filter((b) => b !== "ALL")
@@ -697,7 +697,7 @@ export default function RootStudentsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Semester
                     </label>
                     <input
@@ -708,11 +708,11 @@ export default function RootStudentsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, semester: Number(e.target.value) })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Academic Year
                     </label>
                     <input
@@ -721,13 +721,13 @@ export default function RootStudentsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, academicYear: e.target.value })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                  <label className="block font-semibold text-slate-600 mb-1.5">
                     Temporary Password (Optional)
                   </label>
                   <input
@@ -736,12 +736,12 @@ export default function RootStudentsPage() {
                     placeholder="Leave blank to auto-generate a secure temporary password"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 text-[#F3F4F6] placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+              <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0 bg-white/60">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
@@ -802,26 +802,26 @@ export default function RootStudentsPage() {
       {/* Delete Confirmation Modal */}
       {deleteConfirmStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
-          <div className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
-            <div className="flex items-start gap-3 text-[#FDA4AF]">
-              <div className="p-2.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] shrink-0">
-                <Trash2 className="h-5 w-5 text-[#FDA4AF]" />
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
+            <div className="flex items-start gap-3 text-rose-700">
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 shrink-0">
+                <Trash2 className="h-5 w-5 text-rose-700" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-bold text-sm text-[#F3F4F6]">Confirm Student Removal</h3>
-                <p className="text-xs text-[#9CA3AF]">This action cannot be undone.</p>
+                <h3 className="font-bold text-sm text-slate-900">Confirm Student Removal</h3>
+                <p className="text-xs text-slate-600">This action cannot be undone.</p>
               </div>
             </div>
 
-            <p className="text-xs text-[#9CA3AF]">
+            <p className="text-xs text-slate-600">
               Are you sure you want to permanently delete candidate{" "}
-              <strong className="text-[#F3F4F6]">{deleteConfirmStudent.name}</strong>{" "}
-              (<span className="font-mono text-[#D4B483]">{deleteConfirmStudent.roll_number}</span>)?
+              <strong className="text-slate-900">{deleteConfirmStudent.name}</strong>{" "}
+              (<span className="font-mono text-amber-700">{deleteConfirmStudent.roll_number}</span>)?
             </p>
 
-            <div className="p-3 rounded-xl bg-[#2D1A1E]/70 border border-[#7F1D1D] text-[#FDA4AF] text-[11px] space-y-1">
+            <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-rose-700 text-[11px] space-y-1">
               <p className="font-semibold">This action will immediately remove:</p>
-              <ul className="list-disc list-inside space-y-0.5 text-[#FDA4AF]">
+              <ul className="list-disc list-inside space-y-0.5 text-rose-700">
                 <li>Academic profile and portal login credentials</li>
                 <li>All examination hall seating assignments</li>
                 <li>Live attendance records and desk slip access</li>
@@ -841,7 +841,7 @@ export default function RootStudentsPage() {
                 type="button"
                 onClick={() => executeDeleteStudent(deleteConfirmStudent)}
                 disabled={deletingId === deleteConfirmStudent.id}
-                className="h-9 px-4 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 transition whitespace-nowrap"
+                className="h-9 px-4 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-[#3D2228] hover:text-rose-600 font-semibold shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 transition whitespace-nowrap"
               >
                 {deletingId === deleteConfirmStudent.id ? (
                   <>

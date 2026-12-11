@@ -16,12 +16,25 @@ class InvigilatorCreate(InvigilatorBase):
     password: Optional[str] = Field(None, max_length=72)
 
 
+class InvigilatorDutyRecord(BaseModel):
+    exam_id: int
+    subject_code: str
+    subject_name: str
+    exam_date: str
+    session: str
+    room_number: str
+    block: str
+
+
 class InvigilatorResponse(InvigilatorBase):
     id: int
     user_id: Optional[int] = None
     department_code: Optional[str] = None
     assigned_room: Optional[str] = None
     temp_password: Optional[str] = None
+    total_duties: int = 0
+    total_exams: int = 0
+    duty_history: List[InvigilatorDutyRecord] = []
 
     model_config = ConfigDict(from_attributes=True)
 

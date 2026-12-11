@@ -59,31 +59,31 @@ const VARIANT_STYLES: Record<
   }
 > = {
   success: {
-    container: "bg-[#15221D]/95 border-[#3B5E52] text-[#F3F4F6]",
-    iconClass: "text-[#86EFAC]",
+    container: "bg-[#15221D]/95 border-emerald-200 text-slate-900",
+    iconClass: "text-emerald-700",
     actionBtn:
-      "bg-[#1C2D27] hover:bg-[#243B33] text-[#86EFAC] border-[#3B5E52]",
+      "bg-emerald-50 hover:bg-[#243B33] text-emerald-700 border-emerald-200",
     Icon: CheckCircle2,
   },
   error: {
-    container: "bg-[#26161A]/95 border-[#7F1D1D] text-[#F3F4F6]",
-    iconClass: "text-[#F87171]",
+    container: "bg-[#26161A]/95 border-rose-200 text-slate-900",
+    iconClass: "text-rose-600",
     actionBtn:
-      "bg-[#381D22] hover:bg-[#49252B] text-[#FCA5A5] border-[#7F1D1D]",
+      "bg-[#381D22] hover:bg-[#49252B] text-[#FCA5A5] border-rose-200",
     Icon: AlertCircle,
   },
   warning: {
-    container: "bg-[#261F15]/95 border-[#6B5335] text-[#F3F4F6]",
-    iconClass: "text-[#FCD34D]",
+    container: "bg-[#261F15]/95 border-amber-200 text-slate-900",
+    iconClass: "text-amber-700",
     actionBtn:
-      "bg-[#33291B] hover:bg-[#423523] text-[#FCD34D] border-[#6B5335]",
+      "bg-[#33291B] hover:bg-[#423523] text-amber-700 border-amber-200",
     Icon: AlertTriangle,
   },
   info: {
-    container: "bg-[#1A1D24]/95 border-[#3F4756] text-[#F3F4F6]",
-    iconClass: "text-[#D4B483]",
+    container: "bg-white/95 border-slate-300 text-slate-900",
+    iconClass: "text-amber-700",
     actionBtn:
-      "bg-[#232730] hover:bg-[#2C323E] text-[#D4B483] border-[#3F4756]",
+      "bg-slate-100 hover:bg-slate-200 text-amber-700 border-slate-300",
     Icon: Info,
   },
 };
@@ -176,8 +176,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           aria-live="polite"
           className="fixed top-20 left-1/2 -translate-x-1/2 z-[65] pointer-events-none print:hidden px-4 w-full max-w-md flex justify-center"
         >
-          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-full bg-[#2E261B]/95 backdrop-blur-md border border-[#6B5335] px-4 py-2 text-xs font-medium text-[#FCD34D] shadow-lg shadow-black/40 animate-fade-in">
-            <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#FCD34D]" />
+          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-full bg-amber-50/95 backdrop-blur-md border border-amber-200 px-4 py-2 text-xs font-medium text-amber-700 shadow-lg shadow-black/40 animate-fade-in">
+            <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-amber-700" />
             <span>Waking up exam server (~30s on free tier)...</span>
           </div>
         </div>
@@ -201,11 +201,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               >
                 <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${style.iconClass}`} />
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-[#F3F4F6] leading-snug">
+                  <p className="text-xs font-semibold text-slate-900 leading-snug">
                     {item.title}
                   </p>
                   {item.description && (
-                    <p className="text-[11px] text-[#9CA3AF] mt-1 leading-relaxed break-words">
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed break-words">
                       {item.description}
                     </p>
                   )}
@@ -228,7 +228,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => dismissToast(item.id)}
                   aria-label="Dismiss notification"
-                  className="shrink-0 rounded-lg p-1 text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-white/5 transition-colors"
+                  className="shrink-0 rounded-lg p-1 text-slate-600 hover:text-slate-900 hover:bg-white/5 transition-colors"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

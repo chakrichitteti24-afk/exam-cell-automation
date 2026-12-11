@@ -8,7 +8,7 @@ export function Skeleton({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       className={cn(
-        "bg-[#232730] animate-pulse rounded-xl border border-[#2E333D]/60",
+        "bg-slate-100 animate-pulse rounded-xl border border-slate-200/60",
         className
       )}
     />
@@ -26,7 +26,7 @@ export function SkeletonCard({
     <div
       aria-hidden="true"
       className={cn(
-        "rounded-2xl bg-[#1A1D24] border border-[#2E333D] p-5 space-y-3",
+        "rounded-2xl bg-white border border-slate-200 p-5 space-y-3",
         className
       )}
     >

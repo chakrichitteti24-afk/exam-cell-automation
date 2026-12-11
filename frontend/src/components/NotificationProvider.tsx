@@ -124,26 +124,26 @@ export default function NotificationProvider({ children }: { children: React.Rea
       
       {/* Banner for requesting permissions (z-40 below modals at z-50, bottom-left to avoid right-side FAB) */}
       {showPrompt && (
-        <div className="fixed bottom-4 left-4 right-4 sm:right-auto sm:left-6 sm:max-w-sm bg-[#1A1D24]/95 backdrop-blur-md text-[#F3F4F6] px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 z-40 border border-[#2E333D] print:hidden">
-          <div className="h-9 w-9 bg-[#232730] border border-[#3F4756] rounded-full flex items-center justify-center shrink-0">
-            <BellRing className="h-4 w-4 text-[#D4B483]" />
+        <div className="fixed bottom-4 left-4 right-4 sm:right-auto sm:left-6 sm:max-w-sm bg-white/95 backdrop-blur-md text-slate-900 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 z-40 border border-slate-200 print:hidden">
+          <div className="h-9 w-9 bg-slate-100 border border-slate-300 rounded-full flex items-center justify-center shrink-0">
+            <BellRing className="h-4 w-4 text-amber-700" />
           </div>
           <div className="flex-1 min-w-0">
-            <h4 className="text-xs font-bold text-[#F3F4F6]">Enable Exam Alerts</h4>
-            <p className="text-[11px] text-[#9CA3AF] mt-0.5 leading-snug">Get notified when seating is allocated.</p>
+            <h4 className="text-xs font-bold text-slate-900">Enable Exam Alerts</h4>
+            <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">Get notified when seating is allocated.</p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button onClick={handleAllow} className="apple-btn-primary px-2.5 py-1.5 text-[11px] font-bold transition whitespace-nowrap">
               Allow
             </button>
-            <button onClick={handleDismissPrompt} className="px-2 py-1.5 text-[11px] text-[#9CA3AF] hover:text-[#F3F4F6] transition whitespace-nowrap">
+            <button onClick={handleDismissPrompt} className="px-2 py-1.5 text-[11px] text-slate-600 hover:text-slate-900 transition whitespace-nowrap">
               Later
             </button>
             <button
               type="button"
               onClick={handleDismissPrompt}
               aria-label="Dismiss notification prompt"
-              className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition shrink-0"
+              className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition shrink-0"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -153,18 +153,18 @@ export default function NotificationProvider({ children }: { children: React.Rea
 
       {/* Foreground Toast Notification */}
       {toast && (
-        <div className="fixed top-20 left-4 right-4 sm:top-20 sm:left-auto sm:right-6 bg-[#1A1D24] border border-[#2E333D] shadow-2xl rounded-2xl p-4 z-40 w-auto sm:w-full sm:max-w-sm animate-in slide-in-from-right-8 print:hidden">
+        <div className="fixed top-20 left-4 right-4 sm:top-20 sm:left-auto sm:right-6 bg-white border border-slate-200 shadow-2xl rounded-2xl p-4 z-40 w-auto sm:w-full sm:max-w-sm animate-in slide-in-from-right-8 print:hidden">
           <div className="flex justify-between items-start gap-4">
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              <div className="mt-0.5 h-8 w-8 bg-[#232730] border border-[#3F4756] rounded-xl flex items-center justify-center shrink-0 text-[#D4B483]">
+              <div className="mt-0.5 h-8 w-8 bg-slate-100 border border-slate-300 rounded-xl flex items-center justify-center shrink-0 text-amber-700">
                 <BellRing className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="font-bold text-[#F3F4F6] text-sm">{toast.title}</h4>
-                <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed break-words">{toast.body}</p>
+                <h4 className="font-bold text-slate-900 text-sm">{toast.title}</h4>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed break-words">{toast.body}</p>
               </div>
             </div>
-            <button onClick={() => setToast(null)} className="text-[#9CA3AF] hover:text-[#F3F4F6] p-1 rounded-lg hover:bg-[#232730] transition shrink-0">
+            <button onClick={() => setToast(null)} className="text-slate-600 hover:text-slate-900 p-1 rounded-lg hover:bg-slate-100 transition shrink-0">
               <X className="h-4 w-4" />
             </button>
           </div>

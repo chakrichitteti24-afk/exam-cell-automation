@@ -89,7 +89,7 @@ function renderInteractiveText(
         type="button"
         onClick={() => onNavigate(`/root/allocation?roomNumber=${encodeURIComponent(trimmed)}`)}
         title={`Open Room ${trimmed} in Seating Allocation`}
-        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#232730] hover:bg-[#2E3442] text-[#D4B483] border border-[#D4B483]/40 hover:border-[#D4B483] font-mono text-[11px] font-semibold transition cursor-pointer"
+        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-[#2E3442] text-amber-700 border border-[#D4B483]/40 hover:border-[#D4B483] font-mono text-[11px] font-semibold transition cursor-pointer"
       >
         <span>{trimmed}</span>
         <ArrowUpRight className="h-3 w-3 shrink-0" />
@@ -119,7 +119,7 @@ function renderInteractiveText(
             onNavigate(`/root/allocation?roomNumber=${encodeURIComponent(roomNum)}`)
           }
           title={`Open Room ${roomNum} in Seating Allocation`}
-          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md bg-[#232730] hover:bg-[#2E3442] text-[#D4B483] border border-[#D4B483]/40 hover:border-[#D4B483] font-mono text-[11px] font-semibold transition cursor-pointer align-baseline"
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md bg-slate-100 hover:bg-[#2E3442] text-amber-700 border border-[#D4B483]/40 hover:border-[#D4B483] font-mono text-[11px] font-semibold transition cursor-pointer align-baseline"
         >
           <span>{fullMatch}</span>
           <ArrowUpRight className="h-3 w-3 shrink-0" />
@@ -132,7 +132,7 @@ function renderInteractiveText(
           type="button"
           onClick={() => onNavigate("/root/reports")}
           title={`View ${examCode} in Exam Reports`}
-          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md bg-[#1E293B] hover:bg-[#283548] text-[#93C5FD] border border-[#475569] hover:border-[#93C5FD] font-mono text-[11px] font-semibold transition cursor-pointer align-baseline"
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md bg-blue-50 hover:bg-[#283548] text-blue-700 border border-[#475569] hover:border-[#93C5FD] font-mono text-[11px] font-semibold transition cursor-pointer align-baseline"
         >
           <span>{examCode}</span>
           <ArrowUpRight className="h-3 w-3 shrink-0" />
@@ -172,10 +172,10 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
         className={cn(
           "rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed max-w-[92%]",
           msg.role === "user"
-            ? "bg-[#D4B483] text-[#111318] font-semibold rounded-br-sm"
+            ? "bg-[#D4B483] text-slate-900 font-semibold rounded-br-sm"
             : msg.isError
-            ? "bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] rounded-bl-sm"
-            : "bg-[#1A1D24] text-[#F3F4F6] border border-[#2E333D] rounded-bl-sm w-full"
+            ? "bg-rose-50 text-rose-700 border border-rose-200 rounded-bl-sm"
+            : "bg-white text-slate-900 border border-slate-200 rounded-bl-sm w-full"
         )}
       >
         <p className="whitespace-pre-wrap">
@@ -188,9 +188,9 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
             {msg.sections.map((sec, sIdx) => (
               <div
                 key={sIdx}
-                className="rounded-xl bg-[#111318] border border-[#2E333D] overflow-hidden"
+                className="rounded-xl bg-white border border-slate-200 overflow-hidden"
               >
-                <div className="px-3 py-2 bg-[#15171C] border-b border-[#2E333D] text-[11px] font-bold text-[#D4B483]">
+                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-amber-700">
                   {isAssistant ? renderInteractiveText(sec.title, onNavigate) : sec.title}
                 </div>
 
@@ -199,12 +199,12 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                     {sec.items.map((item, iIdx) => (
                       <div
                         key={iIdx}
-                        className="p-2 rounded-lg bg-[#1A1D24] border border-[#2E333D]/70"
+                        className="p-2 rounded-lg bg-white border border-slate-200/70"
                       >
-                        <div className="text-[10px] uppercase tracking-wider text-[#9CA3AF] font-semibold">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-600 font-semibold">
                           {item.label}
                         </div>
-                        <div className="text-xs font-semibold text-[#F3F4F6] mt-0.5 break-words">
+                        <div className="text-xs font-semibold text-slate-900 mt-0.5 break-words">
                           {isAssistant ? renderInteractiveText(item.value, onNavigate) : item.value}
                         </div>
                       </div>
@@ -217,7 +217,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                     {sec.items.map((item, iIdx) => (
                       <div
                         key={iIdx}
-                        className="flex items-start gap-2 text-xs text-[#FDA4AF]"
+                        className="flex items-start gap-2 text-xs text-rose-700"
                       >
                         <ShieldAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                         <span>
@@ -235,12 +235,12 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                   sec.rows.length > 0 && (
                     <div className="overflow-x-auto max-h-60">
                       <table className="w-full text-left border-collapse text-[11px]">
-                        <thead className="bg-[#1A1D24] sticky top-0 z-10 border-b border-[#2E333D]">
+                        <thead className="bg-white sticky top-0 z-10 border-b border-slate-200">
                           <tr>
                             {sec.columns.map((col) => (
                               <th
                                 key={col}
-                                className="px-2.5 py-2 font-bold text-[#9CA3AF] whitespace-nowrap"
+                                className="px-2.5 py-2 font-bold text-slate-600 whitespace-nowrap"
                               >
                                 {col}
                               </th>
@@ -251,7 +251,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                           {sec.rows.map((row, rIdx) => (
                             <tr
                               key={rIdx}
-                              className="hover:bg-[#1A1D24]/70"
+                              className="hover:bg-white/70"
                             >
                               {sec.columns!.map((col) => {
                                 const cellStr = String(row[col] ?? "-");
@@ -279,19 +279,19 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
 
         {/* Pending Action Confirmation Card */}
         {msg.pendingAction && (
-          <div className="mt-3 p-3 rounded-xl bg-[#15171C] border border-[#6B5335] space-y-2.5">
+          <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-amber-200 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-xs text-[#FCD34D] min-w-0">
+              <span className="font-bold text-xs text-amber-700 min-w-0">
                 {msg.pendingAction.title}
               </span>
               <span
                 className={cn(
                   "px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 whitespace-nowrap",
                   msg.pendingAction.status === "CONFIRMED"
-                    ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : msg.pendingAction.status === "CANCELLED"
-                    ? "bg-[#232730] text-[#9CA3AF] border-[#3F4756]"
-                    : "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
+                    ? "bg-slate-100 text-slate-600 border-slate-300"
+                    : "bg-amber-50 text-amber-700 border-amber-200"
                 )}
               >
                 {msg.pendingAction.status}
@@ -306,7 +306,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                 {msg.pendingAction.warnings.map((w, wIdx) => (
                   <div
                     key={wIdx}
-                    className="flex items-start gap-1.5 text-[11px] text-[#FCD34D] bg-[#2E261B]/60 p-2 rounded-lg border border-[#6B5335]/60"
+                    className="flex items-start gap-1.5 text-[11px] text-amber-700 bg-amber-50/60 p-2 rounded-lg border border-amber-200/60"
                   >
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                     <span>{w}</span>
@@ -320,7 +320,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                 {msg.pendingAction.conflicts.map((c, cIdx) => (
                   <div
                     key={cIdx}
-                    className="flex items-start gap-1.5 text-[11px] text-[#FDA4AF] bg-[#2D1A1E] p-2 rounded-lg border border-[#7F1D1D]"
+                    className="flex items-start gap-1.5 text-[11px] text-rose-700 bg-rose-50 p-2 rounded-lg border border-rose-200"
                   >
                     <ShieldAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                     <span>{c}</span>
@@ -337,7 +337,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                   onClick={() =>
                     onConfirmProposal(msg.pendingAction!.proposal_id, true)
                   }
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#1C2D27] hover:bg-[#243831] text-[#86EFAC] border border-[#3B5E52] text-xs font-bold transition disabled:opacity-45 whitespace-nowrap"
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-[#243831] text-emerald-700 border border-emerald-200 text-xs font-bold transition disabled:opacity-45 whitespace-nowrap"
                 >
                   {isConfirmingThis ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -352,7 +352,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                   onClick={() =>
                     onConfirmProposal(msg.pendingAction!.proposal_id, false)
                   }
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2D1A1E] text-[#9CA3AF] hover:text-[#FDA4AF] border border-[#3F4756] hover:border-[#7F1D1D] text-xs font-semibold transition disabled:opacity-45 whitespace-nowrap"
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-300 hover:border-rose-200 text-xs font-semibold transition disabled:opacity-45 whitespace-nowrap"
                 >
                   <XCircle className="h-3.5 w-3.5 shrink-0" />
                   <span>Cancel</span>
@@ -373,7 +373,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
                   type="button"
                   disabled={isSending}
                   onClick={() => onSendCommand(sc)}
-                  className="px-2 py-1 rounded-lg bg-[#232730] hover:bg-[#2C323E] border border-[#3F4756] text-[10px] font-medium text-[#D4B483] transition"
+                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[10px] font-medium text-amber-700 transition"
                 >
                   {sc}
                 </button>
@@ -382,7 +382,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
           )}
       </div>
       {msg.timestamp && (
-        <span className="text-[10px] text-[#6B7280] px-1">
+        <span className="text-[10px] text-slate-500 px-1">
           {msg.timestamp}
         </span>
       )}
@@ -678,19 +678,19 @@ export function AdminAssistantChatbot() {
           onClick={() => setIsOpen(true)}
           aria-label="Open Exam Cell AI Assistant"
           className={cn(
-            "fixed right-5 z-30 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#1A1D24] hover:bg-[#232730] text-[#F3F4F6] border border-[#D4B483]/50 shadow-2xl shadow-black/60 transition-[transform,background-color,bottom] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:scale-95 group",
+            "fixed right-5 z-30 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 border border-[#D4B483]/50 shadow-2xl shadow-black/60 transition-[transform,background-color,bottom] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:scale-95 group",
             isSwapActive ? "bottom-24" : "bottom-20"
           )}
         >
-          <span className="h-8 w-8 rounded-xl bg-[#D4B483] text-[#111318] flex items-center justify-center shadow-xs">
+          <span className="h-8 w-8 rounded-xl bg-[#D4B483] text-slate-900 flex items-center justify-center shadow-xs">
             <Bot className="h-4.5 w-4.5" />
           </span>
           <div className="text-left hidden sm:block">
-            <div className="text-xs font-bold text-[#F3F4F6] flex items-center gap-1.5">
+            <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
               <span>Exam Cell AI</span>
               <span className="h-1.5 w-1.5 rounded-full bg-[#86EFAC] animate-pulse" />
             </div>
-            <div className="text-[10px] text-[#9CA3AF]">
+            <div className="text-[10px] text-slate-600">
               Optional Admin Assistant
             </div>
           </div>
@@ -702,26 +702,26 @@ export function AdminAssistantChatbot() {
         <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs animate-fade-in">
           <div
             className={cn(
-              "h-full w-full bg-[#111318] border-l border-[#2E333D] shadow-2xl flex flex-col animate-drawer-in transition-[max-width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              "h-full w-full bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-drawer-in transition-[max-width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
               isExpanded ? "max-w-3xl" : "max-w-lg"
             )}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#2E333D] bg-[#1A1D24]">
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200 bg-white">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-9 w-9 rounded-xl bg-[#D4B483] text-[#111318] flex items-center justify-center shrink-0">
+                <div className="h-9 w-9 rounded-xl bg-[#D4B483] text-slate-900 flex items-center justify-center shrink-0">
                   <Sparkles className="h-4.5 w-4.5" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    <h2 className="text-sm font-bold text-[#F3F4F6] truncate">
+                    <h2 className="text-sm font-bold text-slate-900 truncate">
                       Exam Cell AI Assistant
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#232730] text-[#D4B483] border border-[#3F4756] shrink-0 whitespace-nowrap">
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-slate-100 text-amber-700 border border-slate-300 shrink-0 whitespace-nowrap">
                       Admin Only
                     </span>
                   </div>
-                  <p className="text-[10px] text-[#9CA3AF] truncate">
+                  <p className="text-[10px] text-slate-600 truncate">
                     {serviceUnavailable
                       ? "Offline fallback • Main dashboard unaffected"
                       : health?.llm_configured
@@ -739,8 +739,8 @@ export function AdminAssistantChatbot() {
                   className={cn(
                     "p-2 rounded-xl text-xs transition",
                     showAuditLogs
-                      ? "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
-                      : "text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730]"
+                      ? "bg-slate-100 text-amber-700 border border-slate-300"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                   )}
                 >
                   <History className="h-4 w-4" />
@@ -749,7 +749,7 @@ export function AdminAssistantChatbot() {
                   type="button"
                   onClick={() => setIsExpanded((prev) => !prev)}
                   title={isExpanded ? "Compact Width" : "Expand Width"}
-                  className="hidden sm:inline-flex p-2 rounded-xl text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition"
+                  className="hidden sm:inline-flex p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
                 >
                   {isExpanded ? (
                     <Minimize2 className="h-4 w-4" />
@@ -761,7 +761,7 @@ export function AdminAssistantChatbot() {
                   type="button"
                   onClick={handleClearChat}
                   title="Clear Chat History"
-                  className="p-2 rounded-xl text-[#9CA3AF] hover:text-[#FDA4AF] hover:bg-[#2D1A1E] transition"
+                  className="p-2 rounded-xl text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -770,7 +770,7 @@ export function AdminAssistantChatbot() {
                   onClick={() => setIsOpen(false)}
                   title="Close Assistant"
                   aria-label="Close Assistant"
-                  className="p-2 rounded-xl text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] transition"
+                  className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -778,14 +778,14 @@ export function AdminAssistantChatbot() {
             </div>
 
             {/* Quick Suggested Commands Ribbon */}
-            <div className="px-4 py-2.5 border-b border-[#2E333D] bg-[#15171C] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {QUICK_COMMANDS.map((cmd) => (
                 <button
                   key={cmd}
                   type="button"
                   disabled={isSending}
                   onClick={() => handleSend(cmd)}
-                  className="shrink-0 px-2.5 py-1 rounded-lg bg-[#1A1D24] hover:bg-[#232730] border border-[#2E333D] hover:border-[#D4B483]/50 text-[11px] font-medium text-[#D1D5DB] hover:text-[#D4B483] transition disabled:opacity-50"
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 hover:border-[#D4B483]/50 text-[11px] font-medium text-[#D1D5DB] hover:text-amber-700 transition disabled:opacity-50"
                 >
                   {cmd}
                 </button>
@@ -796,24 +796,24 @@ export function AdminAssistantChatbot() {
             {showAuditLogs ? (
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#D4B483]">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-amber-700">
                     Assistant Audit Trail (Latest 25)
                   </h3>
                   <button
                     type="button"
                     onClick={() => setShowAuditLogs(false)}
-                    className="text-xs text-[#9CA3AF] hover:text-[#F3F4F6]"
+                    className="text-xs text-slate-600 hover:text-slate-900"
                   >
                     Back to Chat
                   </button>
                 </div>
                 {loadingLogs ? (
-                  <div className="flex items-center gap-2 text-xs text-[#9CA3AF] py-6 justify-center">
+                  <div className="flex items-center gap-2 text-xs text-slate-600 py-6 justify-center">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Loading audit logs...</span>
                   </div>
                 ) : auditLogs.length === 0 ? (
-                  <p className="text-xs text-[#9CA3AF] py-4">
+                  <p className="text-xs text-slate-600 py-4">
                     No assistant audit logs recorded yet.
                   </p>
                 ) : (
@@ -821,26 +821,26 @@ export function AdminAssistantChatbot() {
                     {auditLogs.map((log) => (
                       <div
                         key={log.id}
-                        className="p-3 rounded-xl bg-[#1A1D24] border border-[#2E333D] text-xs space-y-1"
+                        className="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-[#F3F4F6] truncate min-w-0">
+                          <span className="font-mono font-bold text-slate-900 truncate min-w-0">
                             {log.action}
                           </span>
                           <span
                             className={cn(
                               "px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 whitespace-nowrap",
                               log.status === "SUCCESS"
-                                ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 : log.status === "CANCELLED"
-                                ? "bg-[#232730] text-[#9CA3AF] border-[#3F4756]"
-                                : "bg-[#2D1A1E] text-[#FDA4AF] border-[#7F1D1D]"
+                                ? "bg-slate-100 text-slate-600 border-slate-300"
+                                : "bg-rose-50 text-rose-700 border-rose-200"
                             )}
                           >
                             {log.status}
                           </span>
                         </div>
-                        <div className="text-[11px] text-[#9CA3AF]">
+                        <div className="text-[11px] text-slate-600">
                           Actor: {log.actor_identifier} •{" "}
                           {new Date(log.created_at).toLocaleString()}
                         </div>
@@ -864,8 +864,8 @@ export function AdminAssistantChatbot() {
                 ))}
 
                 {isSending && (
-                  <div className="flex items-center gap-2 text-xs text-[#9CA3AF] bg-[#1A1D24] border border-[#2E333D] rounded-2xl px-3.5 py-2.5 w-fit">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D4B483]" />
+                  <div className="flex items-center gap-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 w-fit">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700" />
                     <span>Querying database &amp; validating...</span>
                   </div>
                 )}
@@ -880,7 +880,7 @@ export function AdminAssistantChatbot() {
                 e.preventDefault();
                 handleSend();
               }}
-              className="p-3.5 border-t border-[#2E333D] bg-[#1A1D24] flex items-center gap-2"
+              className="p-3.5 border-t border-slate-200 bg-white flex items-center gap-2"
             >
               <input
                 ref={inputRef}
@@ -889,7 +889,7 @@ export function AdminAssistantChatbot() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask about today's exams, allocate rooms, manage invigilators..."
                 disabled={isSending}
-                className="flex-1 bg-[#111318] border border-[#2E333D] focus:border-[#D4B483] rounded-xl px-3.5 py-2.5 text-xs text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none"
+                className="flex-1 bg-white border border-slate-200 focus:border-[#D4B483] rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-[#6B7280] focus:outline-none"
               />
               <button
                 type="submit"

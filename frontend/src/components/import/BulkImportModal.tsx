@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   KeyRound,
   Loader2,
+  Printer,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -758,9 +759,14 @@ export interface BulkImportModalProps {
   defaultShowOptional?: boolean;
   highlightBanner?: string;
   onPreflight?: (file: File) => Promise<ApiImportValidationResult>;
-  onUpload: (file: File, options?: { autoAllocate?: boolean }) => Promise<BulkImportSummary>;
+  onUpload: (file: File, options?: { autoAllocate?: boolean; rooms?: string }) => Promise<BulkImportSummary>;
   onDownloadTemplate: (format: "csv" | "json" | "xlsx") => Promise<void> | void;
   onImportSuccess?: () => Promise<void> | void;
+  roomsInputConfig?: {
+    label: string;
+    placeholder: string;
+    hint?: string;
+  };
   automationOption?: {
     enabledByDefault: boolean;
     title: string;
@@ -791,6 +797,7 @@ export function BulkImportModal({
   onUpload,
   onDownloadTemplate,
   onImportSuccess,
+  roomsInputConfig,
   automationOption,
   credentialConfig,
 }: BulkImportModalProps) {
@@ -820,6 +827,7 @@ export function BulkImportModal({
   const [showColumnGuide, setShowColumnGuide] = useState(Boolean(defaultShowOptional));
   const [showSamplePreview, setShowSamplePreview] = useState(false);
   const [runAutomation, setRunAutomation] = useState(Boolean(automationOption?.enabledByDefault));
+  const [roomsInput, setRoomsInput] = useState<string>("");
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -848,6 +856,7 @@ export function BulkImportModal({
     setPendingUploadFile(null);
     setShowSamplePreview(false);
     setRunAutomation(Boolean(automationOption?.enabledByDefault));
+    setRoomsInput("");
     setIsDraggingFile(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -995,7 +1004,11 @@ export function BulkImportModal({
     try {
       const res = await onUpload(
         fileToUpload,
-        automationOption ? { autoAllocate: runAutomation } : undefined
+        automationOption
+          ? { autoAllocate: runAutomation, rooms: roomsInput.trim() || undefined }
+          : roomsInput.trim()
+          ? { rooms: roomsInput.trim() }
+          : undefined
       );
       const errorsList = res.errors || [];
       const credsList = res.credentials || [];
@@ -1123,12 +1136,12 @@ export function BulkImportModal({
         if (e.key === "Escape") handleClose();
       }}
     >
-      <div className="apple-glass-modal rounded-3xl max-w-lg w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-[#2E333D]">
+      <div className="apple-glass-modal rounded-3xl max-w-lg w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-slate-200">
         {/* Header */}
-        <div className="px-6 pt-5 pb-4 border-b border-[#2E333D]/70 flex items-start justify-between gap-3 shrink-0">
+        <div className="px-6 pt-5 pb-4 border-b border-slate-200/70 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">{title}</h3>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <h3 className="text-base font-bold text-slate-900 tracking-tight">{title}</h3>
+            <p className="text-xs text-slate-600 mt-0.5">
               Supports .xlsx, .csv, or .json (max 5 MB)
             </p>
           </div>
@@ -1137,14 +1150,14 @@ export function BulkImportModal({
             onClick={handleClose}
             disabled={isBusy}
             aria-label="Close import modal"
-            className="p-1.5 -mr-1.5 -mt-1 rounded-xl text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#232730] disabled:opacity-40 transition-colors shrink-0"
+            className="p-1.5 -mr-1.5 -mt-1 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 transition-colors shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="px-6 py-5 overflow-y-auto flex-1 space-y-4 text-xs text-[#9CA3AF]">
+        <div className="px-6 py-5 overflow-y-auto flex-1 space-y-4 text-xs text-slate-600">
           {/* Step 1: Pick a File */}
           {!importResult && !pendingUploadFile && (
             <>
@@ -1173,8 +1186,8 @@ export function BulkImportModal({
                 }}
                 className={`rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors cursor-pointer ${
                   isDraggingFile
-                    ? "border-[#D4B483] bg-[#232730]/60"
-                    : "border-[#2E333D] bg-[#111318]/70 hover:border-[#D4B483]/60"
+                    ? "border-[#D4B483] bg-slate-100/60"
+                    : "border-slate-200 bg-white/70 hover:border-[#D4B483]/60"
                 } ${isBusy ? "opacity-60 pointer-events-none" : ""}`}
               >
                 <input
@@ -1187,18 +1200,18 @@ export function BulkImportModal({
                 />
                 <div className="flex flex-col items-center gap-2">
                   {isBusy ? (
-                    <Loader2 className="h-7 w-7 text-[#D4B483] animate-spin" />
+                    <Loader2 className="h-7 w-7 text-amber-700 animate-spin" />
                   ) : (
-                    <UploadCloud className="h-7 w-7 text-[#D4B483]" />
+                    <UploadCloud className="h-7 w-7 text-amber-700" />
                   )}
-                  <p className="text-sm font-semibold text-[#F3F4F6]">
+                  <p className="text-sm font-semibold text-slate-900">
                     {inspectingFile
                       ? `Checking ${selectedImportFileName}...`
                       : importLoading
                       ? `Uploading ${selectedImportFileName}...`
                       : "Drop file here or click to browse"}
                   </p>
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-slate-500">
                     Excel (.xlsx), CSV, or JSON
                   </p>
                 </div>
@@ -1207,12 +1220,12 @@ export function BulkImportModal({
               {/* Template links & optional column guide toggle */}
               <div className="flex items-center justify-between gap-3 flex-wrap text-[11px]">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-[#6B7280]">Sample:</span>
+                  <span className="text-slate-500">Sample:</span>
                   <button
                     type="button"
                     disabled={Boolean(downloadingTemplate)}
                     onClick={() => void handleTemplateClick("xlsx")}
-                    className="text-[#86EFAC] hover:underline font-semibold disabled:opacity-50"
+                    className="text-emerald-700 hover:underline font-semibold disabled:opacity-50"
                   >
                     {downloadingTemplate === "xlsx" ? "Downloading..." : "Excel (.xlsx)"}
                   </button>
@@ -1221,7 +1234,7 @@ export function BulkImportModal({
                     type="button"
                     disabled={Boolean(downloadingTemplate)}
                     onClick={() => void handleTemplateClick("csv")}
-                    className="text-[#D4B483] hover:underline font-semibold disabled:opacity-50"
+                    className="text-amber-700 hover:underline font-semibold disabled:opacity-50"
                   >
                     {downloadingTemplate === "csv" ? "Downloading..." : "CSV"}
                   </button>
@@ -1230,7 +1243,7 @@ export function BulkImportModal({
                     type="button"
                     disabled={Boolean(downloadingTemplate)}
                     onClick={() => void handleTemplateClick("json")}
-                    className="text-[#93C5FD] hover:underline font-semibold disabled:opacity-50"
+                    className="text-blue-700 hover:underline font-semibold disabled:opacity-50"
                   >
                     {downloadingTemplate === "json" ? "Downloading..." : "JSON"}
                   </button>
@@ -1239,7 +1252,7 @@ export function BulkImportModal({
                 <button
                   type="button"
                   onClick={() => setShowColumnGuide((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-[#9CA3AF] hover:text-[#F3F4F6] font-medium"
+                  className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-medium"
                 >
                   <span>{showColumnGuide ? "Hide columns" : "Expected columns"}</span>
                   {showColumnGuide ? (
@@ -1251,36 +1264,36 @@ export function BulkImportModal({
               </div>
 
               {showColumnGuide && (
-                <div className="border-l-2 border-[#2E333D] pl-3.5 py-0.5 space-y-1.5 text-[11px]">
+                <div className="border-l-2 border-slate-200 pl-3.5 py-0.5 space-y-1.5 text-[11px]">
                   {highlightBanner && (
-                    <p className="text-[#86EFAC] leading-relaxed">{highlightBanner}</p>
+                    <p className="text-emerald-700 leading-relaxed">{highlightBanner}</p>
                   )}
                   {requiredHint && (
-                    <p className="text-[#9CA3AF] leading-relaxed">{requiredHint}</p>
+                    <p className="text-slate-600 leading-relaxed">{requiredHint}</p>
                   )}
                   {attributes && attributes.length > 0 ? (
                     <div className="space-y-1 pt-0.5">
                       {requiredAttrs.length > 0 && (
-                        <p className="text-[#F3F4F6]">
-                          <span className="text-[#FDA4AF] font-semibold">Required: </span>
+                        <p className="text-slate-900">
+                          <span className="text-rose-700 font-semibold">Required: </span>
                           {requiredAttrs.map((a, i) => (
                             <React.Fragment key={a.key}>
                               {i > 0 && ", "}
-                              <code className="text-[#D4B483] font-mono">{a.key}</code>
+                              <code className="text-amber-700 font-mono">{a.key}</code>
                             </React.Fragment>
                           ))}
                         </p>
                       )}
                       {optionalAttrs.length > 0 && (
-                        <p className="text-[#9CA3AF]">
-                          <span className="text-[#6B7280] font-semibold">Optional: </span>
+                        <p className="text-slate-600">
+                          <span className="text-slate-500 font-semibold">Optional: </span>
                           {optionalAttrs.map((a) => a.key).join(", ")}
                         </p>
                       )}
                     </div>
                   ) : (
                     columnsText && (
-                      <p className="text-[#9CA3AF] font-mono">{columnsText}</p>
+                      <p className="text-slate-600 font-mono">{columnsText}</p>
                     )
                   )}
                 </div>
@@ -1291,19 +1304,19 @@ export function BulkImportModal({
           {/* Step 2: Ready to Upload */}
           {pendingUploadFile && !importResult && !isBusy && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3 py-2 border-b border-[#2E333D]/70">
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-200/70">
                 <div className="flex items-center gap-3 min-w-0">
-                  <FileSpreadsheet className="h-5 w-5 text-[#86EFAC] shrink-0" />
+                  <FileSpreadsheet className="h-5 w-5 text-emerald-700 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#F3F4F6] truncate">{pendingUploadFile.name}</p>
-                    <p className="text-[11px] text-[#9CA3AF]">
+                    <p className="text-sm font-bold text-slate-900 truncate">{pendingUploadFile.name}</p>
+                    <p className="text-[11px] text-slate-600">
                       {preflightReport
                         ? `${preflightReport.totalRecords} row${preflightReport.totalRecords === 1 ? "" : "s"} · ${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`
                         : `${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`}
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#86EFAC] shrink-0">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Ready
                 </span>
@@ -1315,11 +1328,11 @@ export function BulkImportModal({
                     type="checkbox"
                     checked={runAutomation}
                     onChange={(e) => setRunAutomation(e.target.checked)}
-                    className="mt-0.5 h-3.5 w-3.5 rounded border-[#3B5E52] bg-[#111318] accent-[#86EFAC] shrink-0"
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-emerald-200 bg-white accent-[#86EFAC] shrink-0"
                   />
                   <div className="min-w-0 space-y-0.5">
-                    <p className="font-semibold text-[#F3F4F6]">{automationOption.title}</p>
-                    <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+                    <p className="font-semibold text-slate-900">{automationOption.title}</p>
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
                       {automationOption.description}
                     </p>
                   </div>
@@ -1327,14 +1340,14 @@ export function BulkImportModal({
               )}
 
               {!automationOption && (hasRoomsColumn || hasAutoAllocateColumn) && (
-                <p className="text-[11px] text-[#86EFAC] flex items-center gap-1.5">
+                <p className="text-[11px] text-emerald-700 flex items-center gap-1.5">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   <span>Seating &amp; invigilator auto-allocation will run on upload.</span>
                 </p>
               )}
 
               {preflightReport && preflightReport.warnings.length > 0 && (
-                <div className="border-l-2 border-[#FCD34D]/60 pl-3 space-y-0.5 text-[11px] text-[#FCD34D]">
+                <div className="border-l-2 border-[#FCD34D]/60 pl-3 space-y-0.5 text-[11px] text-amber-700">
                   {preflightReport.warnings.map((w, idx) => (
                     <p key={idx}>{w}</p>
                   ))}
@@ -1348,7 +1361,7 @@ export function BulkImportModal({
                     <button
                       type="button"
                       onClick={() => setShowSamplePreview((prev) => !prev)}
-                      className="text-[11px] font-semibold text-[#9CA3AF] hover:text-[#F3F4F6] inline-flex items-center gap-1"
+                      className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1"
                     >
                       <span>
                         {showSamplePreview ? "Hide" : "Preview"} sample rows ({preflightReport.sampleRows.length} of{" "}
@@ -1362,10 +1375,10 @@ export function BulkImportModal({
                     </button>
 
                     {showSamplePreview && (
-                      <div className="mt-2 overflow-x-auto max-h-44 overflow-y-auto rounded-xl border border-[#2E333D] bg-[#111318]">
+                      <div className="mt-2 overflow-x-auto max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                         <table className="w-full text-left border-collapse text-[10px] font-mono">
-                          <thead className="sticky top-0 z-10 bg-[#1A1D24]">
-                            <tr className="border-b border-[#2E333D] text-[#9CA3AF]">
+                          <thead className="sticky top-0 z-10 bg-white">
+                            <tr className="border-b border-slate-200 text-slate-600">
                               <th className="py-1.5 px-2">Row</th>
                               {preflightReport.sampleColumns.map((col) => (
                                 <th key={col} className="py-1.5 px-2 whitespace-nowrap">
@@ -1377,14 +1390,14 @@ export function BulkImportModal({
                           <tbody className="divide-y divide-[#2E333D]/60">
                             {preflightReport.sampleRows.map((row) => (
                               <tr key={row.rowNumber}>
-                                <td className="py-1.5 px-2 text-[#6B7280]">{row.rowNumber}</td>
+                                <td className="py-1.5 px-2 text-slate-500">{row.rowNumber}</td>
                                 {preflightReport.sampleColumns.map((col) => {
                                   const val = row.values[col] ?? "";
                                   return (
                                     <td
                                       key={col}
                                       className={`py-1.5 px-2 max-w-[150px] truncate ${
-                                        val.trim() === "" ? "text-[#6B7280] italic" : "text-[#F3F4F6]"
+                                        val.trim() === "" ? "text-slate-500 italic" : "text-slate-900"
                                       }`}
                                       title={val || "(empty)"}
                                     >
@@ -1403,9 +1416,28 @@ export function BulkImportModal({
             </div>
           )}
 
+          {/* Optional Room Numbers Input before Upload & Auto-Allocate */}
+          {pendingUploadFile && !importResult && !isBusy && roomsInputConfig && (!automationOption || runAutomation) && (
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+              <label className="block text-xs font-bold text-slate-900">
+                {roomsInputConfig.label}
+              </label>
+              <input
+                type="text"
+                value={roomsInput}
+                onChange={(e) => setRoomsInput(e.target.value)}
+                placeholder={roomsInputConfig.placeholder}
+                className="w-full h-9 px-3 rounded-xl bg-white border border-slate-300 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500"
+              />
+              {roomsInputConfig.hint && (
+                <p className="text-[11px] text-slate-500">{roomsInputConfig.hint}</p>
+              )}
+            </div>
+          )}
+
           {/* Unified Validation / Upload Error Notice */}
           {!isBusy && (importStatusType === "error" || (preflightReport && !preflightReport.passed)) && (
-            <div className="p-3.5 rounded-2xl bg-[#2D1A1E]/70 border border-[#7F1D1D] space-y-2 text-[#FDA4AF]">
+            <div className="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 space-y-2 text-rose-700">
               <div className="flex items-start gap-2 font-medium">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <p>{importStatus || "Please fix the issues below and try again."}</p>
@@ -1415,7 +1447,7 @@ export function BulkImportModal({
                   {preflightReport.missingAttributes.map((missing) => (
                     <li key={missing.key}>
                       <span className="font-semibold">{missing.label}</span>{" "}
-                      <code className="text-[10px] text-[#FCD34D]">({missing.key})</code> —{" "}
+                      <code className="text-[10px] text-amber-700">({missing.key})</code> —{" "}
                       {missing.reason === "all_empty"
                         ? "column is empty"
                         : `missing column (e.g. ${missing.aliases.slice(0, 3).join(", ")})`}
@@ -1440,8 +1472,8 @@ export function BulkImportModal({
               <div
                 className={`p-3.5 rounded-2xl border flex items-start gap-2.5 ${
                   importStatusType === "success"
-                    ? "bg-[#1C2D27]/70 border-[#3B5E52] text-[#86EFAC]"
-                    : "bg-[#2E261B]/70 border-[#6B5335] text-[#FCD34D]"
+                    ? "bg-emerald-50/70 border-emerald-200 text-emerald-700"
+                    : "bg-amber-50/70 border-amber-200 text-amber-700"
                 }`}
               >
                 {importStatusType === "success" ? (
@@ -1450,7 +1482,7 @@ export function BulkImportModal({
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 )}
                 <div className="min-w-0 space-y-1">
-                  <p className="font-semibold text-[#F3F4F6]">{importStatus}</p>
+                  <p className="font-semibold text-slate-900">{importStatus}</p>
                   <p className="text-[11px] opacity-90">
                     Imported: <span className="font-bold">{importResult.imported}</span>
                     {importResult.skipped > 0 && (
@@ -1462,24 +1494,32 @@ export function BulkImportModal({
               </div>
 
               {(importResult.autoAllocatedExams ?? 0) > 0 && (
-                <div className="border-l-2 border-[#3B5E52] pl-3.5 space-y-1.5 text-[11px]">
-                  <p className="font-semibold text-[#86EFAC]">
+                <div className="border-l-2 border-emerald-200 pl-3.5 space-y-1.5 text-[11px]">
+                  <p className="font-semibold text-emerald-700">
                     Auto-allocated {importResult.studentsAllocated ?? 0} candidate(s) across{" "}
                     {importResult.roomsUtilized ?? 0} hall(s) &amp; {importResult.invigilatorsAssigned ?? 0}{" "}
                     invigilator(s)
                   </p>
                   {(importResult.allocationWarnings || []).length > 0 && (
-                    <ul className="list-disc pl-4 text-[#FCD34D] space-y-0.5">
+                    <ul className="list-disc pl-4 text-amber-700 space-y-0.5">
                       {importResult.allocationWarnings!.map((w, idx) => (
                         <li key={idx}>{w}</li>
                       ))}
                     </ul>
                   )}
-                  <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <Link
+                      href="/root/allocation?printAll=1"
+                      onClick={handleClose}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs font-bold shadow-xs transition"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Print All Room Grids</span>
+                    </Link>
                     <Link
                       href="/root/allocation"
                       onClick={handleClose}
-                      className="text-[#D4B483] hover:underline font-semibold inline-flex items-center gap-1"
+                      className="text-amber-700 hover:underline font-semibold inline-flex items-center gap-1"
                     >
                       <span>Seating Grid</span>
                       <ArrowRight className="h-3 w-3" />
@@ -1487,7 +1527,7 @@ export function BulkImportModal({
                     <Link
                       href="/root/reports"
                       onClick={handleClose}
-                      className="text-[#D4B483] hover:underline font-semibold inline-flex items-center gap-1"
+                      className="text-amber-700 hover:underline font-semibold inline-flex items-center gap-1"
                     >
                       <span>Door Notices</span>
                       <ArrowRight className="h-3 w-3" />
@@ -1495,7 +1535,7 @@ export function BulkImportModal({
                     <Link
                       href="/root/invigilators"
                       onClick={handleClose}
-                      className="text-[#D4B483] hover:underline font-semibold inline-flex items-center gap-1"
+                      className="text-amber-700 hover:underline font-semibold inline-flex items-center gap-1"
                     >
                       <span>Invigilators</span>
                       <ArrowRight className="h-3 w-3" />
@@ -1507,12 +1547,12 @@ export function BulkImportModal({
               {/* Server row errors */}
               {importErrors.length > 0 && (
                 <div className="space-y-1">
-                  <p className="font-semibold text-[#FDA4AF]">
+                  <p className="font-semibold text-rose-700">
                     {totalImportErrors > importErrors.length
                       ? `Showing ${importErrors.length} of ${totalImportErrors} issues:`
                       : `${importErrors.length} issue${importErrors.length > 1 ? "s" : ""}:`}
                   </p>
-                  <div className="max-h-28 overflow-y-auto border-l-2 border-[#7F1D1D] pl-3 space-y-0.5 text-[11px] text-[#FDA4AF] font-mono">
+                  <div className="max-h-28 overflow-y-auto border-l-2 border-rose-200 pl-3 space-y-0.5 text-[11px] text-rose-700 font-mono">
                     {importErrors.map((err, i) => (
                       <p key={i}>{err}</p>
                     ))}
@@ -1522,14 +1562,14 @@ export function BulkImportModal({
 
               {/* One-time credentials download */}
               {credentialConfig && importCredentials.length > 0 && (
-                <div className="p-3 rounded-2xl bg-[#232730]/80 border border-[#3F4756] space-y-2">
+                <div className="p-3 rounded-2xl bg-slate-100/80 border border-slate-300 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold text-[#D4B483] flex items-center gap-1.5">
+                    <p className="font-semibold text-amber-700 flex items-center gap-1.5">
                       <KeyRound className="h-3.5 w-3.5 shrink-0" />
                       {importCredentials.length} temporary credential{importCredentials.length === 1 ? "" : "s"}
                     </p>
                     {credentialsDownloaded && (
-                      <span className="text-[10.5px] font-semibold text-[#86EFAC]">
+                      <span className="text-[10.5px] font-semibold text-emerald-700">
                         Downloaded ({credentialsDownloaded.toUpperCase()})
                       </span>
                     )}
@@ -1568,13 +1608,13 @@ export function BulkImportModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#2E333D]/70 flex items-center justify-between gap-2 shrink-0 bg-[#1A1D24]/95">
+        <div className="px-6 py-3.5 border-t border-slate-200/70 flex items-center justify-between gap-2 shrink-0 bg-white/95">
           <div>
             {pendingUploadFile && !importResult && !isBusy && (
               <button
                 type="button"
                 onClick={resetState}
-                className="text-xs font-semibold text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors"
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
               >
                 Change file
               </button>
@@ -1583,7 +1623,7 @@ export function BulkImportModal({
               <button
                 type="button"
                 onClick={resetState}
-                className="text-xs font-semibold text-[#D4B483] hover:underline"
+                className="text-xs font-semibold text-amber-700 hover:underline"
               >
                 Import another file
               </button>

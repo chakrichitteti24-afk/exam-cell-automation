@@ -3,19 +3,19 @@
 @variant dark (&:where(.dark, .dark *));
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Warm Nordic Slate & Champagne Theme */
-  --bg-primary: #111318;
-  --bg-surface: #1A1D24;
-  --bg-hover: #232730;
-  --border-subtle: #2E333D;
-  --border-interactive: #3F4756;
-  --accent-champagne: #D4B483;
-  --accent-champagne-hover: #E2C79D;
-  --text-primary: #F3F4F6;
-  --text-secondary: #9CA3AF;
-  --text-muted: #6B7280;
+  /* Clean White & Slate Theme */
+  --bg-primary: #FFFFFF;
+  --bg-surface: #F8FAFC;
+  --bg-hover: #F1F5F9;
+  --border-subtle: #E2E8F0;
+  --border-interactive: #CBD5E1;
+  --accent-champagne: #B45309;
+  --accent-champagne-hover: #92400E;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
 
   /* Apple-Grade Butter-Smooth Physics Easing */
   --ease-apple: cubic-bezier(0.16, 1, 0.3, 1);
@@ -23,46 +23,46 @@
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-press: cubic-bezier(0.25, 1, 0.5, 1);
 
-  /* Sophisticated Non-Neon Branch Colors */
-  --branch-cse-bg: #1E293B;
-  --branch-cse-border: #475569;
-  --branch-cse-text: #93C5FD;
+  /* Crisp Light-Mode Branch Colors */
+  --branch-cse-bg: #EFF6FF;
+  --branch-cse-border: #BFDBFE;
+  --branch-cse-text: #1D4ED8;
 
-  --branch-ece-bg: #1C2D27;
-  --branch-ece-border: #3B5E52;
-  --branch-ece-text: #86EFAC;
+  --branch-ece-bg: #ECFDF5;
+  --branch-ece-border: #A7F3D0;
+  --branch-ece-text: #047857;
 
-  --branch-eee-bg: #2E261B;
-  --branch-eee-border: #6B5335;
-  --branch-eee-text: #FCD34D;
+  --branch-eee-bg: #FFFBEB;
+  --branch-eee-border: #FDE68A;
+  --branch-eee-text: #B45309;
 
-  --branch-mech-bg: #2F1F21;
-  --branch-mech-border: #6E4247;
-  --branch-mech-text: #FDA4AF;
+  --branch-mech-bg: #FFF1F2;
+  --branch-mech-border: #FECDD3;
+  --branch-mech-text: #BE123C;
 
-  --branch-civil-bg: #262130;
-  --branch-civil-border: #554869;
-  --branch-civil-text: #D8B4FE;
+  --branch-civil-bg: #F5F3FF;
+  --branch-civil-border: #DDD6FE;
+  --branch-civil-text: #6D28D9;
 
-  --seat-locked-bg: #15171C;
-  --seat-locked-border: #22252D;
-  --seat-locked-text: #4B5563;
+  --seat-locked-bg: #F1F5F9;
+  --seat-locked-border: #CBD5E1;
+  --seat-locked-text: #64748B;
 
-  --conflict-bg: #2D1A1E;
-  --conflict-border: #7F1D1D;
-  --conflict-text: #F87171;
+  --conflict-bg: #FEF2F2;
+  --conflict-border: #FECACA;
+  --conflict-text: #DC2626;
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
 
 body {
-  background-color: #111318;
-  color: #F3F4F6;
-  color-scheme: dark;
+  background-color: #FFFFFF;
+  color: #0F172A;
+  color-scheme: light;
   overscroll-behavior-y: none;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -160,8 +160,8 @@ body {
 
 .butter-hover:hover {
   transform: translateY(-2px);
-  border-color: #3F4756;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  border-color: #CBD5E1;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
 .butter-hover:active {
@@ -179,65 +179,65 @@ body {
 /* ─── Matte Architectural Glass & Card Materials ──────────────────────────── */
 
 .matte-surface {
-  background-color: #1A1D24;
-  border: 1px solid #2E333D;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
 }
 
 .matte-card {
-  background-color: #1A1D24;
-  border: 1px solid #2E333D;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 14px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
   transition: transform 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple), box-shadow 0.22s var(--ease-apple);
 }
 
 .matte-card:hover {
-  border-color: #3F4756;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  border-color: #CBD5E1;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
 }
 
 .matte-nav {
-  background-color: rgba(17, 19, 24, 0.94);
+  background-color: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   contain: layout style;
-  border-bottom: 1px solid #2E333D;
+  border-bottom: 1px solid #E2E8F0;
 }
 
 /* Backwards compatibility aliases for existing components */
 .apple-glass {
-  background-color: #1A1D24;
-  border: 1px solid #2E333D;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
 }
 
 .apple-glass-card {
-  background-color: #1A1D24;
-  border: 1px solid #2E333D;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 16px;
   contain: layout style;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
   transition: transform 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple);
 }
 
 .apple-glass-card:hover {
-  border-color: #3F4756;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  border-color: #CBD5E1;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
 }
 
 .apple-glass-nav {
-  background-color: rgba(17, 19, 24, 0.95);
+  background-color: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   contain: layout style;
-  border-bottom: 1px solid #2E333D;
+  border-bottom: 1px solid #E2E8F0;
 }
 
 .apple-glass-modal {
-  background-color: #1A1D24;
-  border: 1px solid #2E333D;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 20px;
   contain: layout style;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.16);
   animation: scaleIn 0.18s var(--ease-apple) both;
 }
 
@@ -251,51 +251,51 @@ body {
 }
 
 .obsidian-card {
-  background-color: #1A1D24;
-  border: 1px solid #2E333D;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 16px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
   transition: transform 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple);
 }
 
 .obsidian-card:hover {
-  border-color: #3F4756;
+  border-color: #CBD5E1;
 }
 
 .harmony-card {
-  background-color: #1A1D24;
-  border: 1px solid #2E333D;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 16px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
   transition: transform 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple), box-shadow 0.22s var(--ease-apple);
 }
 
 .harmony-card:hover {
   transform: translateY(-2px);
-  border-color: #3F4756;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  border-color: #CBD5E1;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
-/* ─── Warm Champagne Buttons & Active States ───────────────────────────────── */
+/* ─── Light-Mode Primary & Secondary Buttons ───────────────────────────────── */
 
 .apple-btn-primary {
-  background-color: #D4B483;
-  color: #111318;
+  background-color: #0F172A;
+  color: #FFFFFF;
   border-radius: 10px;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(212, 180, 131, 0.22);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
   transition: transform 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple);
 }
 
 .apple-btn-primary:hover {
-  background-color: #E2C79D;
+  background-color: #1E293B;
   transform: translateY(-1.5px);
-  box-shadow: 0 4px 16px rgba(212, 180, 131, 0.35);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.2);
 }
 
 .apple-btn-primary:active {
   transform: scale(0.975);
-  box-shadow: 0 2px 6px rgba(212, 180, 131, 0.2);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
 }
 
 .apple-btn-primary:disabled {
@@ -306,18 +306,18 @@ body {
 }
 
 .apple-btn-secondary {
-  background-color: #232730;
-  border: 1px solid #2E333D;
-  color: #F3F4F6;
+  background-color: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  color: #0F172A;
   border-radius: 10px;
   font-weight: 600;
   transition: transform 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple);
 }
 
 .apple-btn-secondary:hover {
-  background-color: #2C323E;
-  border-color: #3F4756;
-  color: #FFFFFF;
+  background-color: #F1F5F9;
+  border-color: #CBD5E1;
+  color: #0F172A;
   transform: translateY(-1.5px);
 }
 
@@ -334,34 +334,35 @@ input, select, textarea {
 /* ─── Segmented Controls ───────────────────────────────────────────────────── */
 
 .apple-segmented-group {
-  background-color: #15171C;
+  background-color: #F1F5F9;
   padding: 3px;
   border-radius: 10px;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  border: 1px solid #2E333D;
+  border: 1px solid #E2E8F0;
 }
 
 .apple-segmented-item-active {
-  background-color: #232730;
-  color: #D4B483;
-  border: 1px solid #3F4756;
+  background-color: #FFFFFF;
+  color: #0F172A;
+  border: 1px solid #CBD5E1;
   border-radius: 8px;
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   transition: background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple);
 }
 
 .apple-segmented-item-inactive {
-  color: #9CA3AF;
+  color: #64748B;
   border-radius: 8px;
   font-weight: 500;
   transition: background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple);
 }
 
 .apple-segmented-item-inactive:hover {
-  color: #F3F4F6;
-  background-color: rgba(255, 255, 255, 0.04);
+  color: #0F172A;
+  background-color: rgba(15, 23, 42, 0.04);
 }
 
 /* ─── Scrollbars & Utility Classes ─────────────────────────────────────────── */
@@ -375,36 +376,36 @@ input, select, textarea {
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #2E333D;
+  background: #CBD5E1;
   border-radius: 9999px;
   transition: background-color 0.2s var(--ease-apple);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #94A3B8;
 }
 
 /* ─── Apple iOS / Apple OS Mobile Utilities & Theme Helpers ───────────────── */
 
 .ios-vibrancy {
-  background-color: rgba(20, 23, 29, 0.82);
+  background-color: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid #E2E8F0;
 }
 
 .ios-vibrancy-bar {
-  background-color: rgba(17, 19, 24, 0.84);
+  background-color: rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: #E2E8F0;
 }
 
 .ios-inset-group {
-  background-color: #1A1D24;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
 }
 
 .ios-list-item {
@@ -463,17 +464,17 @@ input, select, textarea {
 }
 
 .ios-sheet {
-  background-color: #1A1D24;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 22px 22px 0 0;
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.12);
   padding-bottom: max(20px, env(safe-area-inset-bottom));
 }
 
 .ios-pill-badge {
-  background-color: rgba(212, 180, 131, 0.12);
-  color: #D4B483;
-  border: 1px solid rgba(212, 180, 131, 0.24);
+  background-color: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FDE68A;
   border-radius: 9999px;
 }
 
@@ -515,15 +516,15 @@ input, select, textarea {
 
   .matte-nav,
   .apple-glass-nav {
-    background-color: rgba(17, 19, 24, 0.84);
+    background-color: rgba(255, 255, 255, 0.9);
     backdrop-filter: blur(20px) saturate(170%);
     -webkit-backdrop-filter: blur(20px) saturate(170%);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid #E2E8F0;
   }
 
   .apple-glass-modal {
     border-radius: 20px;
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: #E2E8F0;
   }
 
   .apple-btn-primary,
@@ -572,7 +573,7 @@ input, select, textarea {
 /* ─── Academic Print Engine ───────────────────────────────────────────────── */
 
 @media print {
-  @page { size: auto; margin: 8mm 10mm; }
+  @page { size: A4 landscape; margin: 7mm 8mm; }
 
   *, *::before, *::after {
     box-shadow: none !important;

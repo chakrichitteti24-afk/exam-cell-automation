@@ -77,6 +77,16 @@ export interface ApiRoom {
   benches_count: number;
 }
 
+export interface ApiInvigilatorDutyRecord {
+  exam_id: number;
+  subject_code: string;
+  subject_name: string;
+  exam_date: string;
+  session: string;
+  room_number: string;
+  block: string;
+}
+
 export interface ApiInvigilator {
   id: number;
   user_id?: number;
@@ -90,6 +100,9 @@ export interface ApiInvigilator {
   assigned_room?: string;
   subjects_handled?: string;
   temp_password?: string | null;
+  total_duties?: number;
+  total_exams?: number;
+  duty_history?: ApiInvigilatorDutyRecord[];
 }
 
 export interface ImportedCredential {
@@ -587,7 +600,11 @@ async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!options.signal && typeof AbortController !== "undefined") {
     controller = new AbortController();
-    timeoutId = setTimeout(() => controller?.abort(), 30000);
+    const isLongOperation =
+      options.body instanceof FormData ||
+      endpoint.includes("/import") ||
+      endpoint.includes("/allocation/");
+    timeoutId = setTimeout(() => controller?.abort(), isLongOperation ? 120000 : 30000);
   }
 
   if (typeof window !== "undefined") {
@@ -1082,14 +1099,19 @@ export const api = {
       }),
     importFile: (
       file: File,
-      options?: { autoAllocate?: boolean }
+      options?: { autoAllocate?: boolean; rooms?: string }
     ): Promise<ApiExamImportSummary> => {
       const formData = new FormData();
       formData.append("file", file);
-      const query =
-        options?.autoAllocate !== undefined
-          ? `?auto_allocate=${options.autoAllocate ? "true" : "false"}`
-          : "";
+      const params = new URLSearchParams();
+      if (options?.autoAllocate !== undefined) {
+        params.set("auto_allocate", options.autoAllocate ? "true" : "false");
+      }
+      if (options?.rooms?.trim()) {
+        params.set("rooms", options.rooms.trim());
+      }
+      const qs = params.toString();
+      const query = qs ? `?${qs}` : "";
       return request<ApiExamImportSummary>(`/exams/import${query}`, {
         method: "POST",
         body: formData,

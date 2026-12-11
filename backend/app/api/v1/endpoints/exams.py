@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, or_, select
 from app.db.session import get_db
 from app.api.deps import require_role
 from app.core.cache import ttl_get, ttl_set
+from app.core.jntua_excel import is_jntua_exam_center_xlsx, parse_jntua_exam_center_xlsx
 from app.core.upload_utils import (
     ImportPreflightResponse,
     build_export_response,
@@ -811,6 +812,7 @@ def _prepare_exam_import(
     df,
     filename: str,
     db: Session,
+    allow_existing_upsert: bool = False,
 ):
     """Validate and prepare exam schedule rows without mutating the database."""
     departments = db.execute(select(Department)).scalars().all()
@@ -835,18 +837,17 @@ def _prepare_exam_import(
         if inv.name:
             invig_map[inv.name.strip().upper()] = inv.id
 
-    existing_keys = {
+    existing_exam_by_key: Dict[Tuple[str, str, str, str, str], Exam] = {
         (
-            sc.strip().lower(),
-            ed.strip(),
-            sess.strip().lower(),
-            (et or "MID").strip().upper(),
-            (es or ("MID_1" if (et or "MID").strip().upper() == "MID" else "REGULAR")).strip().upper(),
-        )
-        for sc, ed, sess, et, es in db.execute(
-            select(Exam.subject_code, Exam.exam_date, Exam.session, Exam.exam_type, Exam.exam_subdivision)
-        ).all()
+            ex.subject_code.strip().lower(),
+            ex.exam_date.strip(),
+            ex.session.strip().lower(),
+            (ex.exam_type or "MID").strip().upper(),
+            (ex.exam_subdivision or ("MID_1" if (ex.exam_type or "MID").strip().upper() == "MID" else "REGULAR")).strip().upper(),
+        ): ex
+        for ex in db.execute(select(Exam)).scalars().all()
     }
+    existing_keys = set(existing_exam_by_key.keys())
 
     # Pre-index active students by (semester, department_id) and roll_number in one query
     active_student_rows = db.execute(
@@ -970,7 +971,8 @@ def _prepare_exam_import(
                 continue
 
             dup_key = (subj_code_raw.lower(), exam_date_str, sess_str.lower(), ex_type, ex_subdiv)
-            if dup_key in existing_keys or dup_key in seen_keys:
+            existing_exam_obj = existing_exam_by_key.get(dup_key)
+            if dup_key in seen_keys or (existing_exam_obj is not None and not allow_existing_upsert):
                 skipped += 1
                 msg = (
                     f"Row {row_num}: Exam '{subj_code_raw}' on {exam_date_str} ({sess_str}) already exists — skipped."
@@ -1013,19 +1015,24 @@ def _prepare_exam_import(
                 for d_id in eligible_dept_ids:
                     enrolled_ids.extend(students_by_sem_dept.get((sem, d_id), []))
 
-            exam_obj = Exam(
-                subject_code=subj_code,
-                subject_name=subj_name,
-                exam_type=ex_type,
-                exam_subdivision=ex_subdiv,
-                exam_date=exam_date_str,
-                start_time=start_time,
-                end_time=end_time,
-                session=sess_str,
-                academic_year=acad_year,
-                semester=sem,
-                status=status_raw,
-            )
+            if existing_exam_obj is not None and allow_existing_upsert:
+                exam_obj = existing_exam_obj
+                is_existing = True
+            else:
+                exam_obj = Exam(
+                    subject_code=subj_code,
+                    subject_name=subj_name,
+                    exam_type=ex_type,
+                    exam_subdivision=ex_subdiv,
+                    exam_date=exam_date_str,
+                    start_time=start_time,
+                    end_time=end_time,
+                    session=sess_str,
+                    academic_year=acad_year,
+                    semester=sem,
+                    status=status_raw,
+                )
+                is_existing = False
             seen_keys.add(dup_key)
             should_allocate = (
                 auto_alloc_flag
@@ -1034,6 +1041,7 @@ def _prepare_exam_import(
             )
             pending_entries.append({
                 "exam": exam_obj,
+                "is_existing": is_existing,
                 "enrolled_ids": enrolled_ids,
                 "room_ids": room_ids,
                 "auto_rooms": auto_rooms_requested,
@@ -1050,6 +1058,99 @@ def _prepare_exam_import(
     return skipped, errors, blocking_errors, non_blocking_warnings, pending_entries
 
 
+def _ensure_jntua_entities(df, dept_full_names: Dict[str, str], db: Session) -> None:
+    """Ensure departments and student roll numbers from a JNTUA SEM Excel sheet exist in DB."""
+    if df.empty:
+        return
+
+    existing_depts = {
+        d.code.strip().upper(): d.id
+        for d in db.execute(select(Department)).scalars().all()
+        if d.code
+    }
+    new_depts: List[Department] = []
+    for _, row in df.iterrows():
+        code = str(row.get("department", "")).strip().upper()
+        if code and code not in existing_depts:
+            dept = Department(code=code, name=dept_full_names.get(code, code))
+            db.add(dept)
+            new_depts.append(dept)
+            existing_depts[code] = -1  # placeholder until flush
+    if new_depts:
+        db.flush()
+        for dept in new_depts:
+            existing_depts[dept.code.strip().upper()] = dept.id
+
+    existing_rolls = {
+        r.strip().upper()
+        for r in db.execute(select(Student.roll_number)).scalars().all()
+        if r
+    }
+    new_students: List[Student] = []
+    for _, row in df.iterrows():
+        code = str(row.get("department", "")).strip().upper()
+        dept_id = existing_depts.get(code)
+        if not dept_id or dept_id < 0:
+            continue
+        sem = int(row.get("semester") or 6)
+        acad_year = str(row.get("academic_year") or "2026-2027")[:50]
+        rolls_raw = str(row.get("roll_numbers") or "")
+        for tok in [t.strip().upper() for t in rolls_raw.split(",") if t.strip()]:
+            if tok not in existing_rolls:
+                existing_rolls.add(tok)
+                new_students.append(
+                    Student(
+                        roll_number=tok,
+                        name=tok,
+                        department_id=dept_id,
+                        semester=sem,
+                        section="A",
+                        academic_year=acad_year,
+                        email=f"{tok.lower()}@gkce.edu.in",
+                        phone="",
+                    )
+                )
+    if new_students:
+        db.add_all(new_students)
+    if new_depts or new_students:
+        db.commit()
+
+
+def _read_exam_upload_dataframe(
+    file: UploadFile,
+    db: Session,
+    create_missing_entities: bool = False,
+):
+    """
+    Read an exam upload file into a normalized DataFrame.
+    Automatically detects JNTUA ExamCenterReference .xlsx workbooks (SEM only).
+    Returns (df, is_jntua).
+    """
+    filename = (file.filename or "").lower()
+    if filename.endswith(".xlsx"):
+        file.file.seek(0)
+        raw_bytes = file.file.read()
+        file.file.seek(0)
+        if is_jntua_exam_center_xlsx(raw_bytes):
+            try:
+                df, dept_full_names = parse_jntua_exam_center_xlsx(raw_bytes)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc),
+                )
+            if create_missing_entities and not df.empty:
+                _ensure_jntua_entities(df, dept_full_names, db)
+            return df, True
+
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_EXAM_WRAPPER_KEYS,
+        entity_label="exam records",
+    )
+    return df, False
+
+
 @router.post("/import/validate", response_model=ImportPreflightResponse)
 def validate_exam_import_file(
     file: UploadFile = File(...),
@@ -1060,11 +1161,7 @@ def validate_exam_import_file(
     Pre-validate an exam timetable bulk import file without modifying the database.
     Restricted to ROOT administrators.
     """
-    df = parse_tabular_upload(
-        file,
-        wrapper_keys=_EXAM_WRAPPER_KEYS,
-        entity_label="exam records",
-    )
+    df, is_jntua = _read_exam_upload_dataframe(file, db, create_missing_entities=False)
     if not df.empty or len(df.columns) > 0:
         df = coalesce_renamed_columns(df, EXAM_COL_MAPPING)
 
@@ -1072,7 +1169,14 @@ def validate_exam_import_file(
     row_errors: List[str] = []
     warnings: List[str] = []
     if not df.empty and not missing_required:
-        _, _, row_errors, warnings, _ = _prepare_exam_import(df, file.filename or "", db)
+        _, _, row_errors, warnings, _ = _prepare_exam_import(
+            df,
+            file.filename or "",
+            db,
+            allow_existing_upsert=is_jntua,
+        )
+        if is_jntua:
+            warnings = [w for w in warnings if "Unknown roll number(s) ignored" not in w]
 
     return build_preflight_response(
         df=df,
@@ -1088,6 +1192,7 @@ def validate_exam_import_file(
 def import_exams_from_file(
     file: UploadFile = File(...),
     auto_allocate: Optional[bool] = Query(None),
+    rooms: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"])),
 ):
@@ -1101,14 +1206,18 @@ def import_exams_from_file(
     from collections import defaultdict
     from app.algorithms.seating_engine import SeatingEngine
 
-    df = parse_tabular_upload(
-        file,
-        wrapper_keys=_EXAM_WRAPPER_KEYS,
-        entity_label="exam records",
-    )
+    df, is_jntua = _read_exam_upload_dataframe(file, db, create_missing_entities=True)
+    if is_jntua and auto_allocate is None:
+        auto_allocate = True
 
     if not df.empty or len(df.columns) > 0:
         df = coalesce_renamed_columns(df, EXAM_COL_MAPPING)
+
+    if rooms is not None and rooms.strip() and not df.empty:
+        df["rooms"] = rooms.strip()
+        df["auto_allocate"] = "true"
+        if auto_allocate is None:
+            auto_allocate = True
 
     validate_required_columns(
         df,
@@ -1128,7 +1237,12 @@ def import_exams_from_file(
         )
 
     total_records = len(df)
-    skipped, errors, _, _, pending_entries = _prepare_exam_import(df, file.filename or "", db)
+    skipped, errors, _, _, pending_entries = _prepare_exam_import(
+        df,
+        file.filename or "",
+        db,
+        allow_existing_upsert=is_jntua,
+    )
 
     created_responses: List[ExamResponse] = []
     auto_allocated_exams_count = 0
@@ -1139,14 +1253,49 @@ def import_exams_from_file(
 
     if pending_entries:
         try:
-            exam_objs = [entry["exam"] for entry in pending_entries]
-            db.add_all(exam_objs)
-            db.flush()
+            new_exam_objs = [entry["exam"] for entry in pending_entries if not entry.get("is_existing")]
+            if new_exam_objs:
+                db.add_all(new_exam_objs)
+                db.flush()
+
+            existing_exam_ids = [entry["exam"].id for entry in pending_entries if entry.get("is_existing")]
+            already_enrolled_pairs = set()
+            if existing_exam_ids:
+                if is_jntua:
+                    # Sync exact enrollments & clear stale allocations before re-allocating
+                    for entry in pending_entries:
+                        if entry.get("is_existing"):
+                            eid = entry["exam"].id
+                            desired_sids = set(entry["enrolled_ids"])
+                            if desired_sids:
+                                db.execute(
+                                    delete(ExamStudent).where(
+                                        ExamStudent.exam_id == eid,
+                                        ExamStudent.student_id.notin_(desired_sids),
+                                    )
+                                )
+                            else:
+                                db.execute(delete(ExamStudent).where(ExamStudent.exam_id == eid))
+                    db.execute(
+                        delete(StudentAllocation).where(StudentAllocation.exam_id.in_(existing_exam_ids))
+                    )
+                    db.execute(
+                        delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(existing_exam_ids))
+                    )
+                already_enrolled_pairs = {
+                    (eid, sid)
+                    for eid, sid in db.execute(
+                        select(ExamStudent.exam_id, ExamStudent.student_id).where(
+                            ExamStudent.exam_id.in_(existing_exam_ids)
+                        )
+                    ).all()
+                }
 
             enrollment_objs = [
                 ExamStudent(exam_id=entry["exam"].id, student_id=sid)
                 for entry in pending_entries
                 for sid in entry["enrolled_ids"]
+                if (entry["exam"].id, sid) not in already_enrolled_pairs
             ]
             if enrollment_objs:
                 db.add_all(enrollment_objs)

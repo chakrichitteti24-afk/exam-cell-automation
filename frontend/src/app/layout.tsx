@@ -9,7 +9,7 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   viewportFit: "cover",
-  themeColor: "#D4B483",
+  themeColor: "#FFFFFF",
 };
 
 export const metadata: Metadata = {
@@ -28,17 +28,17 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className="h-full antialiased dark"
-      data-theme="dark"
-      style={{ colorScheme: "dark" }}
+      className="h-full antialiased"
+      data-theme="light"
+      style={{ colorScheme: "light" }}
     >
       <body
-        className="min-h-full flex flex-col font-sans relative overflow-x-hidden"
-        style={{ backgroundColor: "#111318", color: "#F3F4F6", colorScheme: "dark" }}
+        className="min-h-full flex flex-col font-sans relative overflow-x-hidden bg-white text-slate-900"
+        style={{ backgroundColor: "#FFFFFF", color: "#0F172A", colorScheme: "light" }}
       >
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#D4B483] focus:text-[#111318] focus:text-xs focus:font-bold focus:shadow-lg"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-slate-900 focus:text-white focus:text-xs focus:font-bold focus:shadow-lg"
         >
           Skip to main content
         </a>

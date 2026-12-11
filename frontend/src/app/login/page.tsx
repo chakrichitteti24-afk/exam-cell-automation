@@ -60,26 +60,26 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-6 sm:py-8 bg-[#111318] text-[#F3F4F6]">
+    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-6 sm:py-8 bg-white text-slate-900">
       <div className="w-full max-w-md space-y-4">
-        <div className="p-5 sm:p-9 space-y-5 sm:space-y-6 rounded-2xl bg-[#1A1D24] border border-white/[0.08] shadow-2xl">
+        <div className="p-5 sm:p-9 space-y-5 sm:space-y-6 rounded-2xl bg-white border border-slate-200 shadow-2xl">
           {/* Header */}
           <div className="text-center space-y-3">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-[#232730] border border-[#3F4756] text-[#D4B483]">
-              <GraduationCap className="h-7 w-7 text-[#D4B483]" />
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 border border-slate-300 text-amber-700">
+              <GraduationCap className="h-7 w-7 text-amber-700" />
             </div>
 
             <div>
-              <h1 className="text-base sm:text-lg font-bold uppercase tracking-tight text-[#F3F4F6]">
+              <h1 className="text-base sm:text-lg font-bold uppercase tracking-tight text-slate-900">
                 Gokula Krishna College of Engineering
               </h1>
-              <p className="text-xs font-medium text-[#9CA3AF] mt-0.5">
+              <p className="text-xs font-medium text-slate-600 mt-0.5">
                 Autonomous Examination Cell Portal
               </p>
             </div>
 
             <div className="pt-0.5">
-              <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#232730] border border-white/[0.08] text-[#D4B483] max-w-full sm:whitespace-nowrap">
+              <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-100 border border-slate-200 text-amber-700 max-w-full sm:whitespace-nowrap">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 <span>3-Tier Role-Based Access Control</span>
               </span>
@@ -91,7 +91,7 @@ export default function LoginPage() {
             <div
               role="alert"
               aria-live="polite"
-              className="p-3.5 rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] text-[#F87171] flex items-center gap-2.5 text-xs"
+              className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 flex items-center gap-2.5 text-xs"
             >
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span className="font-medium">{errorMessage}</span>
@@ -107,11 +107,11 @@ export default function LoginPage() {
             className="space-y-4 text-xs"
           >
             <div>
-              <label htmlFor="login-identifier" className="font-semibold block mb-1.5 text-[#9CA3AF]">
+              <label htmlFor="login-identifier" className="font-semibold block mb-1.5 text-slate-600">
                 Institutional Email or Student Roll Number
               </label>
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
                 <input
                   id="login-identifier"
                   type="text"
@@ -123,17 +123,17 @@ export default function LoginPage() {
                     setIdentifier(e.target.value);
                     setErrorMessage("");
                   }}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#15171C] border border-white/[0.08] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-sm sm:text-xs"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-sm sm:text-xs"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="login-password" className="font-semibold block mb-1.5 text-[#9CA3AF]">
+              <label htmlFor="login-password" className="font-semibold block mb-1.5 text-slate-600">
                 Account Password
               </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
                 <input
                   id="login-password"
                   type={showPassword ? "text" : "password"}
@@ -145,12 +145,12 @@ export default function LoginPage() {
                     setPassword(e.target.value);
                     setErrorMessage("");
                   }}
-                  className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-[#15171C] border border-white/[0.08] text-[#F3F4F6] placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-sm sm:text-xs"
+                  className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-[#6B7280] font-medium focus:outline-none focus:border-[#D4B483] focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition text-sm sm:text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-[#9CA3AF] hover:text-[#F3F4F6] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483]/50 transition"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -177,11 +177,11 @@ export default function LoginPage() {
 
           {/* Footer note */}
           <div className="pt-1 space-y-1.5 text-center">
-            <p className="text-[11px] text-[#9CA3AF]">
+            <p className="text-[11px] text-slate-600">
               Forgot your password? Contact the Exam Cell Administrator.
             </p>
-            <div className="flex items-center justify-center gap-2 text-[10px] text-[#6B7280]">
-              <Lock className="h-3 w-3 shrink-0 text-[#D4B483]" />
+            <div className="flex items-center justify-center gap-2 text-[10px] text-slate-500">
+              <Lock className="h-3 w-3 shrink-0 text-amber-700" />
               <span>Encrypted Session • Zero-Disclosure RBAC Guard</span>
             </div>
           </div>

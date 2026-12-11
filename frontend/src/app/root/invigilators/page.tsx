@@ -539,16 +539,16 @@ export default function RootInvigilatorsPage() {
     <div className="space-y-6">
       {/* One-time generated credential notice */}
       {generatedCredential && (
-        <div className="p-4 rounded-2xl bg-[#232730] border border-[#3F4756] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="p-4 rounded-2xl bg-slate-100 border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="space-y-1 min-w-0">
-            <p className="font-bold text-[#D4B483] flex items-center gap-1.5">
+            <p className="font-bold text-amber-700 flex items-center gap-1.5">
               <KeyRound className="h-4 w-4 shrink-0" />
               <span>One-Time Faculty Temporary Password Generated (Shown Once)</span>
             </p>
-            <p className="text-[#9CA3AF] break-words">
-              Faculty ID: <strong className="font-mono text-[#F3F4F6]">{generatedCredential.facultyId}</strong> · Email:{" "}
-              <span className="font-mono text-[#F3F4F6]">{generatedCredential.email}</span> · Password:{" "}
-              <code className="font-mono text-[#D4B483] bg-[#15171C] px-2 py-0.5 rounded border border-[#2E333D]">
+            <p className="text-slate-600 break-words">
+              Faculty ID: <strong className="font-mono text-slate-900">{generatedCredential.facultyId}</strong> · Email:{" "}
+              <span className="font-mono text-slate-900">{generatedCredential.email}</span> · Password:{" "}
+              <code className="font-mono text-amber-700 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
                 {generatedCredential.tempPassword}
               </code>
             </p>
@@ -567,14 +567,14 @@ export default function RootInvigilatorsPage() {
       <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-black tracking-tight text-[#F3F4F6]">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900">
               Faculty Invigilators & Duty Roster
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-2xs whitespace-nowrap shrink-0">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-amber-700 border border-slate-300 shadow-2xs whitespace-nowrap shrink-0">
               {invigilators.length} Registered Faculty
             </span>
           </div>
-          <p className="text-xs text-[#9CA3AF] mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             Root controls: Select faculty pool, trigger randomized allocation with conflict avoidance, manage shortages on hold, and edit assignments anytime.
           </p>
         </div>
@@ -587,9 +587,9 @@ export default function RootInvigilatorsPage() {
             className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
           >
             {isExportingXlsx ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC] shrink-0" />
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-700 shrink-0" />
             ) : (
-              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC] shrink-0" />
+              <FileSpreadsheet className="h-4 w-4 text-emerald-700 shrink-0" />
             )}
             <span>{isExportingXlsx ? "Exporting..." : "Export Excel"}</span>
           </button>
@@ -599,9 +599,9 @@ export default function RootInvigilatorsPage() {
             onClick={() => setIsImportModalOpen(true)}
             className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto"
           >
-            <UploadCloud className="h-4 w-4 text-[#D4B483] shrink-0" />
+            <UploadCloud className="h-4 w-4 text-amber-700 shrink-0" />
             <span>Import Faculty</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 leading-none rounded bg-[#111318] text-[#D4B483] border border-[#3F4756] whitespace-nowrap shrink-0">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 leading-none rounded bg-white text-amber-700 border border-slate-300 whitespace-nowrap shrink-0">
               JSON · Excel · CSV
             </span>
           </button>
@@ -635,14 +635,14 @@ export default function RootInvigilatorsPage() {
 
       {/* Shortage Alert Banner (Dynamic: checks selected vs rooms) */}
       {potentialShortage > 0 && (
-        <div className="p-4.5 rounded-3xl apple-glass-card border-[#6B5335] bg-[#2E261B]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#FCD34D] shadow-sm">
+        <div className="p-4.5 rounded-3xl apple-glass-card border-amber-200 bg-amber-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-700 shadow-sm">
           <div className="flex items-start gap-3 min-w-0">
-            <AlertTriangle className="h-5 w-5 text-[#FCD34D] shrink-0 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
-              <span className="font-bold text-[#FCD34D] block">
+              <span className="font-bold text-amber-700 block">
                 Invigilator Shortage Warning: {potentialShortage} Examination Hall{potentialShortage > 1 ? "s" : ""} Will Be Placed on HOLD
               </span>
-              <p className="text-[11px] text-[#FCD34D]/90 leading-relaxed">
+              <p className="text-[11px] text-amber-700/90 leading-relaxed">
                 You have selected <strong>{selectedCount} faculty</strong> for <strong>{totalRooms} examination halls</strong>.
                 If you proceed, exactly <strong>{potentialShortage} hall(s)</strong> will be placed on <strong>HOLD (Standby)</strong>.
                 You can select more registered faculty or quickly register new faculty below.
@@ -655,7 +655,7 @@ export default function RootInvigilatorsPage() {
                 setFormError("");
                 setIsAddModalOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-2xl bg-[#D4B483] hover:bg-[#E2C79D] text-[#111318] font-bold text-xs transition shadow-xs w-full sm:w-auto touch-target active:scale-[0.98] whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-2xl bg-[#D4B483] hover:bg-[#E2C79D] text-slate-900 font-bold text-xs transition shadow-xs w-full sm:w-auto touch-target active:scale-[0.98] whitespace-nowrap"
             >
               <UserPlus className="h-3.5 w-3.5 shrink-0" />
               <span>+ Quick Register Faculty</span>
@@ -666,14 +666,14 @@ export default function RootInvigilatorsPage() {
 
       {/* Shortage Result Banner after Auto-Allocation */}
       {shortageResult && (
-        <div className="p-4.5 rounded-3xl apple-glass-card border-[#7F1D1D] bg-[#2D1A1E]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#FDA4AF] shadow-sm">
+        <div className="p-4.5 rounded-3xl apple-glass-card border-rose-200 bg-rose-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-700 shadow-sm">
           <div className="flex items-start gap-3 min-w-0">
-            <AlertCircle className="h-5 w-5 text-[#FDA4AF] shrink-0 mt-0.5" />
+            <AlertCircle className="h-5 w-5 text-rose-700 shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
               <span className="font-bold text-rose-200 block">
                 Allocation Shortage Detected: {shortageResult.count} Hall{shortageResult.count > 1 ? "s" : ""} on Standby HOLD
               </span>
-              <p className="text-[11px] text-[#FDA4AF]/90 leading-relaxed">
+              <p className="text-[11px] text-rose-700/90 leading-relaxed">
                 Examination halls <strong>{shortageResult.unassignedRooms.join(", ")}</strong> have no supervisor assigned.
                 Click any hall below or use &quot;+ Quick Register Faculty&quot; to cover them immediately.
               </p>
@@ -681,7 +681,7 @@ export default function RootInvigilatorsPage() {
           </div>
           <button
             onClick={() => setShortageResult(null)}
-            className="text-xs text-[#FDA4AF] hover:text-[#FDA4AF] font-semibold underline shrink-0 whitespace-nowrap self-start sm:self-center"
+            className="text-xs text-rose-700 hover:text-rose-700 font-semibold underline shrink-0 whitespace-nowrap self-start sm:self-center"
           >
             Dismiss
           </button>
@@ -692,21 +692,21 @@ export default function RootInvigilatorsPage() {
       <div className="p-4 sm:p-5 rounded-2xl md:rounded-3xl apple-glass-card space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Building className="h-4 w-4 text-[#D4B483] shrink-0" />
-            <h3 className="text-xs font-bold text-[#F3F4F6] uppercase tracking-wider">
+            <Building className="h-4 w-4 text-amber-700 shrink-0" />
+            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
               Examination Hall Supervision & Hold Status
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
-            <span className="inline-flex items-center gap-1.5 text-[#86EFAC] font-semibold px-2.5 py-0.5 rounded-full bg-[#1C2D27] border border-[#3B5E52] whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 whitespace-nowrap">
               <span className="h-1.5 w-1.5 rounded-full bg-[#86EFAC] inline-block shrink-0" />
               Covered: {assignedRoomsCount}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[#FCD34D] font-semibold px-2.5 py-0.5 rounded-full bg-[#2E261B] border border-[#6B5335] whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-amber-700 font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 whitespace-nowrap">
               <span className="h-1.5 w-1.5 rounded-full bg-[#FCD34D] inline-block shrink-0" />
               On HOLD: {holdRoomsCount}
             </span>
-            <span className="text-[#6B7280] font-mono text-[11px] whitespace-nowrap">Total: {totalRooms} Halls</span>
+            <span className="text-slate-500 font-mono text-[11px] whitespace-nowrap">Total: {totalRooms} Halls</span>
           </div>
         </div>
 
@@ -723,19 +723,19 @@ export default function RootInvigilatorsPage() {
               }}
               className={`p-3 rounded-2xl border text-xs cursor-pointer transition-all flex flex-col justify-between space-y-2 min-w-0 hover:-translate-y-0.5 ${
                 isHold
-                  ? "bg-[#2E261B]/60 border-[#6B5335] hover:border-[#D4B483] hover:bg-[#2E261B] text-[#FCD34D] shadow-2xs"
-                  : "bg-[#1A1D24] border-[#3F4756] hover:border-[#D4B483] text-[#F3F4F6] shadow-2xs"
+                  ? "bg-amber-50/60 border-amber-200 hover:border-[#D4B483] hover:bg-amber-50 text-amber-700 shadow-2xs"
+                  : "bg-white border-slate-300 hover:border-[#D4B483] text-slate-900 shadow-2xs"
               }`}
             >
               <div className="flex items-center justify-between gap-1.5">
-                <span className="font-mono font-bold text-xs text-[#F3F4F6] truncate">
+                <span className="font-mono font-bold text-xs text-slate-900 truncate">
                   Room {room.room_number}
                 </span>
                 <span
                   className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md whitespace-nowrap shrink-0 ${
                     isHold
-                      ? "bg-[#2E261B] text-[#FCD34D]"
-                      : "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
+                      ? "bg-amber-50 text-amber-700"
+                      : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   }`}
                 >
                   {isHold ? "HOLD" : "ASSIGNED"}
@@ -743,16 +743,16 @@ export default function RootInvigilatorsPage() {
               </div>
               <div className="truncate text-[11px]">
                 {assignedFaculty ? (
-                  <span className="font-semibold text-[#F3F4F6] truncate block">
+                  <span className="font-semibold text-slate-900 truncate block">
                     {assignedFaculty.name}
                   </span>
                 ) : (
-                  <span className="text-[#FCD34D] italic font-medium">
+                  <span className="text-amber-700 italic font-medium">
                     + Click to Assign
                   </span>
                 )}
               </div>
-              <div className="text-[10px] text-[#6B7280] font-mono truncate">
+              <div className="text-[10px] text-slate-500 font-mono truncate">
                 Block {room.block} • {room.capacity} seats
               </div>
             </div>
@@ -761,21 +761,21 @@ export default function RootInvigilatorsPage() {
       </div>
 
       {/* Academic Integrity & Selection Protocol Banner */}
-      <div className="p-4.5 rounded-3xl apple-glass-card border-[#3F4756] bg-[#232730] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#F3F4F6] shadow-sm">
+      <div className="p-4.5 rounded-3xl apple-glass-card border-slate-300 bg-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-900 shadow-sm">
         <div className="flex items-start gap-3 min-w-0">
-          <ShieldCheck className="h-5 w-5 text-[#D4B483] shrink-0 mt-0.5" />
+          <ShieldCheck className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
           <div className="space-y-0.5 min-w-0">
-            <span className="font-bold text-[#F3F4F6] block">
+            <span className="font-bold text-slate-900 block">
               Academic Conflict-of-Interest & Randomized Allocation Protocol
             </span>
-            <p className="text-[11px] text-[#9CA3AF]/90 leading-relaxed">
+            <p className="text-[11px] text-slate-600/90 leading-relaxed">
               Only faculty selected below are included in the randomized pool. Cross-department staff are assigned as primary invigilators.
               Subject-dealing faculty members serve strictly as fallback alternatives. Root can edit or put any duty on hold after allocation.
             </p>
           </div>
         </div>
         <div className="shrink-0 flex items-center gap-2 self-start sm:self-center">
-          <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-[#1A1D24] backdrop-blur-md text-[#D4B483] border border-[#3F4756] font-mono shadow-2xs whitespace-nowrap">
+          <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-white backdrop-blur-md text-amber-700 border border-slate-300 font-mono shadow-2xs whitespace-nowrap">
             ZERO CONFLICT
           </span>
         </div>
@@ -790,7 +790,7 @@ export default function RootInvigilatorsPage() {
               onClick={handleSelectAll}
               className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-3 rounded-2xl text-xs font-semibold shadow-2xs whitespace-nowrap"
             >
-              <CheckSquare className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+              <CheckSquare className="h-3.5 w-3.5 text-amber-700 shrink-0" />
               <span>Select All ({invigilators.length})</span>
             </button>
             <button
@@ -798,30 +798,30 @@ export default function RootInvigilatorsPage() {
               onClick={handleDeselectAll}
               className="apple-btn-secondary min-h-[44px] md:min-h-0 md:h-9 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-3 rounded-2xl text-xs font-semibold shadow-2xs whitespace-nowrap"
             >
-              <Square className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+              <Square className="h-3.5 w-3.5 text-slate-500 shrink-0" />
               <span>Deselect All</span>
             </button>
           </div>
-          <span className="text-xs text-[#9CA3AF] font-medium pl-2 hidden md:inline whitespace-nowrap">
-            Selected for Allocation: <strong className="text-[#D4B483]">{selectedInvigIds.length}</strong> / {invigilators.length}
+          <span className="text-xs text-slate-600 font-medium pl-2 hidden md:inline whitespace-nowrap">
+            Selected for Allocation: <strong className="text-amber-700">{selectedInvigIds.length}</strong> / {invigilators.length}
           </span>
         </div>
 
         <div className="relative w-full sm:w-80 shrink-0">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6B7280] pointer-events-none" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
           <input
             type="text"
             placeholder="Search by name, employee ID, department..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full min-h-[44px] md:min-h-0 md:h-9 pl-10 pr-4 text-xs bg-[#1A1D24] rounded-2xl border border-[#2E333D] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition shadow-2xs"
+            className="w-full min-h-[44px] md:min-h-0 md:h-9 pl-10 pr-4 text-xs bg-white rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] font-medium transition shadow-2xs"
           />
         </div>
       </div>
 
       {/* Invigilators Cards Grid */}
       {loading ? (
-        <div className="p-12 text-center text-xs text-[#6B7280]">Loading faculty roster...</div>
+        <div className="p-12 text-center text-xs text-slate-500">Loading faculty roster...</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
           {filtered.map((inv) => {
@@ -831,8 +831,8 @@ export default function RootInvigilatorsPage() {
                 key={inv.id}
                 className={`apple-glass-card rounded-2xl md:rounded-3xl p-4 sm:p-5.5 shadow-sm flex flex-col justify-between space-y-4 min-w-0 transition-[transform,border-color,box-shadow,opacity] duration-200 hover:-translate-y-1 cv-auto ${
                   isSelected
-                    ? "border-[#D4B483] bg-[#1A1D24] shadow-blue-500/5 ring-1 ring-[#D4B483]/30"
-                    : "border-[#2E333D] bg-[#1A1D24] opacity-80"
+                    ? "border-[#D4B483] bg-white shadow-blue-500/5 ring-1 ring-[#D4B483]/30"
+                    : "border-slate-200 bg-white opacity-80"
                 }`}
               >
                 <div className="min-w-0">
@@ -842,29 +842,29 @@ export default function RootInvigilatorsPage() {
                       <button
                         type="button"
                         onClick={() => toggleSelectFaculty(inv.id)}
-                        className="shrink-0 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:mt-1 md:p-1 flex items-center justify-center rounded-xl text-[#6B7280] hover:text-[#D4B483] focus:outline-none transition active:scale-95"
+                        className="shrink-0 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:mt-1 md:p-1 flex items-center justify-center rounded-xl text-slate-500 hover:text-amber-700 focus:outline-none transition active:scale-95"
                         title={isSelected ? "Remove from allocation pool" : "Include in allocation pool"}
                       >
                         {isSelected ? (
-                          <CheckSquare className="h-5 w-5 text-[#D4B483]" />
+                          <CheckSquare className="h-5 w-5 text-amber-700" />
                         ) : (
                           <Square className="h-5 w-5 text-[#4B5563]" />
                         )}
                       </button>
 
-                      <div className="h-10 w-10 rounded-2xl bg-[#232730] text-[#D4B483] border border-[#3F4756] flex items-center justify-center font-bold text-xs font-mono shrink-0 shadow-2xs">
+                      <div className="h-10 w-10 rounded-2xl bg-slate-100 text-amber-700 border border-slate-300 flex items-center justify-center font-bold text-xs font-mono shrink-0 shadow-2xs">
                         {inv.faculty_id.slice(-3)}
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-extrabold text-sm text-[#F3F4F6] leading-tight truncate">
+                        <h3 className="font-extrabold text-sm text-slate-900 leading-tight truncate">
                           {inv.name}
                         </h3>
-                        <p className="text-[11px] text-[#9CA3AF] font-mono mt-0.5 truncate">
+                        <p className="text-[11px] text-slate-600 font-mono mt-0.5 truncate">
                           {inv.faculty_id} • {inv.department_code || "ENG"}
                         </p>
                         {inv.subjects_handled && (
-                          <p className="text-[10px] text-[#D4B483] font-mono mt-0.5 truncate" title={inv.subjects_handled}>
+                          <p className="text-[10px] text-amber-700 font-mono mt-0.5 truncate" title={inv.subjects_handled}>
                             Courses: {inv.subjects_handled}
                           </p>
                         )}
@@ -872,8 +872,8 @@ export default function RootInvigilatorsPage() {
                           <span
                             className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block whitespace-nowrap ${
                               isSelected
-                                ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
-                                : "bg-[#232730] text-[#9CA3AF]"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-slate-100 text-slate-600"
                             }`}
                           >
                             {isSelected ? "In Allocation Pool" : "Excluded"}
@@ -888,7 +888,7 @@ export default function RootInvigilatorsPage() {
                       disabled={deletingId === inv.id}
                       title="Delete invigilator"
                       aria-label={`Delete ${inv.name}`}
-                      className="inline-flex items-center justify-center h-11 w-11 md:h-7 md:w-7 rounded-xl border border-[#7F1D1D] bg-[#2D1A1E] text-[#FDA4AF] hover:bg-[#3D2228] hover:text-[#F87171] transition disabled:opacity-40 shrink-0 shadow-2xs"
+                      className="inline-flex items-center justify-center h-11 w-11 md:h-7 md:w-7 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-[#3D2228] hover:text-rose-600 transition disabled:opacity-40 shrink-0 shadow-2xs"
                     >
                       {deletingId === inv.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -899,34 +899,63 @@ export default function RootInvigilatorsPage() {
                   </div>
 
                   {/* Contact details */}
-                  <div className="mt-4 space-y-1.5 text-xs text-[#9CA3AF] pl-8 min-w-0">
+                  <div className="mt-4 space-y-1.5 text-xs text-slate-600 pl-8 min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Mail className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                      <Mail className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                       <span className="truncate">{inv.email}</span>
                     </div>
                     <div className="flex items-center gap-2 min-w-0">
-                      <Phone className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                      <Phone className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                       <span className="truncate">{inv.phone || "---"}</span>
                     </div>
+                  </div>
+
+                  {/* Invigilation Duty Stats & History */}
+                  <div className="mt-3 pl-8 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {inv.total_exams ?? 0} Exam{(inv.total_exams ?? 0) === 1 ? "" : "s"} Invigilated
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200">
+                        {inv.total_duties ?? 0} Hall Duty{(inv.total_duties ?? 0) === 1 ? "" : " Sessions"}
+                      </span>
+                    </div>
+                    {inv.duty_history && inv.duty_history.length > 0 && (
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-2 space-y-1 max-h-24 overflow-y-auto">
+                        {inv.duty_history.map((duty, dIdx) => (
+                          <div
+                            key={`${duty.exam_id}-${duty.room_number}-${dIdx}`}
+                            className="text-[10px] text-slate-700 flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate font-medium" title={`${duty.subject_code} - ${duty.subject_name}`}>
+                              {duty.exam_date} · {duty.subject_code}
+                            </span>
+                            <span className="font-mono font-bold text-amber-700 shrink-0">
+                              Rm {duty.room_number}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* Assignment Badge & Action Buttons */}
-                <div className="pt-3 border-t border-[#2E333D]/80 space-y-2">
+                <div className="pt-3 border-t border-slate-200/80 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       {inv.assigned_room ? (
-                        <div className="p-2.5 rounded-2xl bg-[#232730] border border-[#3F4756] text-xs shadow-2xs">
-                          <div className="font-bold text-[#D4B483] flex items-center gap-1.5 min-w-0">
-                            <Shield className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                        <div className="p-2.5 rounded-2xl bg-slate-100 border border-slate-300 text-xs shadow-2xs">
+                          <div className="font-bold text-amber-700 flex items-center gap-1.5 min-w-0">
+                            <Shield className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                             <span className="truncate">Assigned: {inv.assigned_room}</span>
                           </div>
-                          <p className="text-[10px] text-[#9CA3AF] mt-0.5">
+                          <p className="text-[10px] text-slate-600 mt-0.5">
                             Sandboxed supervisor
                           </p>
                         </div>
                       ) : (
-                        <div className="p-2.5 rounded-2xl bg-[#111318]/80 text-xs text-[#9CA3AF] border border-[#2E333D] font-medium">
+                        <div className="p-2.5 rounded-2xl bg-white/80 text-xs text-slate-600 border border-slate-200 font-medium">
                           Standby • No duty assigned
                         </div>
                       )}
@@ -940,7 +969,7 @@ export default function RootInvigilatorsPage() {
                         type="button"
                         onClick={() => handleHoldDuty(inv)}
                         title="Put this faculty on standby hold"
-                        className="min-h-[44px] md:min-h-0 md:h-8 flex-1 sm:flex-initial justify-center px-3 rounded-2xl md:rounded-xl border border-[#6B5335] bg-[#2E261B] hover:bg-[#3E3425] text-[#FCD34D] text-xs md:text-[11px] font-bold inline-flex items-center gap-1 transition touch-target active:scale-[0.98] shadow-2xs whitespace-nowrap"
+                        className="min-h-[44px] md:min-h-0 md:h-8 flex-1 sm:flex-initial justify-center px-3 rounded-2xl md:rounded-xl border border-amber-200 bg-amber-50 hover:bg-[#3E3425] text-amber-700 text-xs md:text-[11px] font-bold inline-flex items-center gap-1 transition touch-target active:scale-[0.98] shadow-2xs whitespace-nowrap"
                       >
                         <PauseCircle className="h-3.5 w-3.5 md:h-3 md:w-3 shrink-0" />
                         <span>Hold Duty</span>
@@ -974,13 +1003,13 @@ export default function RootInvigilatorsPage() {
       {/* Add Invigilator Modal (Supports Quick Room Assignment) */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-[#2E333D]">
-            <div className="px-6 py-4 sm:px-7 border-b border-[#2E333D] flex items-start justify-between gap-3 shrink-0">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-6 py-4 sm:px-7 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
+                <h3 className="text-base font-bold text-slate-900 tracking-tight">
                   Quick Register Faculty Member
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Register a faculty invigilator account and optionally assign them to a hall.
                 </p>
               </div>
@@ -988,7 +1017,7 @@ export default function RootInvigilatorsPage() {
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition shrink-0"
+                className="p-1.5 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -997,27 +1026,27 @@ export default function RootInvigilatorsPage() {
             <form onSubmit={handleAdd} className="flex-1 flex flex-col min-h-0 text-xs">
               <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-3.5">
                 {formError && (
-                  <div className="p-3 rounded-2xl bg-[#2D1A1E] border border-[#7F1D1D] text-[#FDA4AF] text-xs flex items-center gap-2">
+                  <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{formError}</span>
                   </div>
                 )}
 
                 <div>
-                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">Faculty Name</label>
+                  <label className="block font-semibold text-slate-600 mb-1.5">Faculty Name</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Dr. Sunita Patel"
                     value={newInv.name}
                     onChange={(e) => setNewInv({ ...newInv, name: e.target.value })}
-                    className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                    className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">Faculty ID</label>
+                    <label className="block font-semibold text-slate-600 mb-1.5">Faculty ID</label>
                     <input
                       type="text"
                       required
@@ -1026,11 +1055,11 @@ export default function RootInvigilatorsPage() {
                       onChange={(e) =>
                         setNewInv({ ...newInv, facultyId: e.target.value })
                       }
-                      className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] uppercase focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs font-mono"
+                      className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white uppercase focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">Department</label>
+                    <label className="block font-semibold text-slate-600 mb-1.5">Department</label>
                     <select
                       value={newInv.departmentCode}
                       onChange={(e) =>
@@ -1039,7 +1068,7 @@ export default function RootInvigilatorsPage() {
                           departmentCode: e.target.value,
                         })
                       }
-                      className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs font-medium"
+                      className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs font-medium"
                     >
                       <option value="CSE">CSE</option>
                       <option value="ECE">ECE</option>
@@ -1052,54 +1081,54 @@ export default function RootInvigilatorsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">Designation</label>
+                    <label className="block font-semibold text-slate-600 mb-1.5">Designation</label>
                     <input
                       type="text"
                       value={newInv.designation}
                       onChange={(e) =>
                         setNewInv({ ...newInv, designation: e.target.value })
                       }
-                      className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                      className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">Phone</label>
+                    <label className="block font-semibold text-slate-600 mb-1.5">Phone</label>
                     <input
                       type="text"
                       placeholder="+91 98765 43210"
                       value={newInv.phone}
                       onChange={(e) => setNewInv({ ...newInv, phone: e.target.value })}
-                      className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                      className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">Email Address</label>
+                  <label className="block font-semibold text-slate-600 mb-1.5">Email Address</label>
                   <input
                     type="email"
                     placeholder="e.g. s.patel@gkce.edu.in"
                     value={newInv.email}
                     onChange={(e) => setNewInv({ ...newInv, email: e.target.value })}
-                    className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                    className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">Temporary Password (Optional)</label>
+                  <label className="block font-semibold text-slate-600 mb-1.5">Temporary Password (Optional)</label>
                   <input
                     type="password"
                     autoComplete="new-password"
                     placeholder="Enter initial password (or leave blank if auto-generated)"
                     value={newInv.password}
                     onChange={(e) => setNewInv({ ...newInv, password: e.target.value })}
-                    className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                    className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                   />
                 </div>
 
                 {/* Instant Room Assignment Option */}
                 <div>
-                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                  <label className="block font-semibold text-slate-600 mb-1.5">
                     Assign Immediately to Hall (Optional)
                   </label>
                   <select
@@ -1107,7 +1136,7 @@ export default function RootInvigilatorsPage() {
                     onChange={(e) =>
                       setNewInv({ ...newInv, autoAssignToRoomId: Number(e.target.value) })
                     }
-                    className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs font-medium"
+                    className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs font-medium"
                   >
                     <option value={0}>-- Keep on Standby (Unassigned) --</option>
                     {rooms.map((r) => {
@@ -1122,7 +1151,7 @@ export default function RootInvigilatorsPage() {
                 </div>
               </div>
 
-              <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+              <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0 bg-white/60">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
@@ -1146,13 +1175,13 @@ export default function RootInvigilatorsPage() {
       {/* Manual Room Assignment Modal (From Faculty Card) */}
       {assignModal.isOpen && assignModal.invigilator && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-[#2E333D]">
-            <div className="px-6 py-4 sm:px-7 border-b border-[#2E333D] flex items-start justify-between gap-3 shrink-0">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-6 py-4 sm:px-7 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
+                <h3 className="text-base font-bold text-slate-900 tracking-tight">
                   Edit Examination Hall Assignment
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5 truncate">
+                <p className="text-xs text-slate-600 mt-0.5 truncate">
                   Assign or change hall for {assignModal.invigilator.name} ({assignModal.invigilator.faculty_id})
                 </p>
               </div>
@@ -1160,7 +1189,7 @@ export default function RootInvigilatorsPage() {
                 type="button"
                 onClick={() => setAssignModal({ isOpen: false, invigilator: null, targetRoomId: 0 })}
                 aria-label="Close modal"
-                className="p-1.5 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition shrink-0"
+                className="p-1.5 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1168,7 +1197,7 @@ export default function RootInvigilatorsPage() {
 
             <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-3.5 text-xs">
               <div>
-                <label className="font-bold text-[#9CA3AF] block mb-1.5">
+                <label className="font-bold text-slate-600 block mb-1.5">
                   Select Examination Hall / Status
                 </label>
                 <select
@@ -1179,7 +1208,7 @@ export default function RootInvigilatorsPage() {
                       targetRoomId: Number(e.target.value),
                     }))
                   }
-                  className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] font-medium text-[#F3F4F6] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                  className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white font-medium text-slate-900 focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                 >
                   <option value={0}>Standby (Unassigned / Put Duty on Hold)</option>
                   {rooms.map((r) => {
@@ -1198,16 +1227,16 @@ export default function RootInvigilatorsPage() {
                 </select>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#232730] border border-[#3F4756] text-[#F3F4F6] text-[11px] space-y-1 shadow-2xs">
+              <div className="p-3.5 rounded-2xl bg-slate-100 border border-slate-300 text-slate-900 text-[11px] space-y-1 shadow-2xs">
                 <span className="font-bold block">Academic Integrity Notice:</span>
-                <p className="text-[#9CA3AF]">
+                <p className="text-slate-600">
                   Faculty member belongs to <strong>Department of {assignModal.invigilator.department_code || "Engineering"}</strong>.
                   Selecting an assigned room will safely reassign that hall to this faculty member.
                 </p>
               </div>
             </div>
 
-            <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+            <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0 bg-white/60">
               <button
                 type="button"
                 onClick={() =>
@@ -1233,13 +1262,13 @@ export default function RootInvigilatorsPage() {
       {/* Room Assignment Modal (From Room Coverage Bar) */}
       {roomAssignModal.isOpen && roomAssignModal.room && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-[#2E333D]">
-            <div className="px-6 py-4 sm:px-7 border-b border-[#2E333D] flex items-start justify-between gap-3 shrink-0">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-6 py-4 sm:px-7 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
+                <h3 className="text-base font-bold text-slate-900 tracking-tight">
                   Supervise Room {roomAssignModal.room.room_number} (Block {roomAssignModal.room.block})
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Select a faculty member from the standby roster to assign or put this room on hold.
                 </p>
               </div>
@@ -1249,7 +1278,7 @@ export default function RootInvigilatorsPage() {
                   setRoomAssignModal({ isOpen: false, room: null, selectedInvigId: 0 })
                 }
                 aria-label="Close modal"
-                className="p-1.5 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition shrink-0"
+                className="p-1.5 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1257,7 +1286,7 @@ export default function RootInvigilatorsPage() {
 
             <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-3.5 text-xs">
               <div>
-                <label className="font-bold text-[#9CA3AF] block mb-1.5">
+                <label className="font-bold text-slate-600 block mb-1.5">
                   Select Faculty Member
                 </label>
                 <select
@@ -1268,7 +1297,7 @@ export default function RootInvigilatorsPage() {
                       selectedInvigId: Number(e.target.value),
                     }))
                   }
-                  className="w-full h-10 px-3 rounded-2xl border border-[#2E333D] bg-[#1A1D24] font-medium text-[#F3F4F6] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
+                  className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white font-medium text-slate-900 focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
                 >
                   <option value={0}>-- Put Room on HOLD (Unassigned) --</option>
                   {invigilators.map((inv) => (
@@ -1282,7 +1311,7 @@ export default function RootInvigilatorsPage() {
                 </select>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#2E261B]/60 border border-[#6B5335] text-[#FCD34D] text-[11px] flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+              <div className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200 text-amber-700 text-[11px] flex flex-wrap items-center justify-between gap-2 shadow-2xs">
                 <span>Need a faculty not in the roster?</span>
                 <button
                   type="button"
@@ -1292,14 +1321,14 @@ export default function RootInvigilatorsPage() {
                     setNewInv((prev) => ({ ...prev, autoAssignToRoomId: rId }));
                     setIsAddModalOpen(true);
                   }}
-                  className="font-bold underline text-[#FCD34D] hover:text-[#FCD34D] whitespace-nowrap"
+                  className="font-bold underline text-amber-700 hover:text-amber-700 whitespace-nowrap"
                 >
                   + Quick Register & Assign
                 </button>
               </div>
             </div>
 
-            <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+            <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0 bg-white/60">
               <button
                 type="button"
                 onClick={() =>
@@ -1325,21 +1354,21 @@ export default function RootInvigilatorsPage() {
       {/* Delete Invigilator Confirmation Modal */}
       {deleteConfirmInvig && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
-          <div className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
-            <div className="flex items-start gap-3 text-[#FDA4AF]">
-              <div className="p-2.5 rounded-xl bg-[#2D1A1E] border border-[#7F1D1D] shrink-0">
-                <Trash2 className="h-5 w-5 text-[#FDA4AF]" />
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
+            <div className="flex items-start gap-3 text-rose-700">
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 shrink-0">
+                <Trash2 className="h-5 w-5 text-rose-700" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-bold text-sm text-[#F3F4F6]">Confirm Faculty Removal</h3>
-                <p className="text-xs text-[#9CA3AF]">This action cannot be undone.</p>
+                <h3 className="font-bold text-sm text-slate-900">Confirm Faculty Removal</h3>
+                <p className="text-xs text-slate-600">This action cannot be undone.</p>
               </div>
             </div>
 
-            <p className="text-xs text-[#9CA3AF]">
+            <p className="text-xs text-slate-600">
               Permanently remove faculty member{" "}
-              <strong className="text-[#F3F4F6]">{deleteConfirmInvig.name}</strong>{" "}
-              (<span className="font-mono text-[#D4B483]">{deleteConfirmInvig.faculty_id}</span>)?
+              <strong className="text-slate-900">{deleteConfirmInvig.name}</strong>{" "}
+              (<span className="font-mono text-amber-700">{deleteConfirmInvig.faculty_id}</span>)?
             </p>
 
             <div className="pt-2 flex items-center justify-end gap-2 text-xs">
@@ -1353,7 +1382,7 @@ export default function RootInvigilatorsPage() {
               <button
                 type="button"
                 onClick={() => executeDeleteInvigilator(deleteConfirmInvig)}
-                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-2xl md:rounded-xl bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] hover:bg-[#3D2228] hover:text-[#F87171] font-semibold shadow-xs inline-flex items-center gap-1.5 transition whitespace-nowrap"
+                className="min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-2xl md:rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-[#3D2228] hover:text-rose-600 font-semibold shadow-xs inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
                 <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Confirm Delete</span>
@@ -1366,20 +1395,20 @@ export default function RootInvigilatorsPage() {
       {/* Hold Duty Confirmation Modal */}
       {holdConfirmInvig && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
-          <div className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
-            <div className="flex items-start gap-3 text-[#D4B483]">
-              <div className="p-2.5 rounded-xl bg-[#232730] border border-[#3F4756] shrink-0">
-                <UserCheck className="h-5 w-5 text-[#D4B483]" />
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
+            <div className="flex items-start gap-3 text-amber-700">
+              <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-300 shrink-0">
+                <UserCheck className="h-5 w-5 text-amber-700" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-bold text-sm text-[#F3F4F6]">Place Duty on Hold</h3>
-                <p className="text-xs text-[#9CA3AF]">Moves faculty member to standby pool.</p>
+                <h3 className="font-bold text-sm text-slate-900">Place Duty on Hold</h3>
+                <p className="text-xs text-slate-600">Moves faculty member to standby pool.</p>
               </div>
             </div>
 
-            <p className="text-xs text-[#9CA3AF]">
-              Put duty for <strong className="text-[#F3F4F6]">{holdConfirmInvig.name}</strong> on HOLD? Room{" "}
-              <strong className="text-[#D4B483]">{holdConfirmInvig.assigned_room}</strong> will become unassigned.
+            <p className="text-xs text-slate-600">
+              Put duty for <strong className="text-slate-900">{holdConfirmInvig.name}</strong> on HOLD? Room{" "}
+              <strong className="text-amber-700">{holdConfirmInvig.assigned_room}</strong> will become unassigned.
             </p>
 
             <div className="pt-2 flex items-center justify-end gap-2 text-xs">

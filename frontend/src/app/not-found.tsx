@@ -4,14 +4,14 @@ import { FileQuestion, Home } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#111318] text-[#F3F4F6] px-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#2E333D] bg-[#1A1D24] p-7 text-center space-y-5 shadow-2xl">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#232730] border border-[#3F4756] text-[#D4B483]">
+    <div className="min-h-screen flex items-center justify-center bg-white text-slate-900 px-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center space-y-5 shadow-2xl">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 border border-slate-300 text-amber-700">
           <FileQuestion className="h-6 w-6" />
         </div>
         <div className="space-y-1.5">
-          <h1 className="text-base font-bold text-[#F3F4F6]">Page Not Found</h1>
-          <p className="text-xs text-[#9CA3AF]">
+          <h1 className="text-base font-bold text-slate-900">Page Not Found</h1>
+          <p className="text-xs text-slate-600">
             The requested Exam Cell route does not exist or has been moved.
           </p>
         </div>

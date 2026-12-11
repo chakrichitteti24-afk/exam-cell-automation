@@ -1128,14 +1128,14 @@ export default function RootExamsPage() {
       <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-black tracking-tight text-[#F3F4F6]">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900">
               Examination Schedules &amp; Courses
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-2xs whitespace-nowrap shrink-0">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-amber-700 border border-slate-300 shadow-2xs whitespace-nowrap shrink-0">
               {exams.length} Scheduled
             </span>
           </div>
-          <p className="text-xs text-[#9CA3AF] mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             Real examination timetables, enrolled student lists, and seating engine triggers.
           </p>
         </div>
@@ -1148,9 +1148,9 @@ export default function RootExamsPage() {
             className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto disabled:opacity-50"
           >
             {isExportingXlsx ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#86EFAC] shrink-0" />
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-700 shrink-0" />
             ) : (
-              <FileSpreadsheet className="h-4 w-4 text-[#86EFAC] shrink-0" />
+              <FileSpreadsheet className="h-4 w-4 text-emerald-700 shrink-0" />
             )}
             <span>{isExportingXlsx ? "Exporting..." : "Export Excel"}</span>
           </button>
@@ -1160,9 +1160,9 @@ export default function RootExamsPage() {
             onClick={() => setIsImportModalOpen(true)}
             className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-[#D4B483]/40 hover:border-[#D4B483]"
           >
-            <UploadCloud className="h-4 w-4 text-[#D4B483] shrink-0" />
+            <UploadCloud className="h-4 w-4 text-amber-700 shrink-0" />
             <span>Import &amp; Auto-Allocate</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 leading-none rounded bg-[#111318] text-[#D4B483] border border-[#3F4756] whitespace-nowrap shrink-0">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 leading-none rounded bg-white text-amber-700 border border-slate-300 whitespace-nowrap shrink-0">
               JSON · Excel · CSV
             </span>
           </button>
@@ -1170,9 +1170,9 @@ export default function RootExamsPage() {
           <button
             type="button"
             onClick={() => void openWizardModal()}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-[#3B5E52] text-[#86EFAC] hover:bg-[#1C2D27]/50"
+            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-emerald-200 text-emerald-700 hover:bg-emerald-50/50"
           >
-            <Wand2 className="h-4 w-4 text-[#86EFAC] shrink-0" />
+            <Wand2 className="h-4 w-4 text-emerald-700 shrink-0" />
             <span>Quick Allocate Wizard</span>
           </button>
 
@@ -1189,7 +1189,7 @@ export default function RootExamsPage() {
       {/* Apple Segmented Filter Tabs */}
       <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 pb-1">
         <div className="w-full 2xl:w-auto min-w-0 overflow-x-auto no-scrollbar">
-          <div className="apple-segmented-group p-1 rounded-2xl border border-[#2E333D] bg-[#232730] inline-flex items-center gap-1">
+          <div className="apple-segmented-group p-1 rounded-2xl border border-slate-200 bg-slate-100 inline-flex items-center gap-1">
             {[
               { id: "ALL", label: "All Examinations" },
               { id: "MID_1", label: "Mid-1 (Dual 2/Bench)" },
@@ -1213,7 +1213,7 @@ export default function RootExamsPage() {
         </div>
 
         <div className="w-full 2xl:w-auto min-w-0 overflow-x-auto no-scrollbar">
-          <div className="apple-segmented-group p-1 rounded-2xl border border-[#2E333D] bg-[#232730] inline-flex items-center gap-1">
+          <div className="apple-segmented-group p-1 rounded-2xl border border-slate-200 bg-slate-100 inline-flex items-center gap-1">
             {[
               { id: "ALL", label: "All Sessions" },
               { id: "FN", label: "Morning (FN)" },
@@ -1237,9 +1237,9 @@ export default function RootExamsPage() {
 
       {/* Exams List */}
       {loading ? (
-        <div className="p-12 text-center text-xs text-[#6B7280]">Loading examinations...</div>
+        <div className="p-12 text-center text-xs text-slate-500">Loading examinations...</div>
       ) : filteredExams.length === 0 ? (
-        <div className="p-12 text-center text-xs text-[#6B7280] bg-[#1A1D24] backdrop-blur-xl rounded-2xl border border-[#2E333D]">
+        <div className="p-12 text-center text-xs text-slate-500 bg-white backdrop-blur-xl rounded-2xl border border-slate-200">
           No examinations found matching the selected filter.
         </div>
       ) : (
@@ -1252,17 +1252,17 @@ export default function RootExamsPage() {
               <div className="min-w-0">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
+                    <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-amber-700 border border-slate-300 whitespace-nowrap">
                       {exam.subject_code}
                     </span>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
                       exam.exam_type === "SEM"
                         ? exam.exam_subdivision === "SUPPLEMENTARY"
-                          ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
-                          : "bg-[#262130] text-[#D8B4FE] border-[#554869]"
+                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                          : "bg-violet-50 text-violet-700 border-violet-200"
                         : exam.exam_subdivision === "MID_2"
-                        ? "bg-[#1E293B] text-[#93C5FD] border-[#475569]"
-                        : "bg-[#232730] text-[#D4B483] border-[#3F4756]"
+                        ? "bg-blue-50 text-blue-700 border-[#475569]"
+                        : "bg-slate-100 text-amber-700 border-slate-300"
                     }`}>
                       {exam.exam_type === "SEM"
                         ? exam.exam_subdivision === "SUPPLEMENTARY"
@@ -1275,33 +1275,33 @@ export default function RootExamsPage() {
                   </div>
                   <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold border shrink-0 whitespace-nowrap ${
                     exam.status === "ACTIVE"
-                      ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                       : exam.status === "SCHEDULED"
-                      ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
-                      : "bg-[#232730] text-[#9CA3AF] border-[#3F4756]"
+                      ? "bg-amber-50 text-amber-700 border-amber-200"
+                      : "bg-slate-100 text-slate-600 border-slate-300"
                   }`}>
                     {exam.status}
                   </span>
                 </div>
 
-                <h3 className="font-extrabold text-base text-[#F3F4F6] mt-2 break-words">
+                <h3 className="font-extrabold text-base text-slate-900 mt-2 break-words">
                   {exam.subject_name}
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Semester {exam.semester} • Academic Year {exam.academic_year}
                 </p>
 
-                <div className="mt-4 space-y-1.5 text-xs text-[#9CA3AF]">
+                <div className="mt-4 space-y-1.5 text-xs text-slate-600">
                   <div className="flex items-center gap-2">
-                    <Calendar className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                    <Calendar className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                     <span className="font-semibold">{exam.exam_date}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Clock className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                    <Clock className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                     <span>{exam.start_time} - {exam.end_time} ({exam.session})</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Users className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                    <Users className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                     <span>
                       <strong>{exam.enrolled_students_count}</strong> Enrolled Candidates (<strong>{exam.allocated_students_count}</strong> Allocated)
                     </span>
@@ -1311,24 +1311,24 @@ export default function RootExamsPage() {
 
               {/* Launch result toast for this exam */}
               {launchResult && launchResult.examId === exam.id && (
-                <div className={`text-[10px] font-semibold px-2.5 py-1.5 rounded-lg ${launchResult.ok ? "bg-[#1C2D27] text-[#86EFAC]" : "bg-[#2D1A1E] text-[#FDA4AF]"}`}>
+                <div className={`text-[10px] font-semibold px-2.5 py-1.5 rounded-lg ${launchResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
                   {launchResult.message}
                 </div>
               )}
 
-              <div className="pt-3 border-t border-[#2E333D] flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-2">
+              <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-2">
                 {exam.status === "ACTIVE" ? (
                   <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#86EFAC] bg-[#1C2D27] min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border border-[#3B5E52] shrink-0 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border border-emerald-200 shrink-0 whitespace-nowrap">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                       <span>Live — {exam.allocated_students_count}</span>
                     </span>
                     <button
                       onClick={() => openLaunchModal(exam)}
                       title="Re-launch with specific branch or room"
-                      className="min-h-[44px] md:min-h-0 flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-xl text-[#D4B483] hover:bg-[#232730] border border-[#3F4756] text-[11px] font-semibold inline-flex items-center gap-1 transition shadow-2xs shrink-0 whitespace-nowrap"
+                      className="min-h-[44px] md:min-h-0 flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-xl text-amber-700 hover:bg-slate-100 border border-slate-300 text-[11px] font-semibold inline-flex items-center gap-1 transition shadow-2xs shrink-0 whitespace-nowrap"
                     >
-                      <Rocket className="h-3 w-3 text-[#D4B483] shrink-0" />
+                      <Rocket className="h-3 w-3 text-amber-700 shrink-0" />
                       <span>Re-Launch</span>
                     </button>
                   </div>
@@ -1348,8 +1348,8 @@ export default function RootExamsPage() {
                     title="View or upload enrolled candidates (essential for supply exams)"
                     className={`min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition whitespace-nowrap ${
                       exam.exam_subdivision === "SUPPLEMENTARY" && exam.enrolled_students_count === 0
-                        ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335] hover:bg-[#3A3022]"
-                        : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:text-[#F3F4F6] hover:border-[#3F4756]"
+                        ? "bg-amber-50 text-amber-700 border-amber-200 hover:bg-[#3A3022]"
+                        : "bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:border-slate-300"
                     }`}
                   >
                     <UserPlus className="h-3 w-3 shrink-0" />
@@ -1359,14 +1359,14 @@ export default function RootExamsPage() {
                     type="button"
                     onClick={() => void handleDuplicateExam(exam)}
                     title="Duplicate exam to next date (+1 day)"
-                    className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border border-[#2E333D] bg-[#111318] text-[#9CA3AF] hover:text-[#D4B483] hover:border-[#3F4756] text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition whitespace-nowrap"
+                    className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-amber-700 hover:border-slate-300 text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition whitespace-nowrap"
                   >
                     <Copy className="h-3 w-3 shrink-0" />
                     <span>Duplicate</span>
                   </button>
                   <Link
                     href={`/root/allocation?examId=${exam.id}`}
-                    className="min-h-[44px] md:min-h-0 inline-flex items-center text-[11px] md:text-[10px] font-semibold text-[#9CA3AF] hover:text-[#D4B483] transition px-2 md:px-1 whitespace-nowrap"
+                    className="min-h-[44px] md:min-h-0 inline-flex items-center text-[11px] md:text-[10px] font-semibold text-slate-600 hover:text-amber-700 transition px-2 md:px-1 whitespace-nowrap"
                   >
                     Allocate →
                   </Link>
@@ -1375,7 +1375,7 @@ export default function RootExamsPage() {
                     disabled={deletingId === exam.id}
                     title="Delete this exam"
                     aria-label={`Delete ${exam.subject_code}`}
-                    className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 inline-flex items-center justify-center rounded-xl text-[#6B7280] hover:text-[#FDA4AF] hover:bg-[#2D1A1E] transition disabled:opacity-50 shrink-0"
+                    className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition disabled:opacity-50 shrink-0"
                   >
                     <Trash2 className="h-4 w-4 md:h-3.5 md:w-3.5" />
                   </button>
@@ -1389,14 +1389,14 @@ export default function RootExamsPage() {
       {/* Delete Exam Confirm Modal */}
       {deleteConfirmExam && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-sm w-full p-6 sm:p-7 shadow-2xl border border-[#2E333D] space-y-4">
+          <div className="apple-glass-card rounded-3xl max-w-sm w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-[#2D1A1E] flex items-center justify-center text-[#FDA4AF] border border-[#7F1D1D] shrink-0">
-                <Trash2 className="h-5 w-5 text-[#FDA4AF]" />
+              <div className="h-10 w-10 rounded-2xl bg-rose-50 flex items-center justify-center text-rose-700 border border-rose-200 shrink-0">
+                <Trash2 className="h-5 w-5 text-rose-700" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-bold text-[#F3F4F6] text-sm">Delete Examination?</h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5 break-words">
+                <h3 className="font-bold text-slate-900 text-sm">Delete Examination?</h3>
+                <p className="text-xs text-slate-600 mt-0.5 break-words">
                   This will permanently delete <strong>{deleteConfirmExam.subject_code}</strong> — {deleteConfirmExam.subject_name} and all its allocations &amp; attendance records.
                 </p>
               </div>
@@ -1411,7 +1411,7 @@ export default function RootExamsPage() {
               <button
                 onClick={handleDeleteExam}
                 disabled={deletingId !== null}
-                className="flex-1 min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-2xl bg-[#2D1A1E] hover:bg-[#3D2228] text-[#FDA4AF] hover:text-[#F87171] border border-[#7F1D1D] text-xs font-bold transition disabled:opacity-60 inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap"
+                className="flex-1 min-h-[44px] md:min-h-0 md:h-9 px-4 rounded-2xl bg-rose-50 hover:bg-[#3D2228] text-rose-700 hover:text-rose-600 border border-rose-200 text-xs font-bold transition disabled:opacity-60 inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap"
               >
                 {deletingId !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" /> : <Trash2 className="h-3.5 w-3.5 shrink-0" />}
                 <span>Delete Permanently</span>
@@ -1424,14 +1424,14 @@ export default function RootExamsPage() {
       {/* Add Exam Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-[#2E333D]">
-            <div className="px-6 py-4 sm:px-7 border-b border-[#2E333D] flex items-start justify-between gap-3 shrink-0">
+          <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-6 py-4 sm:px-7 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
+                <h3 className="text-base font-bold text-slate-900 tracking-tight">
                   {isDuplicatingExam ? "Duplicate Examination (Next Date)" : "Schedule New Examination"}
                 </h3>
                 {isDuplicatingExam && (
-                  <p className="text-[11px] text-[#D4B483] mt-0.5">
+                  <p className="text-[11px] text-amber-700 mt-0.5">
                     Pre-filled from previous exam with date advanced by +1 day.
                   </p>
                 )}
@@ -1443,7 +1443,7 @@ export default function RootExamsPage() {
                   setIsDuplicatingExam(false);
                 }}
                 aria-label="Close modal"
-                className="p-1 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition shrink-0"
+                className="p-1 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1452,7 +1452,7 @@ export default function RootExamsPage() {
             <form onSubmit={handleCreate} className="flex-1 flex flex-col min-h-0 text-xs">
               <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-3.5">
                 {formError && (
-                  <div className="p-2.5 rounded-xl bg-[#2D1A1E] text-[#FDA4AF] text-xs flex items-center gap-2">
+                  <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{formError}</span>
                   </div>
@@ -1460,7 +1460,7 @@ export default function RootExamsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Subject Code
                     </label>
                     <input
@@ -1471,11 +1471,11 @@ export default function RootExamsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, examCode: e.target.value })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] uppercase focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white uppercase focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Semester
                     </label>
                     <input
@@ -1486,13 +1486,13 @@ export default function RootExamsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, semester: Number(e.target.value) })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                  <label className="block font-semibold text-slate-600 mb-1.5">
                     Subject Name
                   </label>
                   <input
@@ -1501,13 +1501,13 @@ export default function RootExamsPage() {
                     placeholder="e.g. Artificial Intelligence & Machine Learning"
                     value={formData.title}
                     onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Exam Date
                     </label>
                     <input
@@ -1515,11 +1515,11 @@ export default function RootExamsPage() {
                       required
                       value={formData.date}
                       onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Session Slot (FN / AN)
                     </label>
                     <div className="grid grid-cols-2 gap-1.5 h-10">
@@ -1535,8 +1535,8 @@ export default function RootExamsPage() {
                         }
                         className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
                           formData.session === "Morning (FN)"
-                            ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
-                            : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                            ? "bg-slate-100 text-amber-700 border-slate-300"
+                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                         }`}
                       >
                         <Sun className="h-3.5 w-3.5 shrink-0" />
@@ -1554,8 +1554,8 @@ export default function RootExamsPage() {
                         }
                         className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
                           formData.session === "Afternoon (AN)"
-                            ? "bg-[#262130] text-[#D8B4FE] border-[#554869]"
-                            : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                            ? "bg-violet-50 text-violet-700 border-violet-200"
+                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                         }`}
                       >
                         <Sunset className="h-3.5 w-3.5 shrink-0" />
@@ -1567,7 +1567,7 @@ export default function RootExamsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       Start Time
                     </label>
                     <input
@@ -1576,11 +1576,11 @@ export default function RootExamsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, startTime: e.target.value })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#9CA3AF] mb-1.5">
+                    <label className="block font-semibold text-slate-600 mb-1.5">
                       End Time
                     </label>
                     <input
@@ -1589,13 +1589,13 @@ export default function RootExamsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, endTime: e.target.value })
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block font-semibold text-[#9CA3AF]">
+                  <label className="block font-semibold text-slate-600">
                     Examination Regulation & Seating Policy
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -1613,8 +1613,8 @@ export default function RootExamsPage() {
                       }}
                       className={`p-2 rounded-xl text-left border text-xs transition ${
                         formData.examType === "MID"
-                          ? "bg-[#232730] text-[#D4B483] border-[#3F4756] font-bold"
-                          : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                          ? "bg-slate-100 text-amber-700 border-slate-300 font-bold"
+                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       <div className="font-bold text-[11px]">Mid Exam (MID)</div>
@@ -1634,8 +1634,8 @@ export default function RootExamsPage() {
                       }}
                       className={`p-2 rounded-xl text-left border text-xs transition ${
                         formData.examType === "SEM"
-                          ? "bg-[#262130] text-[#D8B4FE] border-[#554869] font-bold"
-                          : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                          ? "bg-violet-50 text-violet-700 border-violet-200 font-bold"
+                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       <div className="font-bold text-[11px]">Semester Exam (SEM)</div>
@@ -1644,8 +1644,8 @@ export default function RootExamsPage() {
                   </div>
 
                   {/* Specific Subdivision Choice */}
-                  <div className="pt-1.5 border-t border-[#2E333D]">
-                    <span className="text-[11px] font-semibold text-[#9CA3AF] block mb-1.5">
+                  <div className="pt-1.5 border-t border-slate-200">
+                    <span className="text-[11px] font-semibold text-slate-600 block mb-1.5">
                       {formData.examType === "MID" ? "Mid Examination Series" : "Semester Scheme Category"}
                     </span>
                     {formData.examType === "MID" ? (
@@ -1655,8 +1655,8 @@ export default function RootExamsPage() {
                           onClick={() => setFormData({ ...formData, examSubdivision: "MID_1" })}
                           className={`p-2 rounded-lg text-left border text-xs transition ${
                             formData.examSubdivision === "MID_1"
-                              ? "bg-[#232730] text-[#D4B483] border-[#3F4756] font-semibold shadow-xs"
-                              : "bg-[#1A1D24] backdrop-blur-xl text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                              ? "bg-slate-100 text-amber-700 border-slate-300 font-semibold shadow-xs"
+                              : "bg-white backdrop-blur-xl text-slate-600 border-slate-200 hover:bg-slate-100"
                           }`}
                         >
                           <div className="font-bold text-[10.5px]">Mid-1 (MID_1)</div>
@@ -1667,8 +1667,8 @@ export default function RootExamsPage() {
                           onClick={() => setFormData({ ...formData, examSubdivision: "MID_2" })}
                           className={`p-2 rounded-lg text-left border text-xs transition ${
                             formData.examSubdivision === "MID_2"
-                              ? "bg-[#232730] text-[#D4B483] border-[#3F4756] font-semibold shadow-xs"
-                              : "bg-[#1A1D24] backdrop-blur-xl text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                              ? "bg-slate-100 text-amber-700 border-slate-300 font-semibold shadow-xs"
+                              : "bg-white backdrop-blur-xl text-slate-600 border-slate-200 hover:bg-slate-100"
                           }`}
                         >
                           <div className="font-bold text-[10.5px]">Mid-2 (MID_2)</div>
@@ -1682,8 +1682,8 @@ export default function RootExamsPage() {
                           onClick={() => setFormData({ ...formData, examSubdivision: "REGULAR" })}
                           className={`p-2 rounded-lg text-left border text-xs transition ${
                             formData.examSubdivision === "REGULAR"
-                              ? "bg-[#262130] text-[#D8B4FE] border border-[#554869] font-bold shadow-xs"
-                              : "bg-[#1A1D24] backdrop-blur-xl text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                              ? "bg-violet-50 text-violet-700 border border-violet-200 font-bold shadow-xs"
+                              : "bg-white backdrop-blur-xl text-slate-600 border-slate-200 hover:bg-slate-100"
                           }`}
                         >
                           <div className="font-bold text-[10.5px]">Regular (REGULAR)</div>
@@ -1694,8 +1694,8 @@ export default function RootExamsPage() {
                           onClick={() => setFormData({ ...formData, examSubdivision: "SUPPLEMENTARY" })}
                           className={`p-2 rounded-lg text-left border text-xs transition ${
                             formData.examSubdivision === "SUPPLEMENTARY"
-                              ? "bg-[#262130] text-[#D8B4FE] border border-[#554869] font-bold shadow-xs"
-                              : "bg-[#1A1D24] backdrop-blur-xl text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                              ? "bg-violet-50 text-violet-700 border border-violet-200 font-bold shadow-xs"
+                              : "bg-white backdrop-blur-xl text-slate-600 border-slate-200 hover:bg-slate-100"
                           }`}
                         >
                           <div className="font-bold text-[10.5px]">Supply (SUPPLEMENTARY)</div>
@@ -1707,16 +1707,16 @@ export default function RootExamsPage() {
                 </div>
 
                 {formData.examSubdivision === "SUPPLEMENTARY" ? (
-                  <div className="p-3 rounded-xl bg-[#2E261B]/45 border border-[#6B5335] space-y-2">
+                  <div className="p-3 rounded-xl bg-amber-50/45 border border-amber-200 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="font-bold text-[#FCD34D] text-[11px]">
+                      <label className="font-bold text-amber-700 text-[11px]">
                         Supply Candidate Roll Numbers (Optional Now)
                       </label>
-                      <span className="text-[10px] text-[#FCD34D]/80 whitespace-nowrap shrink-0">Backlogs only</span>
+                      <span className="text-[10px] text-amber-700/80 whitespace-nowrap shrink-0">Backlogs only</span>
                     </div>
-                    <p className="text-[10.5px] text-[#9CA3AF]">
+                    <p className="text-[10.5px] text-slate-600">
                       Supplementary exams do not enroll regular students. Paste backlog roll numbers or ranges like{" "}
-                      <span className="font-mono text-[#D4B483]">23JK1A0501-23JK1A0520</span>, or upload a CSV/Excel list after saving.
+                      <span className="font-mono text-amber-700">23JK1A0501-23JK1A0520</span>, or upload a CSV/Excel list after saving.
                     </p>
                     <textarea
                       rows={3}
@@ -1725,13 +1725,13 @@ export default function RootExamsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, supplyRollNumbersText: e.target.value })
                       }
-                      className="w-full p-2.5 rounded-xl border border-[#3F4756] bg-[#111318] font-mono text-[11px] text-[#F3F4F6] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-mono text-[11px] text-slate-900 focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                     />
                   </div>
                 ) : (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="font-semibold text-[#9CA3AF]">
+                      <label className="font-semibold text-slate-600">
                         Eligible Branches (Leave empty for All)
                       </label>
                       {formData.departmentCodes.length > 0 && (
@@ -1741,7 +1741,7 @@ export default function RootExamsPage() {
                             duplicateDeptTouchedRef.current = true;
                             setFormData({ ...formData, departmentCodes: [] });
                           }}
-                          className="text-[10px] text-[#D4B483] hover:underline whitespace-nowrap shrink-0"
+                          className="text-[10px] text-amber-700 hover:underline whitespace-nowrap shrink-0"
                         >
                           Reset to All
                         </button>
@@ -1763,8 +1763,8 @@ export default function RootExamsPage() {
                             }}
                             className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold transition whitespace-nowrap ${
                               active
-                                ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
-                                : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:bg-[#232730]"
+                                ? "bg-slate-100 text-amber-700 border-slate-300"
+                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                             }`}
                           >
                             {code}
@@ -1776,7 +1776,7 @@ export default function RootExamsPage() {
                 )}
               </div>
 
-              <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+              <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0 bg-white/60">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
@@ -1800,18 +1800,18 @@ export default function RootExamsPage() {
       {/* Particular Branch & Room Launch Exam Modal */}
       {launchModalExam && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-[#2E333D]">
+          <div className="apple-glass-card rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
             {/* Modal Header */}
-            <div className="px-6 py-4 sm:px-7 flex items-start justify-between gap-3 border-b border-[#2E333D] shrink-0">
+            <div className="px-6 py-4 sm:px-7 flex items-start justify-between gap-3 border-b border-slate-200 shrink-0">
               <div className="flex items-start gap-2.5 min-w-0">
-                <div className="h-9 w-9 rounded-2xl bg-gradient-to-tr from-[#D4B483] to-[#E2C79D] text-[#111318] flex items-center justify-center shadow-xs shrink-0">
+                <div className="h-9 w-9 rounded-2xl bg-gradient-to-tr from-[#D4B483] to-[#E2C79D] text-slate-900 flex items-center justify-center shadow-xs shrink-0">
                   <Rocket className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
+                  <h3 className="text-base font-bold text-slate-900 tracking-tight">
                     Launch Examination &amp; Dispatch Seating
                   </h3>
-                  <p className="text-xs text-[#9CA3AF]">
+                  <p className="text-xs text-slate-600">
                     Select target department branch(es) and room(s) to seat candidates and notify mobiles.
                   </p>
                 </div>
@@ -1823,7 +1823,7 @@ export default function RootExamsPage() {
                   setLaunchSuccess(null);
                 }}
                 aria-label="Close modal"
-                className="p-1 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] transition shrink-0"
+                className="p-1 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1831,17 +1831,17 @@ export default function RootExamsPage() {
 
             <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-4">
               {/* Exam Information Banner */}
-              <div className="p-3.5 rounded-2xl bg-[#232730] border border-[#3F4756] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+              <div className="p-3.5 rounded-2xl bg-slate-100 border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-bold text-[#D4B483] bg-[#1A1D24] px-2 py-0.5 rounded-lg border border-[#3F4756] whitespace-nowrap">
+                    <span className="font-mono font-bold text-amber-700 bg-white px-2 py-0.5 rounded-lg border border-slate-300 whitespace-nowrap">
                       {launchModalExam.subject_code}
                     </span>
-                    <span className="font-extrabold text-[#F3F4F6] break-words">
+                    <span className="font-extrabold text-slate-900 break-words">
                       {launchModalExam.subject_name}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#9CA3AF] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <div className="text-[11px] text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>Semester {launchModalExam.semester}</span>
                     <span>•</span>
                     <span>{launchModalExam.exam_date}</span>
@@ -1849,16 +1849,16 @@ export default function RootExamsPage() {
                     <span>{launchModalExam.start_time} - {launchModalExam.end_time}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 self-start sm:self-auto shrink-0 bg-[#1A1D24] px-3 py-1.5 rounded-xl border border-[#3F4756] whitespace-nowrap">
-                  <Users className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
-                  <span className="font-bold text-[#F3F4F6]">
+                <div className="flex items-center gap-1.5 self-start sm:self-auto shrink-0 bg-white px-3 py-1.5 rounded-xl border border-slate-300 whitespace-nowrap">
+                  <Users className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                  <span className="font-bold text-slate-900">
                     {launchModalExam.enrolled_students_count} Enrolled
                   </span>
                 </div>
               </div>
 
               {launchModalExam.exam_subdivision === "SUPPLEMENTARY" && launchModalExam.enrolled_students_count === 0 && (
-                <div className="p-3 rounded-2xl bg-[#2E261B] border border-[#6B5335] text-[#FCD34D] text-xs flex flex-wrap items-center justify-between gap-2">
+                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 text-xs flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>No supply students are enrolled yet for this supplementary paper.</span>
@@ -1870,7 +1870,7 @@ export default function RootExamsPage() {
                       setLaunchModalExam(null);
                       void openRosterModal(ex);
                     }}
-                    className="px-2.5 py-1 rounded-xl bg-[#1A1D24] border border-[#6B5335] text-[#FCD34D] font-bold text-[11px] shrink-0 hover:bg-[#232730] whitespace-nowrap"
+                    className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-amber-700 font-bold text-[11px] shrink-0 hover:bg-slate-100 whitespace-nowrap"
                   >
                     Add Supply Students →
                   </button>
@@ -1878,7 +1878,7 @@ export default function RootExamsPage() {
               )}
 
               {launchModalError && (
-                <div className="p-3 rounded-2xl bg-[#2D1A1E] border border-[#7F1D1D] text-[#FDA4AF] text-xs flex items-center gap-2">
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{launchModalError}</span>
                 </div>
@@ -1886,42 +1886,42 @@ export default function RootExamsPage() {
 
               {/* Success Feedback Screen */}
               {launchSuccess ? (
-                <div className="p-5 rounded-2xl bg-[#1C2D27]/40 border border-[#3B5E52] space-y-4 animate-in fade-in">
+                <div className="p-5 rounded-2xl bg-emerald-50/40 border border-emerald-200 space-y-4 animate-in fade-in">
                   <div className="flex items-start gap-3">
-                    <div className="h-10 w-10 rounded-2xl bg-[#1C2D27] flex items-center justify-center text-[#86EFAC] shrink-0">
+                    <div className="h-10 w-10 rounded-2xl bg-emerald-50 flex items-center justify-center text-emerald-700 shrink-0">
                       <CheckCircle2 className="h-6 w-6" />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="font-bold text-[#86EFAC] text-sm">
+                      <h4 className="font-bold text-emerald-700 text-sm">
                         Examination Session Successfully Launched!
                       </h4>
-                      <p className="text-xs text-[#86EFAC] mt-0.5">
+                      <p className="text-xs text-emerald-700 mt-0.5">
                         {launchSuccess.message}
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
-                    <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                      <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Candidates Seated</span>
-                      <span className="text-lg font-black font-mono text-[#86EFAC]">{launchSuccess.total_students_allocated}</span>
+                    <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                      <span className="text-[10px] text-slate-600 font-semibold block uppercase">Candidates Seated</span>
+                      <span className="text-lg font-black font-mono text-emerald-700">{launchSuccess.total_students_allocated}</span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                      <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Halls Utilized</span>
-                      <span className="text-lg font-black font-mono text-[#86EFAC]">{launchSuccess.rooms_utilized}</span>
+                    <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                      <span className="text-[10px] text-slate-600 font-semibold block uppercase">Halls Utilized</span>
+                      <span className="text-lg font-black font-mono text-emerald-700">{launchSuccess.rooms_utilized}</span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                      <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Branch Mixing</span>
-                      <span className="text-lg font-black font-mono text-[#86EFAC]">{launchSuccess.branch_mixing_compliance_percent}%</span>
+                    <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                      <span className="text-[10px] text-slate-600 font-semibold block uppercase">Branch Mixing</span>
+                      <span className="text-lg font-black font-mono text-emerald-700">{launchSuccess.branch_mixing_compliance_percent}%</span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                      <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Invigilators</span>
-                      <span className="text-lg font-black font-mono text-[#86EFAC]">{launchSuccess.duty_roster?.length || 0}</span>
+                    <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                      <span className="text-[10px] text-slate-600 font-semibold block uppercase">Invigilators</span>
+                      <span className="text-lg font-black font-mono text-emerald-700">{launchSuccess.duty_roster?.length || 0}</span>
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-xs text-[#86EFAC] flex items-center gap-2">
-                    <Smartphone className="h-4 w-4 text-[#86EFAC] shrink-0" />
+                  <div className="p-3 rounded-xl bg-white border border-emerald-200 text-xs text-emerald-700 flex items-center gap-2">
+                    <Smartphone className="h-4 w-4 text-emerald-700 shrink-0" />
                     <span><strong>Mobile Alerts Delivered:</strong> Respective student devices have received instant push notifications with their Room, Bench, and Seat details.</span>
                   </div>
 
@@ -1946,17 +1946,17 @@ export default function RootExamsPage() {
               ) : (
                 <div className="space-y-4 text-xs">
                   {/* 1. Branch Selector (Select Particular Branch or All) */}
-                  <div className="p-4 rounded-2xl bg-[#111318]/80 border border-[#2E333D] space-y-2.5">
+                  <div className="p-4 rounded-2xl bg-white/80 border border-slate-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 font-bold text-[#F3F4F6]">
-                        <Layers className="h-4 w-4 text-[#D4B483] shrink-0" />
+                      <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                        <Layers className="h-4 w-4 text-amber-700 shrink-0" />
                         <span>1. Select Academic Branch (Department)</span>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] shrink-0">
                         <button
                           type="button"
                           onClick={selectAllBranches}
-                          className="font-semibold text-[#D4B483] hover:text-[#D4B483] hover:underline px-1 whitespace-nowrap"
+                          className="font-semibold text-amber-700 hover:text-amber-700 hover:underline px-1 whitespace-nowrap"
                         >
                           All ({availableBranches.length})
                         </button>
@@ -1964,14 +1964,14 @@ export default function RootExamsPage() {
                         <button
                           type="button"
                           onClick={() => setSelectedBranches(["CSE"])}
-                          className="font-semibold text-[#9CA3AF] hover:text-[#9CA3AF] hover:underline px-1 whitespace-nowrap"
+                          className="font-semibold text-slate-600 hover:text-slate-600 hover:underline px-1 whitespace-nowrap"
                         >
                           CSE Only
                         </button>
                       </div>
                     </div>
 
-                    <p className="text-[11px] text-[#9CA3AF]">
+                    <p className="text-[11px] text-slate-600">
                       Choose a particular branch (e.g., tap &quot;Only&quot; next to a branch) or toggle multiple branches to seat candidates.
                     </p>
 
@@ -1983,8 +1983,8 @@ export default function RootExamsPage() {
                             key={code}
                             className={`flex items-center justify-between p-2 rounded-xl border transition min-w-0 ${
                               isSelected
-                                ? "bg-[#1E293B] border-[#475569] text-[#93C5FD] font-bold shadow-2xs"
-                                : "bg-[#1A1D24] border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730]"
+                                ? "bg-blue-50 border-[#475569] text-blue-700 font-bold shadow-2xs"
+                                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
                             }`}
                           >
                             <button
@@ -1993,9 +1993,9 @@ export default function RootExamsPage() {
                               className="flex items-center gap-1.5 flex-1 text-left min-w-0"
                             >
                               {isSelected ? (
-                                <CheckSquare className="h-3.5 w-3.5 text-[#93C5FD] shrink-0" />
+                                <CheckSquare className="h-3.5 w-3.5 text-blue-700 shrink-0" />
                               ) : (
-                                <Square className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                                <Square className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                               )}
                               <span className="truncate">{code}</span>
                             </button>
@@ -2005,8 +2005,8 @@ export default function RootExamsPage() {
                               title={`Select only ${code}`}
                               className={`text-[9.5px] px-1.5 py-0.5 rounded transition shrink-0 ml-1 whitespace-nowrap ${
                                 isSelected && selectedBranches.length === 1
-                                  ? "bg-[#232730] text-[#D4B483] font-bold"
-                                  : "text-[#9CA3AF] hover:text-[#D4B483] hover:bg-[#1A1D24]"
+                                  ? "bg-slate-100 text-amber-700 font-bold"
+                                  : "text-slate-600 hover:text-amber-700 hover:bg-white"
                               }`}
                             >
                               Only
@@ -2016,7 +2016,7 @@ export default function RootExamsPage() {
                       })}
                     </div>
 
-                    <div className="text-[11px] font-medium text-[#9CA3AF] flex items-center justify-between px-0.5">
+                    <div className="text-[11px] font-medium text-slate-600 flex items-center justify-between px-0.5">
                       <span>
                         {selectedBranches.length === 1
                           ? `✓ Particular Branch: ${selectedBranches[0]} selected only`
@@ -2026,17 +2026,17 @@ export default function RootExamsPage() {
                   </div>
 
                   {/* 2. Room Selector (Select Particular Room or All) */}
-                  <div className="p-4 rounded-2xl bg-[#111318]/80 border border-[#2E333D] space-y-2.5">
+                  <div className="p-4 rounded-2xl bg-white/80 border border-slate-200 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 font-bold text-[#F3F4F6]">
-                        <DoorOpen className="h-4 w-4 text-[#D4B483] shrink-0" />
+                      <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                        <DoorOpen className="h-4 w-4 text-amber-700 shrink-0" />
                         <span>2. Select Examination Hall(s)</span>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] shrink-0">
                         <button
                           type="button"
                           onClick={selectAllRooms}
-                          className="font-semibold text-[#D4B483] hover:text-[#D4B483] hover:underline px-1 whitespace-nowrap"
+                          className="font-semibold text-amber-700 hover:text-amber-700 hover:underline px-1 whitespace-nowrap"
                         >
                           All ({rooms.length})
                         </button>
@@ -2044,18 +2044,18 @@ export default function RootExamsPage() {
                         <button
                           type="button"
                           onClick={selectFirstHallRooms}
-                          className="font-semibold text-[#9CA3AF] hover:text-[#F3F4F6] hover:underline px-1 whitespace-nowrap"
+                          className="font-semibold text-slate-600 hover:text-slate-900 hover:underline px-1 whitespace-nowrap"
                         >
                           1st B.Tech (7)
                         </button>
                       </div>
                     </div>
 
-                    <p className="text-[11px] text-[#9CA3AF]">
+                    <p className="text-[11px] text-slate-600">
                       Choose a particular hall (e.g., tap &quot;Only&quot; for Room 001) or toggle multiple examination rooms.
                     </p>
 
-                    <div className="max-h-44 overflow-y-auto pr-1 rounded-xl border border-[#2E333D] bg-[#1A1D24] p-1.5">
+                    <div className="max-h-44 overflow-y-auto pr-1 rounded-xl border border-slate-200 bg-white p-1.5">
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                         {rooms.map((rm) => {
                           const isChecked = selectedRoomIds.includes(rm.id);
@@ -2066,8 +2066,8 @@ export default function RootExamsPage() {
                               key={rm.id}
                               className={`flex items-center justify-between px-2 py-1.5 rounded-lg border text-xs transition min-w-0 ${
                                 isChecked
-                                  ? "bg-[#232730] border-[#D4B483] text-[#F3F4F6] font-bold shadow-2xs"
-                                  : "bg-[#1A1D24] border-[#2E333D] text-[#9CA3AF] hover:bg-[#111318]"
+                                  ? "bg-slate-100 border-[#D4B483] text-slate-900 font-bold shadow-2xs"
+                                  : "bg-white border-slate-200 text-slate-600 hover:bg-white"
                               }`}
                             >
                               <button
@@ -2076,9 +2076,9 @@ export default function RootExamsPage() {
                                 className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
                               >
                                 {isChecked ? (
-                                  <CheckSquare className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                                  <CheckSquare className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                                 ) : (
-                                  <Square className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                                  <Square className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                                 )}
                                 <span className="truncate">Room {rm.room_number}</span>
                                 <span className="text-[9.5px] opacity-70 shrink-0">({cap}s)</span>
@@ -2089,8 +2089,8 @@ export default function RootExamsPage() {
                                 title={`Select only Room ${rm.room_number}`}
                                 className={`text-[9px] px-1 py-0.5 rounded transition shrink-0 ml-1 whitespace-nowrap ${
                                   isChecked && selectedRoomIds.length === 1
-                                    ? "bg-[#232730] text-[#D4B483] border border-[#3F4756] font-bold"
-                                    : "text-[#6B7280] hover:text-[#D4B483] hover:bg-[#232730]"
+                                    ? "bg-slate-100 text-amber-700 border border-slate-300 font-bold"
+                                    : "text-slate-500 hover:text-amber-700 hover:bg-slate-100"
                                 }`}
                               >
                                 Only
@@ -2101,13 +2101,13 @@ export default function RootExamsPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-[#9CA3AF] px-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-600 px-0.5">
                       <span>
                         {selectedRoomIds.length === 1
                           ? `✓ 1 particular hall selected (Room ${rooms.find((r) => r.id === selectedRoomIds[0])?.room_number})`
                           : `✓ ${selectedRoomIds.length} of ${rooms.length} halls selected`}
                       </span>
-                      <span className="font-bold text-[#F3F4F6] whitespace-nowrap">
+                      <span className="font-bold text-slate-900 whitespace-nowrap">
                         Capacity: {selectedRoomIds.reduce((acc, id) => {
                           const r = rooms.find((rm) => rm.id === id);
                           return acc + (launchExamType === "SEM" ? (r?.total_benches || 24) : (r?.capacity || 48));
@@ -2118,8 +2118,8 @@ export default function RootExamsPage() {
 
                   {/* 3. Seating Scheme & Invigilation Controls */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="p-3.5 rounded-2xl bg-[#111318]/80 border border-[#2E333D] space-y-2 min-w-0">
-                      <label className="font-bold text-[#F3F4F6] block">
+                    <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200 space-y-2 min-w-0">
+                      <label className="font-bold text-slate-900 block">
                         3. Seating Regulation
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2128,8 +2128,8 @@ export default function RootExamsPage() {
                           onClick={() => setLaunchExamType("MID")}
                           className={`p-2 rounded-xl text-left border transition ${
                             launchExamType === "MID"
-                              ? "bg-[#232730] text-[#D4B483] border-[#3F4756] font-bold shadow-2xs"
-                              : "bg-[#1A1D24] text-[#9CA3AF] border-[#2E333D]"
+                              ? "bg-slate-100 text-amber-700 border-slate-300 font-bold shadow-2xs"
+                              : "bg-white text-slate-600 border-slate-200"
                           }`}
                         >
                           <div className="text-[11px]">Mid Exam (MID)</div>
@@ -2140,8 +2140,8 @@ export default function RootExamsPage() {
                           onClick={() => setLaunchExamType("SEM")}
                           className={`p-2 rounded-xl text-left border transition ${
                             launchExamType === "SEM"
-                              ? "bg-[#262130] text-[#D8B4FE] border-[#554869] font-bold shadow-2xs"
-                              : "bg-[#1A1D24] text-[#9CA3AF] border-[#2E333D]"
+                              ? "bg-violet-50 text-violet-700 border-violet-200 font-bold shadow-2xs"
+                              : "bg-white text-slate-600 border-slate-200"
                           }`}
                         >
                           <div className="text-[11px]">Semester (SEM)</div>
@@ -2150,12 +2150,12 @@ export default function RootExamsPage() {
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-[#111318]/80 border border-[#2E333D] space-y-2 flex flex-col justify-between min-w-0">
+                    <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200 space-y-2 flex flex-col justify-between min-w-0">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <label className="font-bold text-[#F3F4F6] block">
+                        <label className="font-bold text-slate-900 block">
                           4. Faculty Invigilator Duty
                         </label>
-                        <span className="text-[10px] font-bold text-[#D4B483] bg-[#232730]/70 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                        <span className="text-[10px] font-bold text-amber-700 bg-slate-100/70 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
                           {selectedInvigilatorId ? "Particular Faculty" : "Auto-Distribute"}
                         </span>
                       </div>
@@ -2167,7 +2167,7 @@ export default function RootExamsPage() {
                             const val = Number(e.target.value);
                             setSelectedInvigilatorId(val > 0 ? val : null);
                           }}
-                          className="w-full h-9 px-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-xs font-medium text-[#F3F4F6] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                          className="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                         >
                           <option value={0}>⚡ Auto-Assign Non-Conflicting Faculty</option>
                           {invigilators.map((inv) => (
@@ -2177,9 +2177,9 @@ export default function RootExamsPage() {
                           ))}
                         </select>
 
-                        <div className="text-[10px] text-[#9CA3AF]">
+                        <div className="text-[10px] text-slate-600">
                           {selectedInvigilatorId ? (
-                            <span className="text-[#D4B483] font-semibold flex items-center gap-1">
+                            <span className="text-amber-700 font-semibold flex items-center gap-1">
                               <Check className="h-3 w-3 shrink-0" /> Particular invigilator selected for appointed hall.
                             </span>
                           ) : (
@@ -2191,21 +2191,21 @@ export default function RootExamsPage() {
                   </div>
 
                   {/* 5. Mobile Notification Guarantee Callout Banner */}
-                  <div className="p-4 rounded-2xl bg-[#232730] border border-[#3F4756] shadow-2xs space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[#F3F4F6] text-xs">
+                  <div className="p-4 rounded-2xl bg-slate-100 border border-slate-300 shadow-2xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-slate-900 text-xs">
                       <div className="flex items-center gap-2 min-w-0">
-                        <Smartphone className="h-4 w-4 text-[#D4B483] shrink-0" />
+                        <Smartphone className="h-4 w-4 text-amber-700 shrink-0" />
                         <span>Instant Mobile Notification Dispatch (Students &amp; Invigilators)</span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[9px] bg-[#232730] text-[#D4B483] border border-[#3F4756] uppercase font-black whitespace-nowrap shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[9px] bg-slate-100 text-amber-700 border border-slate-300 uppercase font-black whitespace-nowrap shrink-0">
                         Dual Push
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-[#D4B483] leading-relaxed">
-                      <div className="p-2 rounded-xl bg-[#1A1D24] border border-[#3F4756]/60">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-amber-700 leading-relaxed">
+                      <div className="p-2 rounded-xl bg-white border border-slate-300/60">
                         <strong>👨‍🎓 Respective Students:</strong> Receive instant push notification &amp; vibration with their exact <strong>Room Number</strong>, <strong>Bench Number</strong>, and <strong>Seat 01 / Seat 02</strong>.
                       </div>
-                      <div className="p-2 rounded-xl bg-[#1A1D24] border border-[#3F4756]/60">
+                      <div className="p-2 rounded-xl bg-white border border-slate-300/60">
                         <strong>👨‍🏫 Hall Invigilator:</strong> Receives instant duty alert with appointed <strong>Room Number</strong>, <strong>Block</strong>, and direct link to their digital attendance roster.
                       </div>
                     </div>
@@ -2215,7 +2215,7 @@ export default function RootExamsPage() {
             </div>
 
             {!launchSuccess && (
-              <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+              <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 shrink-0 bg-white/60">
                 <button
                   type="button"
                   onClick={() => {
@@ -2252,20 +2252,20 @@ export default function RootExamsPage() {
       {/* Supply / Candidate Roster Modal */}
       {rosterModalExam && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="apple-glass-card rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-[#2E333D]">
-            <div className="px-6 py-4 sm:px-7 flex items-start justify-between gap-3 border-b border-[#2E333D] shrink-0">
+          <div className="apple-glass-card rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="px-6 py-4 sm:px-7 flex items-start justify-between gap-3 border-b border-slate-200 shrink-0">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-[#232730] text-[#D4B483] border border-[#3F4756] font-mono text-[11px] font-bold whitespace-nowrap">
+                  <span className="px-2 py-0.5 rounded bg-slate-100 text-amber-700 border border-slate-300 font-mono text-[11px] font-bold whitespace-nowrap">
                     {rosterModalExam.subject_code}
                   </span>
-                  <h3 className="text-base font-bold text-[#F3F4F6]">
+                  <h3 className="text-base font-bold text-slate-900">
                     {rosterModalExam.exam_subdivision === "SUPPLEMENTARY"
                       ? "Supplementary / Backlog Candidates"
                       : "Enrolled Candidates Roster"}
                   </h3>
                 </div>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   {rosterModalExam.subject_name} • {rosterModalExam.exam_date} ({rosterModalExam.session})
                 </p>
               </div>
@@ -2273,7 +2273,7 @@ export default function RootExamsPage() {
                 type="button"
                 onClick={() => setRosterModalExam(null)}
                 aria-label="Close modal"
-                className="p-1 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] shrink-0"
+                className="p-1 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2284,8 +2284,8 @@ export default function RootExamsPage() {
                 <div
                   className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
                     rosterNotice.ok
-                      ? "bg-[#1C2D27]/60 border-[#3B5E52] text-[#86EFAC]"
-                      : "bg-[#2E261B]/60 border-[#6B5335] text-[#FCD34D]"
+                      ? "bg-emerald-50/60 border-emerald-200 text-emerald-700"
+                      : "bg-amber-50/60 border-amber-200 text-amber-700"
                   }`}
                 >
                   {rosterNotice.ok ? (
@@ -2298,25 +2298,25 @@ export default function RootExamsPage() {
               )}
 
               {/* Add / Upload Roll Numbers */}
-              <div className="p-4 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-3 text-xs">
+              <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-[#F3F4F6]">
+                  <span className="font-bold text-slate-900">
                     Enroll Specific Roll Numbers (Any Semester / Branch)
                   </span>
-                  <label className="flex items-center gap-1.5 text-[11px] text-[#9CA3AF] cursor-pointer whitespace-nowrap">
+                  <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer whitespace-nowrap">
                     <input
                       type="checkbox"
                       checked={rosterReplaceMode}
                       onChange={(e) => setRosterReplaceMode(e.target.checked)}
-                      className="rounded border-[#3F4756]"
+                      className="rounded border-slate-300"
                     />
                     <span>Replace existing roster</span>
                   </label>
                 </div>
 
-                <p className="text-[11px] text-[#9CA3AF]">
+                <p className="text-[11px] text-slate-600">
                   Paste individual roll numbers or hyphenated ranges like{" "}
-                  <span className="font-mono text-[#D4B483]">23JK1A0501-23JK1A0520</span> (comma, space, or newline separated).
+                  <span className="font-mono text-amber-700">23JK1A0501-23JK1A0520</span> (comma, space, or newline separated).
                 </p>
 
                 <textarea
@@ -2324,13 +2324,13 @@ export default function RootExamsPage() {
                   placeholder="Paste roll numbers or ranges: e.g. 23JK1A0501-23JK1A0520, 23CS001, 24F81A0501"
                   value={rosterRollInput}
                   onChange={(e) => setRosterRollInput(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] font-mono text-[11px] text-[#F3F4F6] focus:outline-none focus:border-[#D4B483]"
+                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-mono text-[11px] text-slate-900 focus:outline-none focus:border-[#D4B483]"
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="apple-btn-secondary px-3 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <UploadCloud className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                      <UploadCloud className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                       <span>Upload CSV / Excel / JSON</span>
                       <input
                         type="file"
@@ -2346,7 +2346,7 @@ export default function RootExamsPage() {
                         const blob = await api.exams.downloadStudentsTemplate(rosterModalExam.id, "csv");
                         triggerBlobDownload(blob, `${rosterModalExam.subject_code.toLowerCase()}_candidates_template.csv`);
                       }}
-                      className="text-[11px] text-[#9CA3AF] hover:text-[#D4B483] underline whitespace-nowrap"
+                      className="text-[11px] text-slate-600 hover:text-amber-700 underline whitespace-nowrap"
                     >
                       Download Template (.csv)
                     </button>
@@ -2387,7 +2387,7 @@ export default function RootExamsPage() {
                   .map((st) => st.roll_number.trim().toUpperCase());
 
                 return (
-                  <div className="rounded-2xl bg-[#111318] border border-[#2E333D] overflow-hidden text-xs">
+                  <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden text-xs">
                     <button
                       type="button"
                       onClick={() => {
@@ -2397,46 +2397,46 @@ export default function RootExamsPage() {
                           void ensureExistingStudentsLoaded();
                         }
                       }}
-                      className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#1A1D24] transition"
+                      className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white transition"
                     >
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <UserPlus className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
-                        <span className="font-bold text-[#F3F4F6]">Pick Existing Students</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#232730] text-[#9CA3AF] border border-[#3F4756] whitespace-nowrap">
+                        <UserPlus className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                        <span className="font-bold text-slate-900">Pick Existing Students</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-100 text-slate-600 border border-slate-300 whitespace-nowrap">
                           {existingStudentsLoading
                             ? "Loading..."
                             : `${filteredPickerStudents.length} available`}
                         </span>
                         {pickerSelectedRolls.length > 0 && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                             {pickerSelectedRolls.length} selected
                           </span>
                         )}
                       </div>
                       {showStudentPicker ? (
-                        <ChevronUp className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+                        <ChevronUp className="h-4 w-4 text-slate-600 shrink-0" />
                       ) : (
-                        <ChevronDown className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+                        <ChevronDown className="h-4 w-4 text-slate-600 shrink-0" />
                       )}
                     </button>
 
                     {showStudentPicker && (
-                      <div className="px-4 pb-3.5 pt-2 border-t border-[#2E333D] space-y-2.5">
+                      <div className="px-4 pb-3.5 pt-2 border-t border-slate-200 space-y-2.5">
                         <div className="flex flex-col sm:flex-row gap-2">
                           <div className="relative flex-1 min-w-0">
-                            <Search className="h-3.5 w-3.5 text-[#6B7280] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <Search className="h-3.5 w-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                               type="text"
                               placeholder="Filter by roll, name, or branch..."
                               value={pickerSearch}
                               onChange={(e) => setPickerSearch(e.target.value)}
-                              className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[11px] text-[#F3F4F6] focus:outline-none focus:border-[#D4B483]"
+                              className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-slate-200 bg-white text-[11px] text-slate-900 focus:outline-none focus:border-[#D4B483]"
                             />
                           </div>
                           <select
                             value={pickerBranchFilter}
                             onChange={(e) => setPickerBranchFilter(e.target.value)}
-                            className="h-8 px-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[11px] text-[#F3F4F6] focus:outline-none focus:border-[#D4B483] shrink-0"
+                            className="h-8 px-2.5 rounded-xl border border-slate-200 bg-white text-[11px] text-slate-900 focus:outline-none focus:border-[#D4B483] shrink-0"
                           >
                             <option value="ALL">All Branches</option>
                             {availableBranches.map((code) => (
@@ -2457,7 +2457,7 @@ export default function RootExamsPage() {
                                   Array.from(new Set([...prev, ...selectableVisibleRolls]))
                                 );
                               }}
-                              className="text-[#D4B483] hover:underline font-semibold disabled:opacity-40 whitespace-nowrap"
+                              className="text-amber-700 hover:underline font-semibold disabled:opacity-40 whitespace-nowrap"
                             >
                               Select Visible ({selectableVisibleRolls.length})
                             </button>
@@ -2466,7 +2466,7 @@ export default function RootExamsPage() {
                               type="button"
                               disabled={pickerSelectedRolls.length === 0}
                               onClick={() => setPickerSelectedRolls([])}
-                              className="text-[#9CA3AF] hover:text-[#F3F4F6] hover:underline disabled:opacity-40 whitespace-nowrap"
+                              className="text-slate-600 hover:text-slate-900 hover:underline disabled:opacity-40 whitespace-nowrap"
                             >
                               Clear
                             </button>
@@ -2483,14 +2483,14 @@ export default function RootExamsPage() {
                           </button>
                         </div>
 
-                        <div className="max-h-48 overflow-y-auto rounded-xl border border-[#2E333D] bg-[#1A1D24] divide-y divide-[#2E333D]">
+                        <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-[#2E333D]">
                           {existingStudentsLoading ? (
-                            <div className="p-4 text-center text-[11px] text-[#9CA3AF] flex items-center justify-center gap-2">
-                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D4B483]" />
+                            <div className="p-4 text-center text-[11px] text-slate-600 flex items-center justify-center gap-2">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700" />
                               <span>Loading student directory...</span>
                             </div>
                           ) : displayedPickerStudents.length === 0 ? (
-                            <div className="p-4 text-center text-[11px] text-[#9CA3AF]">
+                            <div className="p-4 text-center text-[11px] text-slate-600">
                               No existing students match the current filter.
                             </div>
                           ) : (
@@ -2504,7 +2504,7 @@ export default function RootExamsPage() {
                                   className={`px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] ${
                                     alreadyEnrolled
                                       ? "opacity-60 cursor-default"
-                                      : "cursor-pointer hover:bg-[#232730]"
+                                      : "cursor-pointer hover:bg-slate-100"
                                   }`}
                                 >
                                   <div className="flex items-center gap-2.5 min-w-0">
@@ -2519,19 +2519,19 @@ export default function RootExamsPage() {
                                             : [...prev, rollUpper]
                                         );
                                       }}
-                                      className="rounded border-[#3F4756] shrink-0"
+                                      className="rounded border-slate-300 shrink-0"
                                     />
-                                    <span className="font-mono font-bold text-[#D4B483] shrink-0">
+                                    <span className="font-mono font-bold text-amber-700 shrink-0">
                                       {st.roll_number}
                                     </span>
-                                    <span className="text-[#F3F4F6] truncate">{st.name}</span>
+                                    <span className="text-slate-900 truncate">{st.name}</span>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="px-1.5 py-0.5 rounded bg-[#111318] text-[10px] text-[#9CA3AF] border border-[#2E333D] whitespace-nowrap">
+                                    <span className="px-1.5 py-0.5 rounded bg-white text-[10px] text-slate-600 border border-slate-200 whitespace-nowrap">
                                       {st.department_code || "GEN"} • Sem {st.semester}
                                     </span>
                                     {alreadyEnrolled && (
-                                      <span className="px-1.5 py-0.5 rounded bg-[#1C2D27] text-[9.5px] font-bold text-[#86EFAC] border border-[#3B5E52] whitespace-nowrap">
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-[9.5px] font-bold text-emerald-700 border border-emerald-200 whitespace-nowrap">
                                         Enrolled
                                       </span>
                                     )}
@@ -2542,7 +2542,7 @@ export default function RootExamsPage() {
                           )}
                         </div>
                         {filteredPickerStudents.length > 200 && (
-                          <p className="text-[10px] text-[#9CA3AF]">
+                          <p className="text-[10px] text-slate-600">
                             Showing first 200 of {filteredPickerStudents.length} matching students — refine search to narrow down.
                           </p>
                         )}
@@ -2555,26 +2555,26 @@ export default function RootExamsPage() {
               {/* Enrolled List */}
               <div className="space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#F3F4F6] whitespace-nowrap">
+                  <span className="text-xs font-bold text-slate-900 whitespace-nowrap">
                     Enrolled Candidates ({rosterStudents.length})
                   </span>
                   <div className="relative w-full sm:w-56">
-                    <Search className="h-3.5 w-3.5 text-[#6B7280] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="h-3.5 w-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Filter roll or name..."
                       value={rosterSearch}
                       onChange={(e) => setRosterSearch(e.target.value)}
-                      className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-[#2E333D] bg-[#111318] text-[11px] text-[#F3F4F6] focus:outline-none focus:border-[#D4B483]"
+                      className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-slate-200 bg-white text-[11px] text-slate-900 focus:outline-none focus:border-[#D4B483]"
                     />
                   </div>
                 </div>
 
-                <div className="max-h-60 overflow-y-auto rounded-2xl border border-[#2E333D] bg-[#111318] divide-y divide-[#2E333D]">
+                <div className="max-h-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white divide-y divide-[#2E333D]">
                   {rosterLoading ? (
-                    <div className="p-6 text-center text-xs text-[#9CA3AF]">Loading enrolled candidates...</div>
+                    <div className="p-6 text-center text-xs text-slate-600">Loading enrolled candidates...</div>
                   ) : rosterStudents.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-[#9CA3AF]">
+                    <div className="p-6 text-center text-xs text-slate-600">
                       No students enrolled yet. Paste roll numbers or upload a CSV/Excel list above.
                     </div>
                   ) : (
@@ -2591,14 +2591,14 @@ export default function RootExamsPage() {
                       .map((st) => (
                         <div
                           key={st.student_id}
-                          className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs hover:bg-[#1A1D24]"
+                          className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs hover:bg-white"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="font-mono font-bold text-[#D4B483] shrink-0">
+                            <span className="font-mono font-bold text-amber-700 shrink-0">
                               {st.roll_number}
                             </span>
-                            <span className="text-[#F3F4F6] truncate">{st.name}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#232730] text-[10px] text-[#9CA3AF] border border-[#2E333D] shrink-0 whitespace-nowrap">
+                            <span className="text-slate-900 truncate">{st.name}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap">
                               {st.department_code} • Sem {st.semester}
                             </span>
                           </div>
@@ -2607,7 +2607,7 @@ export default function RootExamsPage() {
                             onClick={() => void handleRemoveRosterStudent(st.student_id)}
                             title="Remove from exam"
                             aria-label={`Remove ${st.roll_number}`}
-                            className="p-1 rounded-lg text-[#6B7280] hover:text-[#FDA4AF] hover:bg-[#2D1A1E] shrink-0"
+                            className="p-1 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 shrink-0"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -2618,7 +2618,7 @@ export default function RootExamsPage() {
               </div>
             </div>
 
-            <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex items-center justify-end shrink-0 bg-[#1A1D24]/60">
+            <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex items-center justify-end shrink-0 bg-white/60">
               <button
                 type="button"
                 onClick={() => setRosterModalExam(null)}
@@ -2661,17 +2661,17 @@ export default function RootExamsPage() {
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4 animate-in fade-in duration-200">
-            <div className="apple-glass-card rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-[#2E333D]">
-              <div className="px-6 py-4 sm:px-7 flex items-start justify-between gap-3 border-b border-[#2E333D] shrink-0">
+            <div className="apple-glass-card rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+              <div className="px-6 py-4 sm:px-7 flex items-start justify-between gap-3 border-b border-slate-200 shrink-0">
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="h-9 w-9 rounded-2xl bg-gradient-to-tr from-[#D4B483] to-[#E2C79D] text-[#111318] flex items-center justify-center shadow-xs shrink-0">
+                  <div className="h-9 w-9 rounded-2xl bg-gradient-to-tr from-[#D4B483] to-[#E2C79D] text-slate-900 flex items-center justify-center shadow-xs shrink-0">
                     <Wand2 className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-base font-bold text-[#F3F4F6] tracking-tight">
+                    <h3 className="text-base font-bold text-slate-900 tracking-tight">
                       Quick Schedule &amp; Auto-Allocate
                     </h3>
-                    <p className="text-xs text-[#9CA3AF]">
+                    <p className="text-xs text-slate-600">
                       Create exam(s), pick rooms ({defaultCapPerRoom}/room for {wizardExamType}), seat students, and assign invigilators in one step.
                     </p>
                   </div>
@@ -2683,7 +2683,7 @@ export default function RootExamsPage() {
                     setWizardResult(null);
                   }}
                   aria-label="Close modal"
-                  className="p-1 rounded-xl text-[#6B7280] hover:text-[#9CA3AF] hover:bg-[#232730] shrink-0"
+                  className="p-1 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 shrink-0"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -2692,56 +2692,56 @@ export default function RootExamsPage() {
               {wizardResult ? (
                 <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-4">
                   {wizardError && (
-                    <div className="p-3 rounded-2xl bg-[#2D1A1E] border border-[#7F1D1D] text-[#FDA4AF] text-xs flex items-center gap-2">
+                    <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
                       <AlertCircle className="h-4 w-4 shrink-0" />
                       <span>{wizardError}</span>
                     </div>
                   )}
-                  <div className="p-5 rounded-2xl bg-[#1C2D27]/35 border border-[#3B5E52] space-y-4 animate-in fade-in">
+                  <div className="p-5 rounded-2xl bg-emerald-50/35 border border-emerald-200 space-y-4 animate-in fade-in">
                     <div className="flex items-start gap-3">
-                      <div className="h-10 w-10 rounded-2xl bg-[#1C2D27] flex items-center justify-center text-[#86EFAC] shrink-0">
+                      <div className="h-10 w-10 rounded-2xl bg-emerald-50 flex items-center justify-center text-emerald-700 shrink-0">
                         <CheckCircle2 className="h-6 w-6" />
                       </div>
                       <div className="min-w-0">
-                        <h4 className="font-bold text-[#86EFAC] text-sm">
+                        <h4 className="font-bold text-emerald-700 text-sm">
                           Scheduled &amp; Auto-Allocated Successfully!
                         </h4>
-                        <p className="text-xs text-[#86EFAC]/90 mt-0.5">
+                        <p className="text-xs text-emerald-700/90 mt-0.5">
                           {wizardResult.message}
                         </p>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                      <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                        <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Students Seated</span>
-                        <span className="text-lg font-black font-mono text-[#86EFAC]">
+                      <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                        <span className="text-[10px] text-slate-600 font-semibold block uppercase">Students Seated</span>
+                        <span className="text-lg font-black font-mono text-emerald-700">
                           {wizardResult.total_students_allocated}
                         </span>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                        <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Rooms Used</span>
-                        <span className="text-lg font-black font-mono text-[#86EFAC]">
+                      <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                        <span className="text-[10px] text-slate-600 font-semibold block uppercase">Rooms Used</span>
+                        <span className="text-lg font-black font-mono text-emerald-700">
                           {wizardResult.rooms_utilized}
                         </span>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                        <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Invigilators</span>
-                        <span className="text-lg font-black font-mono text-[#86EFAC]">
+                      <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                        <span className="text-[10px] text-slate-600 font-semibold block uppercase">Invigilators</span>
+                        <span className="text-lg font-black font-mono text-emerald-700">
                           {wizardResult.duty_roster?.length || 0}
                         </span>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-[#1A1D24] border border-[#3B5E52] text-center">
-                        <span className="text-[10px] text-[#9CA3AF] font-semibold block uppercase">Branch Mixing</span>
-                        <span className="text-lg font-black font-mono text-[#86EFAC]">
+                      <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+                        <span className="text-[10px] text-slate-600 font-semibold block uppercase">Branch Mixing</span>
+                        <span className="text-lg font-black font-mono text-emerald-700">
                           {wizardResult.branch_mixing_compliance_percent}%
                         </span>
                       </div>
                     </div>
 
                     {wizardResult.duty_roster && wizardResult.duty_roster.length > 0 && (
-                      <div className="rounded-xl bg-[#111318] border border-[#2E333D] p-3 space-y-1.5 text-xs">
-                        <span className="font-bold text-[#F3F4F6] text-[11px]">
+                      <div className="rounded-xl bg-white border border-slate-200 p-3 space-y-1.5 text-xs">
+                        <span className="font-bold text-slate-900 text-[11px]">
                           Assigned Invigilator Duty Roster
                         </span>
                         <div className="max-h-32 overflow-y-auto divide-y divide-[#2E333D]">
@@ -2750,13 +2750,13 @@ export default function RootExamsPage() {
                               key={`${item.room_id}-${item.invigilator_id}`}
                               className="py-1.5 flex items-center justify-between gap-2 text-[11px]"
                             >
-                              <span className="font-mono font-bold text-[#D4B483] whitespace-nowrap shrink-0">
+                              <span className="font-mono font-bold text-amber-700 whitespace-nowrap shrink-0">
                                 Room {item.room_number} ({item.block})
                               </span>
-                              <span className="text-[#F3F4F6] truncate">
+                              <span className="text-slate-900 truncate">
                                 {item.invigilator_name} ({item.faculty_id})
                               </span>
-                              <span className="text-[#9CA3AF] shrink-0 whitespace-nowrap">
+                              <span className="text-slate-600 shrink-0 whitespace-nowrap">
                                 {item.total_candidates} seats
                               </span>
                             </div>
@@ -2817,7 +2817,7 @@ export default function RootExamsPage() {
                 <form onSubmit={handleWizardSubmit} className="flex-1 flex flex-col min-h-0 text-xs">
                   <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-4">
                     {wizardError && (
-                      <div className="p-3 rounded-2xl bg-[#2D1A1E] border border-[#7F1D1D] text-[#FDA4AF] text-xs flex items-center gap-2">
+                      <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
                         <AlertCircle className="h-4 w-4 shrink-0" />
                         <span>{wizardError}</span>
                       </div>
@@ -2826,7 +2826,7 @@ export default function RootExamsPage() {
                     {/* Date, Session, Subdivision, Semester */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       <div>
-                        <label className="block font-semibold text-[#9CA3AF] mb-1.5">Exam Date</label>
+                        <label className="block font-semibold text-slate-600 mb-1.5">Exam Date</label>
                         <input
                           type="date"
                           required
@@ -2836,11 +2836,11 @@ export default function RootExamsPage() {
                             setWizardDate(nextDate);
                             void refreshWizardSlotOccupancy(nextDate, wizardSession);
                           }}
-                          className="w-full h-10 px-2.5 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                          className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label className="block font-semibold text-[#9CA3AF] mb-1.5">Session</label>
+                        <label className="block font-semibold text-slate-600 mb-1.5">Session</label>
                         <div className="grid grid-cols-2 gap-1.5 h-10">
                           <button
                             type="button"
@@ -2850,8 +2850,8 @@ export default function RootExamsPage() {
                             }}
                             className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
                               wizardSession === "Morning (FN)"
-                                ? "bg-[#232730] text-[#D4B483] border-[#3F4756]"
-                                : "bg-[#111318] text-[#9CA3AF] border-[#2E333D]"
+                                ? "bg-slate-100 text-amber-700 border-slate-300"
+                                : "bg-white text-slate-600 border-slate-200"
                             }`}
                           >
                             <Sun className="h-3 w-3 shrink-0" />
@@ -2865,8 +2865,8 @@ export default function RootExamsPage() {
                             }}
                             className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
                               wizardSession === "Afternoon (AN)"
-                                ? "bg-[#262130] text-[#D8B4FE] border-[#554869]"
-                                : "bg-[#111318] text-[#9CA3AF] border-[#2E333D]"
+                                ? "bg-violet-50 text-violet-700 border-violet-200"
+                                : "bg-white text-slate-600 border-slate-200"
                             }`}
                           >
                             <Sunset className="h-3 w-3 shrink-0" />
@@ -2875,7 +2875,7 @@ export default function RootExamsPage() {
                         </div>
                       </div>
                       <div>
-                        <label className="block font-semibold text-[#9CA3AF] mb-1.5">Exam Subdivision</label>
+                        <label className="block font-semibold text-slate-600 mb-1.5">Exam Subdivision</label>
                         <select
                           value={wizardSubdivision}
                           onChange={(e) =>
@@ -2883,7 +2883,7 @@ export default function RootExamsPage() {
                               e.target.value as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY"
                             )
                           }
-                          className="w-full h-10 px-2.5 rounded-xl border border-[#2E333D] bg-[#111318] text-[#F3F4F6] focus:outline-none focus:border-[#D4B483]"
+                          className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#D4B483]"
                         >
                           <option value="MID_1">MID_1 (48/room)</option>
                           <option value="MID_2">MID_2 (48/room)</option>
@@ -2892,27 +2892,27 @@ export default function RootExamsPage() {
                         </select>
                       </div>
                       <div>
-                        <label className="block font-semibold text-[#9CA3AF] mb-1.5">Semester</label>
+                        <label className="block font-semibold text-slate-600 mb-1.5">Semester</label>
                         <input
                           type="number"
                           min={1}
                           max={8}
                           value={wizardSemester}
                           onChange={(e) => setWizardSemester(Number(e.target.value))}
-                          className="w-full h-10 px-2.5 rounded-xl border border-[#2E333D] bg-[#111318] focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                          className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
                         />
                       </div>
                     </div>
 
                     {/* Branches Multi-Select Checkboxes */}
-                    <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-2">
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-[#F3F4F6]">Branches</span>
+                        <span className="font-bold text-slate-900">Branches</span>
                         <div className="flex items-center gap-2 text-[11px]">
                           <button
                             type="button"
                             onClick={() => setWizardBranches([...availableBranches])}
-                            className="text-[#D4B483] hover:underline font-semibold whitespace-nowrap"
+                            className="text-amber-700 hover:underline font-semibold whitespace-nowrap"
                           >
                             Select All
                           </button>
@@ -2920,7 +2920,7 @@ export default function RootExamsPage() {
                           <button
                             type="button"
                             onClick={() => setWizardBranches([])}
-                            className="text-[#9CA3AF] hover:text-[#F3F4F6] hover:underline whitespace-nowrap"
+                            className="text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap"
                           >
                             Clear
                           </button>
@@ -2934,15 +2934,15 @@ export default function RootExamsPage() {
                               key={code}
                               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border cursor-pointer transition min-w-0 ${
                                 checked
-                                  ? "bg-[#232730] border-[#D4B483]/60 text-[#F3F4F6] font-bold"
-                                  : "bg-[#1A1D24] border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730]"
+                                  ? "bg-slate-100 border-[#D4B483]/60 text-slate-900 font-bold"
+                                  : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
                               }`}
                             >
                               <input
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => toggleWizardBranch(code)}
-                                className="rounded border-[#3F4756] shrink-0"
+                                className="rounded border-slate-300 shrink-0"
                               />
                               <span className="truncate">{code}</span>
                             </label>
@@ -2952,17 +2952,17 @@ export default function RootExamsPage() {
                     </div>
 
                     {/* Subject Entry (Single Exam or Branch-Mapped Papers) */}
-                    <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-3">
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-[#F3F4F6]">Subject Details</span>
-                        <div className="inline-flex rounded-xl border border-[#2E333D] bg-[#1A1D24] p-0.5 text-[11px]">
+                        <span className="font-bold text-slate-900">Subject Details</span>
+                        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-[11px]">
                           <button
                             type="button"
                             onClick={() => setWizardPaperMode("single")}
                             className={`px-2.5 py-1 rounded-lg font-semibold transition whitespace-nowrap ${
                               wizardPaperMode === "single"
-                                ? "bg-[#232730] text-[#D4B483]"
-                                : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                                ? "bg-slate-100 text-amber-700"
+                                : "text-slate-600 hover:text-slate-900"
                             }`}
                           >
                             Single Exam
@@ -2972,8 +2972,8 @@ export default function RootExamsPage() {
                             onClick={() => setWizardPaperMode("per_branch")}
                             className={`px-2.5 py-1 rounded-lg font-semibold transition whitespace-nowrap ${
                               wizardPaperMode === "per_branch"
-                                ? "bg-[#232730] text-[#D4B483]"
-                                : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                                ? "bg-slate-100 text-amber-700"
+                                : "text-slate-600 hover:text-slate-900"
                             }`}
                           >
                             Per-Branch Papers
@@ -2984,7 +2984,7 @@ export default function RootExamsPage() {
                       {wizardPaperMode === "single" ? (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <div>
-                            <label className="block text-[11px] font-semibold text-[#9CA3AF] mb-1">
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                               Subject Code
                             </label>
                             <input
@@ -2992,11 +2992,11 @@ export default function RootExamsPage() {
                               placeholder="e.g. CS501"
                               value={wizardSubjectCode}
                               onChange={(e) => setWizardSubjectCode(e.target.value)}
-                              className="w-full h-9 px-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] uppercase focus:outline-none focus:border-[#D4B483]"
+                              className="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white uppercase focus:outline-none focus:border-[#D4B483]"
                             />
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-semibold text-[#9CA3AF] mb-1">
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                               Subject Name
                             </label>
                             <input
@@ -3004,12 +3004,12 @@ export default function RootExamsPage() {
                               placeholder="e.g. Computer Networks"
                               value={wizardSubjectName}
                               onChange={(e) => setWizardSubjectName(e.target.value)}
-                              className="w-full h-9 px-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:border-[#D4B483]"
+                              className="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#D4B483]"
                             />
                           </div>
                         </div>
                       ) : wizardBranches.length === 0 ? (
-                        <p className="text-[11px] text-[#FCD34D]">
+                        <p className="text-[11px] text-amber-700">
                           Select at least one branch above to enter per-branch papers.
                         </p>
                       ) : (
@@ -3021,7 +3021,7 @@ export default function RootExamsPage() {
                                 key={branch}
                                 className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
                               >
-                                <span className="sm:col-span-2 h-9 px-2 rounded-lg bg-[#232730] text-[#D4B483] border border-[#3F4756] font-bold text-[11px] inline-flex items-center justify-center truncate">
+                                <span className="sm:col-span-2 h-9 px-2 rounded-lg bg-slate-100 text-amber-700 border border-slate-300 font-bold text-[11px] inline-flex items-center justify-center truncate">
                                   {branch}
                                 </span>
                                 <input
@@ -3037,7 +3037,7 @@ export default function RootExamsPage() {
                                       },
                                     }))
                                   }
-                                  className="sm:col-span-4 h-9 px-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] uppercase focus:outline-none focus:border-[#D4B483]"
+                                  className="sm:col-span-4 h-9 px-2.5 rounded-xl border border-slate-200 bg-white uppercase focus:outline-none focus:border-[#D4B483]"
                                 />
                                 <input
                                   type="text"
@@ -3052,7 +3052,7 @@ export default function RootExamsPage() {
                                       },
                                     }))
                                   }
-                                  className="sm:col-span-6 h-9 px-2.5 rounded-xl border border-[#2E333D] bg-[#1A1D24] focus:outline-none focus:border-[#D4B483]"
+                                  className="sm:col-span-6 h-9 px-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#D4B483]"
                                 />
                               </div>
                             );
@@ -3061,8 +3061,8 @@ export default function RootExamsPage() {
                       )}
 
                       {wizardSubdivision === "SUPPLEMENTARY" && (
-                        <div className="pt-2 border-t border-[#2E333D] space-y-1.5">
-                          <label className="block text-[11px] font-bold text-[#FCD34D]">
+                        <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                          <label className="block text-[11px] font-bold text-amber-700">
                             Supply Candidate Roll Numbers / Ranges
                           </label>
                           <textarea
@@ -3070,24 +3070,24 @@ export default function RootExamsPage() {
                             placeholder="e.g. 23JK1A0501-23JK1A0520, 23CS001"
                             value={wizardSupplyRollsText}
                             onChange={(e) => setWizardSupplyRollsText(e.target.value)}
-                            className="w-full p-2 rounded-xl border border-[#3F4756] bg-[#1A1D24] font-mono text-[11px] text-[#F3F4F6] focus:outline-none focus:border-[#D4B483]"
+                            className="w-full p-2 rounded-xl border border-slate-300 bg-white font-mono text-[11px] text-slate-900 focus:outline-none focus:border-[#D4B483]"
                           />
                         </div>
                       )}
                     </div>
 
                     {/* Room Mode */}
-                    <div className="p-3.5 rounded-2xl bg-[#111318] border border-[#2E333D] space-y-2.5">
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-[#F3F4F6]">Room Selection Mode</span>
-                        <div className="inline-flex rounded-xl border border-[#2E333D] bg-[#1A1D24] p-0.5 text-[11px]">
+                        <span className="font-bold text-slate-900">Room Selection Mode</span>
+                        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-[11px]">
                           <button
                             type="button"
                             onClick={() => setWizardRoomMode("auto")}
                             className={`px-2.5 py-1 rounded-lg font-semibold transition whitespace-nowrap ${
                               wizardRoomMode === "auto"
-                                ? "bg-[#1C2D27] text-[#86EFAC]"
-                                : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "text-slate-600 hover:text-slate-900"
                             }`}
                           >
                             Auto-Pick Needed Rooms
@@ -3097,8 +3097,8 @@ export default function RootExamsPage() {
                             onClick={() => setWizardRoomMode("specific")}
                             className={`px-2.5 py-1 rounded-lg font-semibold transition whitespace-nowrap ${
                               wizardRoomMode === "specific"
-                                ? "bg-[#232730] text-[#D4B483]"
-                                : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                                ? "bg-slate-100 text-amber-700"
+                                : "text-slate-600 hover:text-slate-900"
                             }`}
                           >
                             Select Specific Rooms
@@ -3107,45 +3107,45 @@ export default function RootExamsPage() {
                       </div>
 
                       {wizardRoomMode === "auto" ? (
-                        <div className="p-3 rounded-xl bg-[#1A1D24] border border-[#2E333D] space-y-1.5 text-[11px]">
+                        <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-1.5 text-[11px]">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[#86EFAC] font-semibold">
+                            <span className="text-emerald-700 font-semibold">
                               {wizardSlotLoading
                                 ? "Checking slot room availability..."
                                 : `${freeRooms.length} free room(s) available on ${wizardDate} (${wizardSession})`}
                             </span>
-                            <span className="text-[#9CA3AF] font-mono whitespace-nowrap">
+                            <span className="text-slate-600 font-mono whitespace-nowrap">
                               {defaultCapPerRoom}/room ({wizardExamType})
                               {estimatedStudents > 0 ? ` • ~${estimatedStudents} students` : ""}
                             </span>
                           </div>
                           {autoPickedRooms.length > 0 ? (
-                            <p className="text-[#D4B483]">
+                            <p className="text-amber-700">
                               Will auto-pick {autoPickedRooms.length} room(s):{" "}
                               <span className="font-mono font-bold">
                                 {autoPickedRooms.map((r) => `Room ${r.room_number}`).join(", ")}
                               </span>
                               {busyRooms.length > 0 && (
-                                <span className="text-[#9CA3AF]">
+                                <span className="text-slate-600">
                                   {" "}(skipping {busyRooms.length} occupied room(s))
                                 </span>
                               )}
                             </p>
                           ) : (
-                            <p className="text-[#FCD34D]">No rooms available yet.</p>
+                            <p className="text-amber-700">No rooms available yet.</p>
                           )}
                         </div>
                       ) : (
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            <span className="text-[#9CA3AF]">
+                            <span className="text-slate-600">
                               {wizardSelectedRoomIds.length} of {rooms.length} hall(s) selected
                             </span>
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => setWizardSelectedRoomIds(rooms.map((r) => r.id))}
-                                className="text-[#D4B483] hover:underline font-semibold whitespace-nowrap"
+                                className="text-amber-700 hover:underline font-semibold whitespace-nowrap"
                               >
                                 Select All
                               </button>
@@ -3153,7 +3153,7 @@ export default function RootExamsPage() {
                               <button
                                 type="button"
                                 onClick={() => setWizardSelectedRoomIds([])}
-                                className="text-[#9CA3AF] hover:underline whitespace-nowrap"
+                                className="text-slate-600 hover:underline whitespace-nowrap"
                               >
                                 Clear
                               </button>
@@ -3169,8 +3169,8 @@ export default function RootExamsPage() {
                                   key={rm.id}
                                   className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border cursor-pointer text-[11px] transition min-w-0 ${
                                     checked
-                                      ? "bg-[#232730] border-[#D4B483] text-[#F3F4F6] font-bold"
-                                      : "bg-[#1A1D24] border-[#2E333D] text-[#9CA3AF] hover:bg-[#232730]"
+                                      ? "bg-slate-100 border-[#D4B483] text-slate-900 font-bold"
+                                      : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
                                   }`}
                                 >
                                   <span className="flex items-center gap-1.5 min-w-0">
@@ -3178,7 +3178,7 @@ export default function RootExamsPage() {
                                       type="checkbox"
                                       checked={checked}
                                       onChange={() => toggleWizardRoom(rm.id)}
-                                      className="rounded border-[#3F4756] shrink-0"
+                                      className="rounded border-slate-300 shrink-0"
                                     />
                                     <span className="truncate">Room {rm.room_number}</span>
                                   </span>
@@ -3194,12 +3194,12 @@ export default function RootExamsPage() {
                     </div>
 
                     {/* Invigilator Toggle */}
-                    <label className="p-3 rounded-2xl bg-[#111318] border border-[#2E333D] flex items-center justify-between gap-3 cursor-pointer">
+                    <label className="p-3 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-3 cursor-pointer">
                       <div className="min-w-0">
-                        <span className="font-bold text-[#F3F4F6] block">
+                        <span className="font-bold text-slate-900 block">
                           Auto-assign conflict-free invigilators
                         </span>
-                        <span className="text-[11px] text-[#9CA3AF]">
+                        <span className="text-[11px] text-slate-600">
                           Assigns available faculty who do not teach the scheduled subject(s)
                         </span>
                       </div>
@@ -3207,12 +3207,12 @@ export default function RootExamsPage() {
                         type="checkbox"
                         checked={wizardAutoAssignInvig}
                         onChange={(e) => setWizardAutoAssignInvig(e.target.checked)}
-                        className="h-4 w-4 rounded border-[#3F4756] shrink-0"
+                        className="h-4 w-4 rounded border-slate-300 shrink-0"
                       />
                     </label>
                   </div>
 
-                  <div className="px-6 py-4 sm:px-7 border-t border-[#2E333D] flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 shrink-0 bg-[#1A1D24]/60">
+                  <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 shrink-0 bg-white/60">
                     <button
                       type="button"
                       onClick={() => setIsWizardOpen(false)}
@@ -3252,17 +3252,23 @@ export default function RootExamsPage() {
         title="Bulk Import Examinations"
         entityLabel="examinations"
         columnsText="subject_code, subject_name, exam_date, session, start_time, end_time, exam_type, exam_subdivision, semester, academic_year, department, rooms, invigilators, roll_numbers, status"
-        requiredHint="Required: subject_code (or exam_number), subject_name, and exam_date. Add department + rooms (e.g. 001,002 or AUTO) to automatically allocate seating & conflict-free invigilators right after upload."
+        requiredHint="Required: subject_code (or exam_number), subject_name, and exam_date — OR upload a JNTUA ExamCenterReference SEM Excel (.xlsx) directly."
         attributes={EXAM_IMPORT_ATTRIBUTES}
         jsonWrapperKeys={EXAM_JSON_WRAPPER_KEYS}
         defaultShowOptional={true}
-        highlightBanner="Auto-Allocation Enabled: Include 'department' and 'rooms' (e.g. 001,002 or AUTO to auto-pick free rooms) — and optional 'invigilators' — in your file to automatically schedule seating & conflict-free invigilators immediately on upload."
+        highlightBanner="SEM Excel & Auto-Allocation Enabled: Upload a JNTUA ExamCenterReference (.xlsx) SEM sheet or standard timetable file to automatically enroll candidates, select free halls, and allocate seating with conflict-free invigilators."
         onPreflight={(file) => api.exams.validateImportFile(file)}
         onUpload={(file, options) =>
           api.exams.importFile(file, {
             autoAllocate: options?.autoAllocate ?? true,
+            rooms: options?.rooms,
           })
         }
+        roomsInputConfig={{
+          label: "Room Numbers for Auto-Allocation (Optional)",
+          placeholder: "e.g. 001, 002, 101 (leave blank for automatic free rooms)",
+          hint: "Enter comma-separated hall numbers to allocate strictly into those rooms, or leave blank to auto-select free rooms.",
+        }}
         automationOption={{
           enabledByDefault: true,
           title: "Run Exam Automation on Proceed",

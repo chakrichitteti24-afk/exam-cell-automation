@@ -225,14 +225,14 @@ export default function RootReportsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-black tracking-tight text-[#F3F4F6]">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900">
               Reports &amp; Official Printouts
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756] shadow-2xs whitespace-nowrap shrink-0">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-amber-700 border border-slate-300 shadow-2xs whitespace-nowrap shrink-0">
               Live Database
             </span>
           </div>
-          <p className="text-xs text-[#9CA3AF] mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             Generate and print authentic examination hall door notices, 2D visual seating grids, student desk slips, and invigilator duty rosters.
           </p>
         </div>
@@ -246,9 +246,9 @@ export default function RootReportsPage() {
               className="apple-btn-secondary h-10 flex items-center justify-center gap-2 px-4 rounded-2xl text-xs font-semibold shadow-sm transition touch-target w-full sm:w-auto whitespace-nowrap disabled:opacity-50"
             >
               {isBatchLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#D4B483] shrink-0" />
+                <Loader2 className="h-4 w-4 animate-spin text-amber-700 shrink-0" />
               ) : (
-                <Printer className="h-4 w-4 text-[#D4B483] shrink-0" />
+                <Printer className="h-4 w-4 text-amber-700 shrink-0" />
               )}
               <span>{isBatchLoading ? "Preparing Batch..." : "Print All Allocated Rooms"}</span>
             </button>
@@ -266,13 +266,13 @@ export default function RootReportsPage() {
       {/* Selectors Bar */}
       <div className="flex flex-col md:flex-row md:items-end gap-4 apple-glass-card p-4 sm:p-5 rounded-3xl print:hidden">
         <div className="w-full md:flex-1 min-w-0">
-          <label className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-tight block mb-1.5">
+          <label className="text-[11px] font-bold text-slate-600 uppercase tracking-tight block mb-1.5">
             Select Examination
           </label>
           <select
             value={selectedExamId || ""}
             onChange={(e) => setSelectedExamId(Number(e.target.value))}
-            className="w-full h-9 px-3.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
+            className="w-full h-9 px-3.5 rounded-2xl border border-slate-200 bg-white backdrop-blur-md text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
           >
             {exams.map((ex) => (
               <option key={ex.id} value={ex.id}>
@@ -284,7 +284,7 @@ export default function RootReportsPage() {
 
         {activeReport !== "INVIGILATOR" && (
           <div className="w-full md:w-auto shrink-0">
-            <label className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-tight block mb-1.5">
+            <label className="text-[11px] font-bold text-slate-600 uppercase tracking-tight block mb-1.5">
               Select Room / Hall (← / → keys)
             </label>
             <div className="flex items-center gap-1.5">
@@ -294,14 +294,14 @@ export default function RootReportsPage() {
                 disabled={currentRoomIdx <= 0}
                 aria-label="Previous Room"
                 title="Previous Room (Left Arrow)"
-                className="h-9 w-9 flex items-center justify-center rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition shrink-0"
+                className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:border-[#D4B483] disabled:opacity-35 transition shrink-0"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <select
                 value={selectedRoomId || ""}
                 onChange={(e) => setSelectedRoomId(Number(e.target.value))}
-                className="w-full md:w-auto h-9 px-3.5 rounded-2xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-md text-xs font-semibold text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition min-w-0"
+                className="w-full md:w-auto h-9 px-3.5 rounded-2xl border border-slate-200 bg-white backdrop-blur-md text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition min-w-0"
               >
                 {rooms.map((rm) => (
                   <option key={rm.id} value={rm.id}>
@@ -315,7 +315,7 @@ export default function RootReportsPage() {
                 disabled={currentRoomIdx < 0 || currentRoomIdx >= rooms.length - 1}
                 aria-label="Next Room"
                 title="Next Room (Right Arrow)"
-                className="h-9 w-9 flex items-center justify-center rounded-xl border border-[#2E333D] bg-[#1A1D24] text-[#9CA3AF] hover:text-[#F3F4F6] hover:border-[#D4B483] disabled:opacity-35 transition shrink-0"
+                className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:border-[#D4B483] disabled:opacity-35 transition shrink-0"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -326,7 +326,7 @@ export default function RootReportsPage() {
 
       {/* Report Selection Apple Segmented Control */}
       <div className="flex items-center overflow-x-auto no-scrollbar print:hidden py-1">
-        <div className="apple-segmented-group p-1 rounded-2xl border border-[#2E333D] bg-[#232730]">
+        <div className="apple-segmented-group p-1 rounded-2xl border border-slate-200 bg-slate-100">
           <button
             onClick={() => setActiveReport("ROOM")}
             className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
@@ -371,18 +371,18 @@ export default function RootReportsPage() {
       </div>
 
       {/* Printable Sheet Canvas */}
-      <div className={`rounded-3xl border border-[#2E333D] apple-glass-card p-5 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white ${isBatchPrinting ? "print:hidden" : ""}`}>
+      <div className={`rounded-3xl border border-slate-200 apple-glass-card p-5 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white ${isBatchPrinting ? "print:hidden" : ""}`}>
         {activeReport === "ROOM" && (
           <div className="space-y-6">
             {/* Academic Header for Door Notice */}
             <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">
-              <h2 className="text-lg font-black tracking-wide uppercase text-[#F3F4F6]">
+              <h2 className="text-lg font-black tracking-wide uppercase text-slate-900">
                 {doorNotice?.institution_name || "Gokula Krishna College of Engineering"}
               </h2>
-              <p className="text-xs font-bold text-[#9CA3AF]">
+              <p className="text-xs font-bold text-slate-600">
                 OFFICE OF THE CONTROLLER OF EXAMINATIONS
               </p>
-              <h3 className="text-sm font-extrabold text-[#D4B483] mt-2 uppercase">
+              <h3 className="text-sm font-extrabold text-amber-700 mt-2 uppercase">
                 {(() => {
                   const selectedExam = exams.find((e) => e.id === selectedExamId);
                   const type = doorNotice?.exam_type || selectedExam?.exam_type;
@@ -408,7 +408,7 @@ export default function RootReportsPage() {
                   return "Mid Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
                 })()}
               </h3>
-              <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-[#9CA3AF] pt-2 font-mono">
+              <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-600 pt-2 font-mono">
                 <span><strong>Subject:</strong> {doorNotice?.subject_code} - {doorNotice?.subject_name}</span>
                 <span><strong>Date:</strong> {doorNotice?.exam_date}</span>
                 <span><strong>Session:</strong> {doorNotice?.time_slot}</span>
@@ -420,42 +420,42 @@ export default function RootReportsPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[600px] text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b-2 border-[#2E333D] bg-[#232730] font-bold text-[#F3F4F6]">
-                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Bench No</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Seat</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Roll Number</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D]">Student Name</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D] whitespace-nowrap">Branch</th>
-                    <th className="py-2.5 px-3 border border-[#2E333D] text-center whitespace-nowrap">Invigilator Sign</th>
+                  <tr className="border-b-2 border-slate-200 bg-slate-100 font-bold text-slate-900">
+                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Bench No</th>
+                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Seat</th>
+                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Roll Number</th>
+                    <th className="py-2.5 px-3 border border-slate-200">Student Name</th>
+                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Branch</th>
+                    <th className="py-2.5 px-3 border border-slate-200 text-center whitespace-nowrap">Invigilator Sign</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2E333D]">
                   {doorNotice && doorNotice.students.length > 0 ? (
                     doorNotice.students.map((st, i) => (
-                      <tr key={i} className="hover:bg-[#111318]">
-                        <td className="py-2 px-3 border border-[#2E333D] font-bold text-[#F3F4F6] whitespace-nowrap">
+                      <tr key={i} className="hover:bg-white">
+                        <td className="py-2 px-3 border border-slate-200 font-bold text-slate-900 whitespace-nowrap">
                           Bench {String(st.bench_number).padStart(2, "0")}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] font-mono whitespace-nowrap">
+                        <td className="py-2 px-3 border border-slate-200 font-mono whitespace-nowrap">
                           Seat {String(st.seat_number).padStart(2, "0")}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] font-mono font-bold text-[#F3F4F6] whitespace-nowrap">
+                        <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
                           {st.roll_number}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D]">
+                        <td className="py-2 px-3 border border-slate-200">
                           {st.name}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] font-semibold text-[#D4B483] whitespace-nowrap">
+                        <td className="py-2 px-3 border border-slate-200 font-semibold text-amber-700 whitespace-nowrap">
                           {st.department}
                         </td>
-                        <td className="py-2 px-3 border border-[#2E333D] text-center text-[#4B5563] whitespace-nowrap">
+                        <td className="py-2 px-3 border border-slate-200 text-center text-[#4B5563] whitespace-nowrap">
                           ___________
                         </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-[#6B7280]">
+                      <td colSpan={6} className="py-8 text-center text-slate-500">
                         No candidates allocated to this examination room yet. Run the Seating Engine first.
                       </td>
                     </tr>
@@ -465,7 +465,7 @@ export default function RootReportsPage() {
             </div>
 
             {/* Signature Block */}
-            <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 justify-items-center text-xs text-[#9CA3AF]">
+            <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 justify-items-center text-xs text-slate-600">
               <div className="text-center w-48">
                 <div className="h-10"></div>
                 <div className="font-bold border-t border-slate-400 pt-1">Invigilator Signature</div>
@@ -487,7 +487,7 @@ export default function RootReportsPage() {
         {activeReport === "GRID" && (
           <div>
             {isLoadingGrid ? (
-              <div className="py-16 text-center text-xs text-[#9CA3AF] space-y-2">
+              <div className="py-16 text-center text-xs text-slate-600 space-y-2">
                 <div className="inline-block h-6 w-6 rounded-full border-2 border-[#D4B483] border-t-transparent animate-spin" />
                 <p>Loading 2D Seating Layout for Room {rooms.find((r) => r.id === selectedRoomId)?.room_number}...</p>
               </div>
@@ -509,11 +509,11 @@ export default function RootReportsPage() {
                 subjectName={exams.find((e) => e.id === selectedExamId)?.subject_name}
               />
             ) : (
-              <div className="py-16 text-center text-xs text-[#6B7280] space-y-2">
-                <div className="text-sm font-bold text-[#F3F4F6]">
+              <div className="py-16 text-center text-xs text-slate-500 space-y-2">
+                <div className="text-sm font-bold text-slate-900">
                   No Active Seating Allocation Found
                 </div>
-                <p className="max-w-md mx-auto text-[#9CA3AF]">
+                <p className="max-w-md mx-auto text-slate-600">
                   Room {rooms.find((r) => r.id === selectedRoomId)?.room_number || "---"} has no candidate allotments for this exam session.
                   Execute the Seating Engine in the Allocation portal first to allot candidates.
                 </p>
@@ -525,19 +525,19 @@ export default function RootReportsPage() {
         {activeReport === "INVIGILATOR" && (
           <div className="space-y-6">
             <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">
-              <h2 className="text-lg font-black uppercase text-[#F3F4F6]">
+              <h2 className="text-lg font-black uppercase text-slate-900">
                 Gokula Krishna College of Engineering
               </h2>
-              <h3 className="text-sm font-extrabold text-[#D4B483]">
+              <h3 className="text-sm font-extrabold text-amber-700">
                 DAILY INVIGILATION DUTY ROSTER
               </h3>
-              <p className="text-xs text-[#9CA3AF] font-mono">End Semester Examinations</p>
+              <p className="text-xs text-slate-600 font-mono">End Semester Examinations</p>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full min-w-[550px] text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-[#232730] font-bold border-b border-[#2E333D]">
+                  <tr className="bg-slate-100 font-bold border-b border-slate-200">
                     <th className="p-3">Faculty Name</th>
                     <th className="p-3 whitespace-nowrap">Employee ID</th>
                     <th className="p-3 whitespace-nowrap">Department</th>
@@ -548,10 +548,10 @@ export default function RootReportsPage() {
                 <tbody className="divide-y divide-[#2E333D]">
                   {invigilators.map((inv) => (
                     <tr key={inv.id}>
-                      <td className="p-3 font-bold text-[#F3F4F6]">{inv.name}</td>
+                      <td className="p-3 font-bold text-slate-900">{inv.name}</td>
                       <td className="p-3 font-mono whitespace-nowrap">{inv.faculty_id}</td>
                       <td className="p-3 whitespace-nowrap">{inv.department_code || "---"}</td>
-                      <td className="p-3 font-bold text-[#D4B483] whitespace-nowrap">
+                      <td className="p-3 font-bold text-amber-700 whitespace-nowrap">
                         {inv.assigned_room ? inv.assigned_room : "---"}
                       </td>
                       <td className="p-3 text-[#4B5563] text-center whitespace-nowrap">___________</td>
@@ -566,7 +566,7 @@ export default function RootReportsPage() {
         {activeReport === "DESK_SLIPS" && (
           <div className="space-y-6">
             <div className="text-center pb-2">
-              <h3 className="text-sm font-bold text-[#F3F4F6]">
+              <h3 className="text-sm font-bold text-slate-900">
                 Student Desk Slip Labels — Printable Grid {doorNotice?.room_number ? `(Room ${doorNotice.room_number})` : ""}
               </h3>
             </div>
@@ -576,26 +576,26 @@ export default function RootReportsPage() {
                 doorNotice.students.map((st, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl border border-[#2E333D] bg-[#1A1D24] backdrop-blur-xl hover:border-[#D4B483] shadow-2xs space-y-1 text-center break-inside-avoid print:break-inside-avoid print:bg-white min-w-0 flex flex-col justify-between"
+                    className="p-3 rounded-xl border border-slate-200 bg-white backdrop-blur-xl hover:border-[#D4B483] shadow-2xs space-y-1 text-center break-inside-avoid print:break-inside-avoid print:bg-white min-w-0 flex flex-col justify-between"
                   >
-                    <div className="text-[10px] font-bold text-[#6B7280]">
+                    <div className="text-[10px] font-bold text-slate-500">
                       GKCE EXAM CELL
                     </div>
-                    <div className="text-sm font-extrabold text-[#D4B483]">
+                    <div className="text-sm font-extrabold text-amber-700">
                       Room {doorNotice.room_number} • Bench {st.bench_number}
                     </div>
-                    <div className="font-bold text-[#F3F4F6]">Authorized Pass</div>
-                    <div className="font-mono font-bold text-[#F3F4F6] text-xs">
+                    <div className="font-bold text-slate-900">Authorized Pass</div>
+                    <div className="font-mono font-bold text-slate-900 text-xs">
                       {st.roll_number} ({st.department})
                     </div>
-                    <div className="text-[11px] font-medium text-[#9CA3AF] truncate">
+                    <div className="text-[11px] font-medium text-slate-600 truncate">
                       {st.name}
                     </div>
-                    <div className="text-[10px] text-[#9CA3AF] font-mono">Seat 0{st.seat_number}</div>
+                    <div className="text-[10px] text-slate-600 font-mono">Seat 0{st.seat_number}</div>
                   </div>
                 ))
               ) : (
-                <div className="col-span-full p-8 text-center text-[#6B7280] text-xs">
+                <div className="col-span-full p-8 text-center text-slate-500 text-xs">
                   No desk slips to display.
                 </div>
               )}

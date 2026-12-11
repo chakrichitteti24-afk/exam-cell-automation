@@ -163,19 +163,19 @@ export default function InvigilatorDashboardPage() {
   };
 
   return (
-    <div className="space-y-6 text-[#F3F4F6]">
+    <div className="space-y-6 text-slate-900">
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               Invigilator Duty Desk
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] whitespace-nowrap">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
               Active Duty Session
             </span>
           </div>
-          <p className="text-xs text-[#9CA3AF] mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             Real-time examination room supervision, 32-bench layout verification, and live candidate attendance recording.
           </p>
         </div>
@@ -199,7 +199,7 @@ export default function InvigilatorDashboardPage() {
           subtitle={`Authorized Room ${duty?.room_number || "---"} · ${duty?.block || "---"}`}
           icon={<DoorOpen className="h-4 w-4" />}
           badge={
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-amber-700 border border-slate-300 whitespace-nowrap">
               <ShieldCheck className="h-3 w-3 shrink-0" /> Authorized Hall
             </span>
           }
@@ -207,28 +207,28 @@ export default function InvigilatorDashboardPage() {
           <div className="space-y-3 mt-1">
             <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-bold text-[#F3F4F6]">
+                <h3 className="text-base font-bold text-slate-900">
                   {duty ? `${duty.subject_name} (${duty.subject_code})` : "No Active Duty Scheduled"}
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Examination Session • GKCE
                 </p>
               </div>
               <div className="text-left sm:text-right shrink-0">
-                <span className="text-xl sm:text-2xl font-black text-[#D4B483] font-mono whitespace-nowrap">
+                <span className="text-xl sm:text-2xl font-black text-amber-700 font-mono whitespace-nowrap">
                   Room {duty?.room_number || "---"}
                 </span>
-                <span className="text-xs text-[#9CA3AF] font-semibold block">{duty?.block || "---"}</span>
+                <span className="text-xs text-slate-600 font-semibold block">{duty?.block || "---"}</span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#9CA3AF] pt-2 border-t border-white/[0.08]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600 pt-2 border-t border-slate-200">
               <div className="flex items-center gap-1.5 font-medium">
-                <Calendar className="h-3.5 w-3.5 text-[#D4B483]" />
+                <Calendar className="h-3.5 w-3.5 text-amber-700" />
                 <span>{duty?.exam_date || "N/A"}</span>
               </div>
               <div className="flex items-center gap-1.5 font-medium">
-                <Clock className="h-3.5 w-3.5 text-[#D4B483]" />
+                <Clock className="h-3.5 w-3.5 text-amber-700" />
                 <span>{duty?.time_slot || "N/A"}</span>
               </div>
             </div>
@@ -243,21 +243,21 @@ export default function InvigilatorDashboardPage() {
           subtitle="Live headcount"
           icon={<UserCheck className="h-4 w-4" />}
           badge={
-            <span className="text-[10px] font-bold text-[#86EFAC] bg-[#1C2D27] border border-[#3B5E52] px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
+            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
               {totalAllocated > 0 ? ((presentCount / totalAllocated) * 100).toFixed(0) : 100}%
             </span>
           }
         >
           <div className="mt-2">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-black text-[#F3F4F6] font-mono">{presentCount}</span>
-              <span className="text-xs font-mono font-bold text-[#9CA3AF]">/ {totalAllocated}</span>
+              <span className="text-3xl font-black text-slate-900 font-mono">{presentCount}</span>
+              <span className="text-xs font-mono font-bold text-slate-600">/ {totalAllocated}</span>
             </div>
             <div className="flex items-center justify-between text-xs mt-1">
-              <span className="text-[#86EFAC] font-bold font-mono">{presentCount} Present</span>
-              <span className="text-[#FDA4AF] font-bold font-mono">{absentCount} Absent</span>
+              <span className="text-emerald-700 font-bold font-mono">{presentCount} Present</span>
+              <span className="text-rose-700 font-bold font-mono">{absentCount} Absent</span>
             </div>
-            <div className="mt-2 w-full h-1.5 rounded-full bg-[#111318] overflow-hidden border border-[#2E333D]">
+            <div className="mt-2 w-full h-1.5 rounded-full bg-white overflow-hidden border border-slate-200">
               <div
                 className="h-1.5 rounded-full bg-[#D4B483] transition-all"
                 style={{ width: totalAllocated > 0 ? `${(presentCount / totalAllocated) * 100}%` : "100%" }}
@@ -274,16 +274,16 @@ export default function InvigilatorDashboardPage() {
           subtitle="Physical hall capacity"
           icon={<Users className="h-4 w-4" />}
           badge={
-            <span className="text-[10px] font-bold text-[#93C5FD] bg-[#1E293B] border border-[#475569] px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
+            <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-[#475569] px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
               32 Benches
             </span>
           }
         >
           <div className="mt-2">
-            <p className="text-3xl font-black text-[#F3F4F6] font-mono">
+            <p className="text-3xl font-black text-slate-900 font-mono">
               {totalCapacity} Seats
             </p>
-            <p className="text-[11px] text-[#9CA3AF] font-medium mt-1">
+            <p className="text-[11px] text-slate-600 font-medium mt-1">
               {isSem ? "1 candidate / bench (Sem Exam)" : "2 candidates / bench (Mid Exam)"}
             </p>
           </div>
@@ -291,23 +291,23 @@ export default function InvigilatorDashboardPage() {
       </BentoGrid>
 
       {/* Seating Arrangement Matrix */}
-      <div className="bg-[#1A1D24] border border-white/[0.08] rounded-2xl p-4 sm:p-7 shadow-lg space-y-4 sm:space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-lg space-y-4 sm:space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-[#F3F4F6]">
+            <h2 className="text-base font-bold text-slate-900">
               Room {duty?.room_number || "---"} Seating Layout &amp; Attendance Matrix
             </h2>
-            <p className="text-xs text-[#9CA3AF]">
+            <p className="text-xs text-slate-600">
               Click any candidate card to view hall ticket credentials, or click P/A to toggle attendance.
             </p>
           </div>
-          <span className="text-xs text-[#D4B483] font-medium font-mono shrink-0 sm:whitespace-nowrap">
+          <span className="text-xs text-amber-700 font-medium font-mono shrink-0 sm:whitespace-nowrap">
             Invigilator: {user?.name || "Faculty Supervisor"}
           </span>
         </div>
 
         {loading ? (
-          <div className="p-12 text-center text-xs text-[#9CA3AF]">
+          <div className="p-12 text-center text-xs text-slate-600">
             Loading assigned examination hall seating matrix...
           </div>
         ) : matrix ? (
@@ -317,7 +317,7 @@ export default function InvigilatorDashboardPage() {
             interactive={true}
           />
         ) : (
-          <div className="p-12 text-center text-xs text-[#9CA3AF]">
+          <div className="p-12 text-center text-xs text-slate-600">
             No active seating allocation found for this duty hall.
           </div>
         )}

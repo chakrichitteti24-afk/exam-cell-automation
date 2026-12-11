@@ -208,22 +208,22 @@ export function RootSidebar({
       {/* Sidebar Container */}
       <aside
         className={cn(
-          "fixed top-0 md:top-16 bottom-0 left-0 z-50 md:z-40 flex flex-col bg-[#14171D]/85 backdrop-blur-xl backdrop-saturate-150 border-r border-white/[0.08] md:bg-[#111318] md:backdrop-blur-none md:backdrop-saturate-100 md:border-[#2E333D] transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-2xl md:shadow-none print:hidden",
+          "fixed top-0 md:top-16 bottom-0 left-0 z-50 md:z-40 flex flex-col bg-white/95 backdrop-blur-xl backdrop-saturate-150 border-r border-slate-200 md:bg-white md:backdrop-blur-none md:backdrop-saturate-100 md:border-slate-200 transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-2xl md:shadow-none print:hidden",
           collapsed ? "w-64 md:w-20" : "w-72 md:w-64",
           isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         )}
       >
         {/* Mobile Drawer Header */}
-        <div className="flex md:hidden items-center justify-between gap-2 px-4 py-3 border-b border-white/[0.08] bg-white/[0.03]">
-          <div className="flex items-center gap-2.5 font-bold text-xs text-[#F3F4F6] uppercase tracking-wide min-w-0">
-            <div className="h-8 w-8 shrink-0 rounded-2xl bg-[#232730]/80 text-[#D4B483] border border-white/[0.1] flex items-center justify-center text-xs font-black shadow-xs">
+        <div className="flex md:hidden items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 bg-slate-50">
+          <div className="flex items-center gap-2.5 font-bold text-xs text-slate-900 uppercase tracking-wide min-w-0">
+            <div className="h-8 w-8 shrink-0 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-xs font-black shadow-xs">
               GK
             </div>
             <span className="truncate">Exam Cell Admin</span>
           </div>
           <button
             onClick={() => setIsMobileOpen(false)}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-white/[0.08] active:scale-95 transition shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 active:scale-95 transition shrink-0"
             aria-label="Close navigation"
           >
             <X className="h-5 w-5" />
@@ -233,12 +233,12 @@ export function RootSidebar({
         {/* Desktop Header / Collapse Toggle */}
         <div
           className={cn(
-            "hidden md:flex items-center py-3 border-b border-[#2E333D]",
+            "hidden md:flex items-center py-3 border-b border-slate-200",
             collapsed ? "justify-center px-2" : "justify-between px-4"
           )}
         >
           {!collapsed && (
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Navigation
             </span>
           )}
@@ -248,7 +248,7 @@ export function RootSidebar({
               onCollapsedChange(next);
               localStorage.setItem("sidebar_collapsed", String(next));
             }}
-            className="p-1.5 rounded-xl hover:bg-[#232730] text-[#9CA3AF] hover:text-[#F3F4F6] transition"
+            className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
@@ -261,12 +261,12 @@ export function RootSidebar({
           {NAV_SECTIONS.map((section, idx) => (
             <div key={section.category} className="space-y-1">
               {!collapsed && (
-                <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   {section.category}
                 </div>
               )}
               {collapsed && idx > 0 && (
-                <div className="my-1.5 border-t border-[#2E333D] mx-2" />
+                <div className="my-1.5 border-t border-slate-200 mx-2" />
               )}
               {section.items.map((item) => {
                 const Icon = item.icon;
@@ -294,16 +294,16 @@ export function RootSidebar({
                       "flex items-center rounded-2xl md:rounded-xl text-xs font-semibold transition-[background-color,color,border-color,transform] duration-200 group relative min-h-[44px] md:min-h-0",
                       collapsed ? "md:justify-center md:px-0 px-3.5 py-2.5 gap-3" : "gap-3 px-3.5 md:px-3 py-2.5",
                       isActive
-                        ? "bg-white/[0.1] md:bg-[#232730] text-[#D4B483] border border-white/[0.12] md:border-[#3F4756] shadow-xs"
-                        : "text-[#9CA3AF] hover:bg-white/[0.06] md:hover:bg-[#1A1D24] hover:text-[#F3F4F6] active:scale-[0.98]",
-                      item.highlight && !isActive && "border border-white/[0.08] md:border-[#3F4756]/60 bg-white/[0.05] md:bg-[#1A1D24] text-[#D4B483]"
+                        ? "bg-amber-50 text-amber-900 border border-amber-200 shadow-xs"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.98]",
+                      item.highlight && !isActive && "border border-slate-200 bg-slate-50 text-amber-700"
                     )}
                     title={item.label}
                   >
                     <Icon
                       className={cn(
                         "h-4 w-4 shrink-0 transition-transform group-hover:scale-105",
-                        isActive ? "text-[#D4B483]" : item.highlight ? "text-[#D4B483]" : "text-[#9CA3AF]"
+                        isActive ? "text-amber-700" : item.highlight ? "text-amber-600" : "text-slate-500"
                       )}
                     />
 
@@ -317,7 +317,7 @@ export function RootSidebar({
                         <span
                           className={cn(
                             "text-[10px] px-2 py-0.5 rounded-md font-mono font-bold tracking-tight shrink-0 whitespace-nowrap",
-                            isActive ? "bg-[#D4B483] text-[#111318]" : "bg-[#232730] text-[#D4B483] border border-[#3F4756]"
+                            isActive ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-700 border border-amber-200"
                           )}
                         >
                           ENGINE
@@ -332,17 +332,17 @@ export function RootSidebar({
         </div>
 
         {/* Footer info & Logout */}
-        <div className="p-3 border-t border-white/[0.08] md:border-[#2E333D] space-y-2">
+        <div className="p-3 border-t border-slate-200 space-y-2">
           {(!collapsed || isMobileOpen) && (
             <div className={cn(
-              "rounded-2xl md:rounded-xl bg-white/[0.04] md:bg-[#1A1D24] p-3 border border-white/[0.08] md:border-[#2E333D] text-[11px]",
+              "rounded-2xl md:rounded-xl bg-slate-50 p-3 border border-slate-200 text-[11px]",
               collapsed ? "md:hidden" : ""
             )}>
-              <div className="font-semibold text-[#F3F4F6] flex items-center gap-2">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-[#86EFAC] animate-pulse" />
+              <div className="font-semibold text-slate-900 flex items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
                 <span>Portal Live &amp; Online</span>
               </div>
-              <p className="text-[#9CA3AF] text-[10px] mt-0.5">
+              <p className="text-slate-500 text-[10px] mt-0.5">
                 Active Academic Session
               </p>
             </div>
@@ -351,7 +351,7 @@ export function RootSidebar({
           <button
             onClick={logout}
             className={cn(
-              "w-full flex items-center gap-2.5 min-h-[44px] md:min-h-0 py-2 rounded-2xl md:rounded-xl text-xs font-semibold text-[#FDA4AF] hover:bg-[#2D1A1E] hover:text-[#F87171] transition active:scale-98",
+              "w-full flex items-center gap-2.5 min-h-[44px] md:min-h-0 py-2 rounded-2xl md:rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition active:scale-98",
               collapsed ? "md:justify-center md:px-0 px-3.5" : "px-3.5 md:px-3"
             )}
             title="Log Out"

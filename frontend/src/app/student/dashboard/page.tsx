@@ -207,19 +207,19 @@ export default function StudentDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 print:hidden">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F3F4F6]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               My Exam Hall Pass
             </h1>
             {examCountdown && (
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border max-w-full sm:whitespace-nowrap ${
                   examCountdown.tone === "live"
-                    ? "bg-[#1C2D27] text-[#86EFAC] border-[#3B5E52]"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : examCountdown.tone === "soon"
-                    ? "bg-[#2E261B] text-[#FCD34D] border-[#6B5335]"
+                    ? "bg-amber-50 text-amber-700 border-amber-200"
                     : examCountdown.tone === "upcoming"
-                    ? "bg-[#1E293B] text-[#93C5FD] border-[#475569]"
-                    : "bg-[#232730] text-[#9CA3AF] border-white/[0.08]"
+                    ? "bg-blue-50 text-blue-700 border-[#475569]"
+                    : "bg-slate-100 text-slate-600 border-slate-200"
                 }`}
               >
                 <Clock className="h-3 w-3 shrink-0" />
@@ -227,7 +227,7 @@ export default function StudentDashboardPage() {
               </span>
             )}
           </div>
-          <p className="text-xs text-[#9CA3AF] mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             Your assigned exam room, bench, and seat location.
           </p>
         </div>
@@ -240,7 +240,7 @@ export default function StudentDashboardPage() {
                 onClick={handleDownloadIcs}
                 className="apple-btn-secondary flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
               >
-                <CalendarPlus className="h-4 w-4 text-[#D4B483] shrink-0" />
+                <CalendarPlus className="h-4 w-4 text-amber-700 shrink-0" />
                 <span>Add to Calendar</span>
               </button>
               <button
@@ -259,7 +259,7 @@ export default function StudentDashboardPage() {
       {/* Multi-Exam Switcher */}
       {allSlips.length > 1 && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 sm:p-2 rounded-2xl overflow-x-auto print:hidden" style={cardStyle}>
-          <span className="text-xs font-medium text-[#9CA3AF] px-2 shrink-0">Scheduled Exams:</span>
+          <span className="text-xs font-medium text-slate-600 px-2 shrink-0">Scheduled Exams:</span>
           <div className="apple-segmented-group p-1 w-full sm:w-auto overflow-x-auto no-scrollbar">
             {allSlips.map((s, idx) => (
               <button
@@ -279,7 +279,7 @@ export default function StudentDashboardPage() {
       {loading ? (
         <div className="p-16 text-center space-y-3 rounded-2xl" style={cardStyle}>
           <div className="h-7 w-7 animate-spin rounded-full border-2 border-t-transparent mx-auto" style={{ borderColor: champagneColor, borderTopColor: "transparent" }} />
-          <p className="text-xs text-[#9CA3AF]">
+          <p className="text-xs text-slate-600">
             Querying authenticated seating database for Candidate {candidateRoll}...
           </p>
         </div>
@@ -288,23 +288,23 @@ export default function StudentDashboardPage() {
           {/* Card 1: Unified Exam & Seat Hall Pass */}
           <div className="p-4 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
             {/* Exam Info Row */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3.5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-[#232730] text-[#D4B483] border border-[#3F4756]">
+                  <span className="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-slate-100 text-amber-700 border border-slate-300">
                     {deskSlip.subject_code}
                   </span>
-                  <h2 className="text-base sm:text-lg font-bold text-[#F3F4F6] truncate">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
                     {deskSlip.subject_name}
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-[#9CA3AF] mt-1.5">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 mt-1.5">
                   <span className="flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                    <Calendar className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                     {deskSlip.exam_date}
                   </span>
                   <span className="flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5 text-[#D4B483] shrink-0" />
+                    <Clock className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                     {deskSlip.time_slot}
                   </span>
                   <span>
@@ -313,7 +313,7 @@ export default function StudentDashboardPage() {
                 </div>
               </div>
 
-              <span className="self-start sm:self-auto text-xs font-mono text-[#D4B483] shrink-0">
+              <span className="self-start sm:self-auto text-xs font-mono text-amber-700 shrink-0">
                 Row {myRow} · Column {myCol}
               </span>
             </div>
@@ -335,14 +335,14 @@ export default function StudentDashboardPage() {
                       border: isYou ? "1px solid #D4B483" : "1px solid rgba(255, 255, 255, 0.08)",
                     }}
                   >
-                    <span className="text-[10px] font-bold uppercase tracking-wider block text-[#9CA3AF]">{label}</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider block text-slate-600">{label}</span>
                     <div
                       className="text-xl sm:text-2xl font-bold font-mono my-0.5"
                       style={{ color: isYou ? champagneColor : "#F3F4F6" }}
                     >
                       {value}
                     </div>
-                    <span className="text-[10px] text-[#9CA3AF]">{sub}</span>
+                    <span className="text-[10px] text-slate-600">{sub}</span>
                   </div>
                 ))}
               </div>
@@ -354,7 +354,7 @@ export default function StudentDashboardPage() {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={qrDataUrl} alt={`QR Pass for ${candidateRoll}`} className="h-20 w-20 object-contain rounded" />
-                  <span className="text-[10px] font-mono text-[#9CA3AF]">Entry QR</span>
+                  <span className="text-[10px] font-mono text-slate-600">Entry QR</span>
                 </div>
               )}
             </div>
@@ -363,38 +363,38 @@ export default function StudentDashboardPage() {
           {/* Card 2: 2D Visual Seating Grid */}
           <div className="p-4 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
             {/* Floorplan Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <MapPin className="h-4 w-4 text-[#D4B483] shrink-0" />
+                <MapPin className="h-4 w-4 text-amber-700 shrink-0" />
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-[#F3F4F6] uppercase">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 uppercase">
                     Room {deskSlip.room_number} Seat Map ({deskSlip.block})
                   </h3>
-                  <p className="text-xs text-[#9CA3AF]">
-                    Your seat is at <strong className="text-[#D4B483]">Bench {String(deskSlip.bench_number).padStart(2, "0")} ({deskSlip.seat_number === 1 ? "Seat A" : "Seat B"})</strong> · Row {myRow}, Col {myCol}
+                  <p className="text-xs text-slate-600">
+                    Your seat is at <strong className="text-amber-700">Bench {String(deskSlip.bench_number).padStart(2, "0")} ({deskSlip.seat_number === 1 ? "Seat A" : "Seat B"})</strong> · Row {myRow}, Col {myCol}
                   </p>
                 </div>
               </div>
 
               {/* Legend */}
               <div className="flex flex-wrap items-center gap-2 text-[10px]">
-                <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#232730] border border-[#D4B483] text-[#D4B483] font-bold whitespace-nowrap">
+                <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-[#D4B483] text-amber-700 font-bold whitespace-nowrap">
                   <span className="h-2 w-2 rounded-full bg-[#D4B483] shrink-0" /> Your Seat
                 </span>
                 {isSem && (
-                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#15171C] border border-dashed border-[#22252D] text-[#6B7280] whitespace-nowrap">
+                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 border border-dashed border-[#22252D] text-slate-500 whitespace-nowrap">
                     Locked (Sem)
                   </span>
                 )}
-                <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1A1D24] border border-[#2E333D] text-[#9CA3AF] whitespace-nowrap">
+                <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-600 whitespace-nowrap">
                   Other Desks
                 </span>
               </div>
             </div>
 
             {/* Blackboard / Invigilator Podium Front Header */}
-            <div className="rounded-xl border border-[#2E333D] p-2.5 text-center bg-[#15171C]">
-              <div className="text-[11px] font-mono font-bold tracking-widest text-[#D4B483] uppercase">
+            <div className="rounded-xl border border-slate-200 p-2.5 text-center bg-slate-50">
+              <div className="text-[11px] font-mono font-bold tracking-widest text-amber-700 uppercase">
                 ▲ BLACKBOARD / INVIGILATOR DESK (FRONT) ▲
               </div>
             </div>
@@ -402,19 +402,19 @@ export default function StudentDashboardPage() {
             {/* 2D Grid */}
             <div className="w-full overflow-x-auto pb-2 no-scrollbar">
               <div className="min-w-[620px] space-y-2.5">
-                <div className="flex items-center gap-2 text-center text-[10px] font-mono text-[#6B7280]">
+                <div className="flex items-center gap-2 text-center text-[10px] font-mono text-slate-500">
                   <div className="w-8 shrink-0">ROW</div>
                   <div className="flex-1 grid grid-cols-4 gap-3">
-                    <div className="py-1 rounded bg-[#15171C] border border-[#2E333D]">Column 1</div>
-                    <div className="py-1 rounded bg-[#15171C] border border-[#2E333D]">Column 2</div>
-                    <div className="py-1 rounded bg-[#15171C] border border-[#2E333D]">Column 3</div>
-                    <div className="py-1 rounded bg-[#15171C] border border-[#2E333D]">Column 4</div>
+                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 1</div>
+                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 2</div>
+                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 3</div>
+                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 4</div>
                   </div>
                 </div>
 
                 {hallRows.map((rowNum) => (
                   <div key={rowNum} className="flex items-stretch gap-2">
-                    <div className="w-8 shrink-0 flex items-center justify-center font-mono text-[10px] text-[#6B7280] font-bold">
+                    <div className="w-8 shrink-0 flex items-center justify-center font-mono text-[10px] text-slate-500 font-bold">
                       R{rowNum}
                     </div>
 
@@ -438,7 +438,7 @@ export default function StudentDashboardPage() {
                               boxShadow: isMyBench ? "0 2px 10px rgba(212, 180, 131, 0.15)" : "none",
                             }}
                           >
-                            <div className="flex items-center justify-between text-[9px] font-mono pb-1 border-b border-[#2E333D]/60 text-[#6B7280]">
+                            <div className="flex items-center justify-between text-[9px] font-mono pb-1 border-b border-slate-200/60 text-slate-500">
                               <span style={{ color: isMyBench ? champagneColor : "#9CA3AF", fontWeight: isMyBench ? 700 : 500 }}>
                                 B-{String(benchNum).padStart(2, "0")}
                               </span>
@@ -463,7 +463,7 @@ export default function StudentDashboardPage() {
 
                               {isSem ? (
                                 <div
-                                  className="p-1 rounded-md text-center flex flex-col items-center justify-center border border-dashed border-[#22252D] bg-[#111318]"
+                                  className="p-1 rounded-md text-center flex flex-col items-center justify-center border border-dashed border-[#22252D] bg-white"
                                   title="Locked in Semester Single-Seater Mode"
                                 >
                                   <span className="text-[7.5px] uppercase font-mono text-[#4B5563]">
@@ -504,18 +504,18 @@ export default function StudentDashboardPage() {
             className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border"
             style={{ backgroundColor: "#2D1A1E", borderColor: "#7F1D1D" }}
           >
-            <Lock className="h-6 w-6 text-[#F87171]" />
+            <Lock className="h-6 w-6 text-rose-600" />
           </div>
 
           <div className="space-y-2 max-w-md mx-auto">
-            <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#2D1A1E] text-[#F87171] border border-[#7F1D1D]">
+            <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-50 text-rose-600 border border-rose-200">
               Seating Allotment Pending
             </span>
-            <h2 className="text-lg font-bold text-[#F3F4F6]">
+            <h2 className="text-lg font-bold text-slate-900">
               No Active Examination Seating Allocation
             </h2>
-            <p className="text-xs text-[#9CA3AF] leading-relaxed">
-              Candidate profile verified for <strong className="text-[#F3F4F6]">{candidateName}</strong> ({candidateRoll}).
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Candidate profile verified for <strong className="text-slate-900">{candidateName}</strong> ({candidateRoll}).
               Seating allocation has not been published yet by the Controller of Examinations.
             </p>
           </div>

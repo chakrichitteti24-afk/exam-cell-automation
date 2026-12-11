@@ -42,76 +42,76 @@ export const BRANCH_THEMES: Record<
 > = {
   CSE: {
     name: "Computer Science",
-    bg: "bg-[#1E293B]",
+    bg: "bg-blue-50",
     border: "border-[#475569] hover:border-[#93C5FD]",
-    text: "text-[#93C5FD]",
-    badge: "bg-[#1E293B] text-[#93C5FD] border border-[#475569]",
+    text: "text-blue-700",
+    badge: "bg-blue-50 text-blue-700 border border-[#475569]",
     dot: "bg-[#93C5FD]",
   },
   ECE: {
     name: "Electronics & Communication",
-    bg: "bg-[#1C2D27]",
-    border: "border-[#3B5E52] hover:border-[#86EFAC]",
-    text: "text-[#86EFAC]",
-    badge: "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]",
+    bg: "bg-emerald-50",
+    border: "border-emerald-200 hover:border-[#86EFAC]",
+    text: "text-emerald-700",
+    badge: "bg-emerald-50 text-emerald-700 border border-emerald-200",
     dot: "bg-[#86EFAC]",
   },
   EEE: {
     name: "Electrical & Electronics",
-    bg: "bg-[#2E261B]",
-    border: "border-[#6B5335] hover:border-[#FCD34D]",
-    text: "text-[#FCD34D]",
-    badge: "bg-[#2E261B] text-[#FCD34D] border border-[#6B5335]",
+    bg: "bg-amber-50",
+    border: "border-amber-200 hover:border-[#FCD34D]",
+    text: "text-amber-700",
+    badge: "bg-amber-50 text-amber-700 border border-amber-200",
     dot: "bg-[#FCD34D]",
   },
   MECH: {
     name: "Mechanical Engineering",
-    bg: "bg-[#2F1F21]",
-    border: "border-[#6E4247] hover:border-[#FDA4AF]",
-    text: "text-[#FDA4AF]",
-    badge: "bg-[#2F1F21] text-[#FDA4AF] border border-[#6E4247]",
+    bg: "bg-rose-50",
+    border: "border-rose-200 hover:border-[#FDA4AF]",
+    text: "text-rose-700",
+    badge: "bg-rose-50 text-rose-700 border border-rose-200",
     dot: "bg-[#FDA4AF]",
   },
   CIVIL: {
     name: "Civil Engineering",
-    bg: "bg-[#262130]",
-    border: "border-[#554869] hover:border-[#D8B4FE]",
-    text: "text-[#D8B4FE]",
-    badge: "bg-[#262130] text-[#D8B4FE] border border-[#554869]",
+    bg: "bg-violet-50",
+    border: "border-violet-200 hover:border-[#D8B4FE]",
+    text: "text-violet-700",
+    badge: "bg-violet-50 text-violet-700 border border-violet-200",
     dot: "bg-[#D8B4FE]",
   },
   "AI-DS": {
     name: "Artificial Intelligence & DS",
-    bg: "bg-[#1C2D27]",
-    border: "border-[#3B5E52] hover:border-[#86EFAC]",
-    text: "text-[#86EFAC]",
-    badge: "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]",
+    bg: "bg-emerald-50",
+    border: "border-emerald-200 hover:border-[#86EFAC]",
+    text: "text-emerald-700",
+    badge: "bg-emerald-50 text-emerald-700 border border-emerald-200",
     dot: "bg-[#86EFAC]",
   },
   "AI-ML": {
     name: "Artificial Intelligence & ML",
-    bg: "bg-[#1E293B]",
+    bg: "bg-blue-50",
     border: "border-[#475569] hover:border-[#93C5FD]",
-    text: "text-[#93C5FD]",
-    badge: "bg-[#1E293B] text-[#93C5FD] border border-[#475569]",
+    text: "text-blue-700",
+    badge: "bg-blue-50 text-blue-700 border border-[#475569]",
     dot: "bg-[#93C5FD]",
   },
   MBA: {
     name: "Master of Business Admin",
-    bg: "bg-[#232730]",
-    border: "border-[#3F4756] hover:border-[#D4B483]",
-    text: "text-[#D4B483]",
-    badge: "bg-[#232730] text-[#D4B483] border border-[#3F4756]",
+    bg: "bg-slate-100",
+    border: "border-slate-300 hover:border-[#D4B483]",
+    text: "text-amber-700",
+    badge: "bg-slate-100 text-amber-700 border border-slate-300",
     dot: "bg-[#D4B483]",
   },
 };
 
 const DEFAULT_BRANCH_THEME = {
   name: "General",
-  bg: "bg-[#1A1D24]",
-  border: "border-[#2E333D] hover:border-[#3F4756]",
-  text: "text-[#F3F4F6]",
-  badge: "bg-[#1A1D24] text-[#9CA3AF] border border-[#2E333D]",
+  bg: "bg-white",
+  border: "border-slate-200 hover:border-slate-300",
+  text: "text-slate-900",
+  badge: "bg-white text-slate-600 border border-slate-200",
   dot: "bg-[#9CA3AF]",
 };
 
@@ -216,17 +216,17 @@ const BenchRow = React.memo(function BenchRow({
             <div
               key={bench.benchNumber}
               className={cn(
-                "rounded-2xl md:rounded-xl bg-[#1A1D24]/90 md:bg-[#111318] border border-white/[0.08] md:border-[#2E333D] p-3 md:p-2 shadow-[0_4px_20px_rgba(0,0,0,0.28)] md:shadow-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#3F4756] flex flex-col justify-between min-h-[96px] md:min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md",
+                "rounded-2xl md:rounded-xl bg-white/90 md:bg-white border border-slate-200 md:border-slate-200 p-3 md:p-2 shadow-[0_4px_20px_rgba(0,0,0,0.28)] md:shadow-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-slate-300 flex flex-col justify-between min-h-[96px] md:min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md print:break-inside-avoid",
                 (filter.isSeat1Highlight || filter.isSeat2Highlight) &&
                   "border-[#D4B483] ring-1 ring-[#D4B483]/60 print:ring-0 print:border-slate-400"
               )}
             >
               {/* Bench Header */}
               <div className="flex items-center justify-between pb-1.5 border-b border-[#22252D] text-[10px] print:border-slate-300 print:pb-0.5">
-                <span className="font-mono font-bold text-[#9CA3AF] print:text-slate-900">
+                <span className="font-mono font-bold text-slate-600 print:text-slate-900">
                   Bench {bench.benchNumber}
                 </span>
-                <span className="text-[9px] text-[#6B7280] print:text-slate-600 font-semibold">
+                <span className="text-[9px] text-slate-500 print:text-slate-600 font-semibold">
                   Row {rowNumber}
                 </span>
               </div>
@@ -245,7 +245,7 @@ const BenchRow = React.memo(function BenchRow({
                       "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
                       seat1Theme.bg,
                       seat1Theme.border,
-                      filter.isSeat1Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
+                      filter.isSeat1Highlight && "ring-2 ring-[#D4B483] bg-amber-50 print:ring-0 print:bg-white",
                       isSeat1SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
                       isSeat1RecentlyUpdated && "ring-2 ring-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.35)] print:ring-0 print:shadow-none",
                       filter.seat1Dimmed && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
@@ -253,16 +253,16 @@ const BenchRow = React.memo(function BenchRow({
                     title={`${seat1.studentName} (${seat1.studentRoll}) - ${seat1.departmentCode}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9px] font-mono text-[#9CA3AF] shrink-0 print:text-slate-700 print:font-bold">Seat A</span>
+                      <span className="text-[9px] font-mono text-slate-600 shrink-0 print:text-slate-700 print:font-bold">Seat A</span>
                       <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat1Theme.badge)}>
                         {seat1.departmentCode}
                       </span>
                     </div>
-                    <div className="font-mono font-bold text-[11px] truncate text-[#F3F4F6] mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
+                    <div className="font-mono font-bold text-[11px] truncate text-slate-900 mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
                       {seat1.studentRoll}
                     </div>
                     <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
-                      <span className="truncate text-[#9CA3AF] flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat1.studentName}>
+                      <span className="truncate text-slate-600 flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat1.studentName}>
                         {seat1.studentName.split(" ")[0]}
                       </span>
                       <button
@@ -272,8 +272,8 @@ const BenchRow = React.memo(function BenchRow({
                         className={cn(
                           "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:hidden",
                           seat1.isPresent !== false
-                            ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
-                            : "bg-[#2F1F21] text-[#FDA4AF] border border-[#6E4247]",
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-rose-50 text-rose-700 border border-rose-200",
                           !interactive && "pointer-events-none"
                         )}
                         title="Toggle Attendance (Present/Absent)"
@@ -293,8 +293,8 @@ const BenchRow = React.memo(function BenchRow({
                     onClick={() => onSeatClick(bench, "A")}
                     onKeyDown={(e) => handleSeatKeyDown(e, bench, "A")}
                     className={cn(
-                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
-                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-[#D4B483]",
+                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-slate-50 flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
+                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-amber-700",
                       isSeat1RecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
                     )}
                   >
@@ -307,7 +307,7 @@ const BenchRow = React.memo(function BenchRow({
                   // Sem Exam: Seat B is Locked Buffer
                   <div
                     aria-label={`Bench ${bench.benchNumber} Seat B - Buffer Locked`}
-                    className="p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1.5"
+                    className="p-1.5 rounded-lg border border-dashed border-[#22252D] bg-slate-50 flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1.5"
                   >
                     <span className="text-[9px] font-mono font-semibold text-[#4B5563] print:text-slate-600 print:text-[8px]">
                       Seat B
@@ -327,7 +327,7 @@ const BenchRow = React.memo(function BenchRow({
                       "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
                       seat2Theme.bg,
                       seat2Theme.border,
-                      filter.isSeat2Highlight && "ring-2 ring-[#D4B483] bg-[#2E261B] print:ring-0 print:bg-white",
+                      filter.isSeat2Highlight && "ring-2 ring-[#D4B483] bg-amber-50 print:ring-0 print:bg-white",
                       isSeat2SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
                       isSeat2RecentlyUpdated && "ring-2 ring-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.35)] print:ring-0 print:shadow-none",
                       filter.seat2Dimmed && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
@@ -335,16 +335,16 @@ const BenchRow = React.memo(function BenchRow({
                     title={`${seat2.studentName} (${seat2.studentRoll}) - ${seat2.departmentCode}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9px] font-mono text-[#9CA3AF] shrink-0 print:text-slate-700 print:font-bold">Seat B</span>
+                      <span className="text-[9px] font-mono text-slate-600 shrink-0 print:text-slate-700 print:font-bold">Seat B</span>
                       <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat2Theme.badge)}>
                         {seat2.departmentCode}
                       </span>
                     </div>
-                    <div className="font-mono font-bold text-[11px] truncate text-[#F3F4F6] mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
+                    <div className="font-mono font-bold text-[11px] truncate text-slate-900 mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
                       {seat2.studentRoll}
                     </div>
                     <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
-                      <span className="truncate text-[#9CA3AF] flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat2.studentName}>
+                      <span className="truncate text-slate-600 flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat2.studentName}>
                         {seat2.studentName.split(" ")[0]}
                       </span>
                       <button
@@ -354,8 +354,8 @@ const BenchRow = React.memo(function BenchRow({
                         className={cn(
                           "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:hidden",
                           seat2.isPresent !== false
-                            ? "bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52]"
-                            : "bg-[#2F1F21] text-[#FDA4AF] border border-[#6E4247]",
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-rose-50 text-rose-700 border border-rose-200",
                           !interactive && "pointer-events-none"
                         )}
                         title="Toggle Attendance (Present/Absent)"
@@ -375,8 +375,8 @@ const BenchRow = React.memo(function BenchRow({
                     onClick={() => onSeatClick(bench, "B")}
                     onKeyDown={(e) => handleSeatKeyDown(e, bench, "B")}
                     className={cn(
-                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-[#15171C] flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
-                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-[#D4B483]",
+                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-slate-50 flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
+                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-amber-700",
                       isSeat2RecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
                     )}
                   >
@@ -844,8 +844,8 @@ function RoomSeatingGridInner({
   return (
     <div
       className={cn(
-        "space-y-5 text-[#F3F4F6]",
-        isFullscreen && "fixed inset-0 z-50 bg-[#111318] p-4 sm:p-8 overflow-y-auto"
+        "space-y-5 text-slate-900",
+        isFullscreen && "fixed inset-0 z-50 bg-white p-4 sm:p-8 overflow-y-auto"
       )}
     >
       {/* ── Official Print Header ── */}
@@ -895,41 +895,41 @@ function RoomSeatingGridInner({
       </div>
 
       {/* ── Room Overview & Control Bar ── */}
-      <div className="bg-[#1A1D24] border border-[#2E333D] p-5 rounded-2xl shadow-md print:hidden space-y-4">
+      <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-md print:hidden space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 rounded-xl bg-[#232730] text-[#D4B483] border border-[#3F4756] text-xs font-bold uppercase">
+              <span className="px-3 py-1 rounded-xl bg-slate-100 text-amber-700 border border-slate-300 text-xs font-bold uppercase">
                 Room {matrix.roomNumber}
               </span>
-              <span className="text-[#9CA3AF] text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-[#111318] border border-[#2E333D]">
+              <span className="text-slate-600 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-white border border-slate-200">
                 {matrix.block && matrix.block.length <= 2 ? `Block ${matrix.block}` : matrix.block}
               </span>
               <span
                 className={cn(
                   "px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap",
                   isSemExam
-                    ? "bg-[#262130] text-[#D8B4FE] border-[#554869]"
-                    : "bg-[#1E293B] text-[#93C5FD] border-[#475569]"
+                    ? "bg-violet-50 text-violet-700 border-violet-200"
+                    : "bg-blue-50 text-blue-700 border-[#475569]"
                 )}
               >
                 {isSemExam
                   ? `Semester Mode • 1 Student/Bench (${maxCapacity} Capacity)`
                   : `Mid Exam Mode • ${seatsPerBench} Students/Bench (${maxCapacity} Capacity)`}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1C2D27] text-[#86EFAC] border border-[#3B5E52] inline-flex items-center gap-1 whitespace-nowrap">
-                <CheckCircle2 className="h-3 w-3 text-[#86EFAC] shrink-0" />
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 whitespace-nowrap">
+                <CheckCircle2 className="h-3 w-3 text-emerald-700 shrink-0" />
                 {sameBranchCount === 0 ? "100% Collision-Free Mixing" : `${sameBranchCount} Branch Collisions`}
               </span>
             </div>
 
-            <h2 className="text-xl font-bold mt-2 text-[#F3F4F6] tracking-tight flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-bold mt-2 text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
               <span>2D Seating Layout (BookMyShow Style Grid)</span>
-              <span className="text-xs px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756] font-mono whitespace-nowrap">
+              <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-amber-700 border border-slate-300 font-mono whitespace-nowrap">
                 {totalBenches} Benches · {gridCols}×{gridRowCount} Grid
               </span>
             </h2>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               {isSemExam
                 ? `Strict Exam Spacing • Seat A Active, Seat B Locked • ${totalOccupied}/${maxCapacity} Assigned`
                 : `Anti-Copying Cross-Branch Mixing • Both Seat A & B Active • ${totalOccupied}/${maxCapacity} Assigned`}
@@ -941,23 +941,23 @@ function RoomSeatingGridInner({
             <button
               type="button"
               onClick={handleExportCSV}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#F3F4F6] border border-[#3F4756] text-xs font-semibold transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-slate-900 border border-slate-300 text-xs font-semibold transition whitespace-nowrap"
             >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-[#86EFAC] shrink-0" />
+              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
               <span>Export CSV</span>
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#F3F4F6] border border-[#3F4756] text-xs font-semibold transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-slate-900 border border-slate-300 text-xs font-semibold transition whitespace-nowrap"
             >
-              <Printer className="h-3.5 w-3.5 text-[#93C5FD] shrink-0" />
+              <Printer className="h-3.5 w-3.5 text-blue-700 shrink-0" />
               <span>Print Chart</span>
             </button>
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
-              className="p-2 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-[#9CA3AF] hover:text-[#F3F4F6] border border-[#3F4756] transition shrink-0"
+              className="p-2 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-slate-600 hover:text-slate-900 border border-slate-300 transition shrink-0"
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Radar"}
             >
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
@@ -967,18 +967,18 @@ function RoomSeatingGridInner({
 
         {/* Swap Mode Notification Banner */}
         {allowManualOverride && (
-          <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-xs flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <ArrowLeftRight className="h-4 w-4 text-[#D4B483] shrink-0" />
+              <ArrowLeftRight className="h-4 w-4 text-amber-700 shrink-0" />
               {swapSourceSeat ? (
                 <span>
-                  <strong className="text-[#D4B483]">Swap Mode Active:</strong> Selected{" "}
+                  <strong className="text-amber-700">Swap Mode Active:</strong> Selected{" "}
                   <strong>{swapSourceSeat.studentRoll}</strong> ({swapSourceSeat.departmentCode}, Bench {swapSourceSeat.benchNumber}-{swapSourceSeat.seatPosition}).{" "}
-                  <span className="text-[#9CA3AF]">Click any target seat to complete swap.</span>
+                  <span className="text-slate-600">Click any target seat to complete swap.</span>
                 </span>
               ) : (
-                <span className="text-[#9CA3AF]">
-                  <strong className="text-[#F3F4F6]">Manual Override:</strong> Click any occupied seat to pick it up, then click a target seat to swap or relocate students.
+                <span className="text-slate-600">
+                  <strong className="text-slate-900">Manual Override:</strong> Click any occupied seat to pick it up, then click a target seat to swap or relocate students.
                 </span>
               )}
             </div>
@@ -986,7 +986,7 @@ function RoomSeatingGridInner({
               <button
                 type="button"
                 onClick={() => setSwapSourceSeat(null)}
-                className="px-2.5 py-1 rounded-lg bg-[#2D1A1E] text-[#FDA4AF] border border-[#7F1D1D] text-xs font-semibold hover:bg-[#7F1D1D] hover:text-white transition shrink-0 whitespace-nowrap"
+                className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold hover:bg-[#7F1D1D] hover:text-white transition shrink-0 whitespace-nowrap"
               >
                 Cancel Selection
               </button>
@@ -996,27 +996,27 @@ function RoomSeatingGridInner({
 
         {/* Swap Success Toast */}
         {swapSuccessMessage && (
-          <div className="p-3 rounded-xl bg-[#1C2D27] border border-[#3B5E52] text-xs text-[#86EFAC] flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#86EFAC]" />
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
             <span>{swapSuccessMessage}</span>
           </div>
         )}
 
         {/* Search & Department Filters */}
-        <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[#2E333D]">
+        <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-200">
           <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9CA3AF]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-600" />
             <input
               type="text"
               placeholder="Search Roll No or Name..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-7 py-1.5 rounded-xl bg-[#111318] border border-[#2E333D] text-xs text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none focus:border-[#D4B483]"
+              className="w-full pl-9 pr-7 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 placeholder-[#6B7280] focus:outline-none focus:border-[#D4B483]"
             />
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#F3F4F6]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-900"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -1031,8 +1031,8 @@ function RoomSeatingGridInner({
               className={cn(
                 "px-2.5 py-1 rounded-lg text-xs font-semibold transition border whitespace-nowrap",
                 selectedDeptFilter === "ALL"
-                  ? "bg-[#D4B483] text-[#111318] border-[#D4B483]"
-                  : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:border-[#3F4756]"
+                  ? "bg-[#D4B483] text-slate-900 border-[#D4B483]"
+                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
               )}
             >
               All ({totalOccupied})
@@ -1049,7 +1049,7 @@ function RoomSeatingGridInner({
                     "px-2.5 py-1 rounded-lg text-xs font-semibold transition border flex items-center gap-1.5 whitespace-nowrap",
                     isSelected
                       ? `${theme.badge} ring-1 ring-[#D4B483]`
-                      : "bg-[#111318] text-[#9CA3AF] border-[#2E333D] hover:border-[#3F4756]"
+                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
                   )}
                 >
                   <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", theme.dot)} />
@@ -1061,13 +1061,13 @@ function RoomSeatingGridInner({
           </div>
 
           {/* Attendance Filter */}
-          <div className="flex flex-wrap items-center gap-1 bg-[#111318] p-0.5 rounded-xl border border-[#2E333D] text-xs">
+          <div className="flex flex-wrap items-center gap-1 bg-white p-0.5 rounded-xl border border-slate-200 text-xs">
             <button
               type="button"
               onClick={() => setAttendanceFilter("ALL")}
               className={cn(
                 "px-2 py-1 rounded-lg font-semibold transition whitespace-nowrap",
-                attendanceFilter === "ALL" ? "bg-[#232730] text-[#F3F4F6]" : "text-[#9CA3AF] hover:text-[#F3F4F6]"
+                attendanceFilter === "ALL" ? "bg-slate-100 text-slate-900" : "text-slate-600 hover:text-slate-900"
               )}
             >
               All
@@ -1077,7 +1077,7 @@ function RoomSeatingGridInner({
               onClick={() => setAttendanceFilter("PRESENT")}
               className={cn(
                 "px-2 py-1 rounded-lg font-semibold transition whitespace-nowrap",
-                attendanceFilter === "PRESENT" ? "bg-[#1C2D27] text-[#86EFAC]" : "text-[#9CA3AF] hover:text-[#86EFAC]"
+                attendanceFilter === "PRESENT" ? "bg-emerald-50 text-emerald-700" : "text-slate-600 hover:text-emerald-700"
               )}
             >
               Present ({presentCount})
@@ -1087,7 +1087,7 @@ function RoomSeatingGridInner({
               onClick={() => setAttendanceFilter("ABSENT")}
               className={cn(
                 "px-2 py-1 rounded-lg font-semibold transition whitespace-nowrap",
-                attendanceFilter === "ABSENT" ? "bg-[#2F1F21] text-[#FDA4AF]" : "text-[#9CA3AF] hover:text-[#FDA4AF]"
+                attendanceFilter === "ABSENT" ? "bg-rose-50 text-rose-700" : "text-slate-600 hover:text-rose-700"
               )}
             >
               Absent ({absentCount})
@@ -1097,20 +1097,20 @@ function RoomSeatingGridInner({
       </div>
 
       {/* ── 2D Visual Seating Grid (BookMyShow Style) ── */}
-      <div className="bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-5 sm:p-7 shadow-lg space-y-6 print:bg-white print:border-none print:p-0 print:space-y-2.5 print:shadow-none">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 shadow-lg space-y-6 print:bg-white print:border-none print:p-0 print:space-y-2.5 print:shadow-none">
         {/* Front Blackboard / Invigilator Supervision Desk Header */}
-        <div className="relative py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#1E293B]/60 via-[#232730] to-[#1E293B]/60 border border-[#3F4756] text-center shadow-xs print:bg-slate-100 print:border-slate-400 print:py-2 print:shadow-none">
+        <div className="relative py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#1E293B]/60 via-[#232730] to-[#1E293B]/60 border border-slate-300 text-center shadow-xs print:bg-slate-100 print:border-slate-400 print:py-2 print:shadow-none">
           <div className="flex items-center justify-center gap-3">
             <div className="h-0.5 w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#D4B483]/60 print:hidden" />
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-[#D4B483] animate-pulse print:hidden" />
-              <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-[#D4B483] print:text-slate-900">
+              <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-700 print:text-slate-900">
                 FRONT • BLACKBOARD &amp; INVIGILATOR SUPERVISION DESK
               </span>
             </div>
             <div className="h-0.5 w-12 sm:w-20 bg-gradient-to-l from-transparent to-[#D4B483]/60 print:hidden" />
           </div>
-          <p className="text-[10px] text-[#9CA3AF] mt-0.5 print:text-slate-600">
+          <p className="text-[10px] text-slate-600 mt-0.5 print:text-slate-600">
             Students face forward • Benches 1–{totalBenches} organized in {gridCols} Columns × {gridRowCount} Rows
           </p>
         </div>
@@ -1120,7 +1120,7 @@ function RoomSeatingGridInner({
           <div className="md:min-w-[800px] space-y-3 print:min-w-0 print:w-full print:space-y-1.5">
             {/* Column Labels */}
             <div
-              className="hidden md:grid print:grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-[#9CA3AF] uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]"
+              className="hidden md:grid print:grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-slate-600 uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]"
               style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
             >
               {Array.from({ length: gridCols }, (_, idx) => {
@@ -1169,33 +1169,33 @@ function RoomSeatingGridInner({
         </div>
 
         {/* ── Legend Bar ── */}
-        <div className="pt-4 border-t border-[#2E333D] flex flex-wrap items-center justify-between gap-3 text-xs text-[#9CA3AF] print:border-slate-300 print:text-slate-800 print:pt-2">
+        <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 print:border-slate-300 print:text-slate-800 print:pt-2">
           <div className="flex flex-wrap items-center gap-3 print:gap-2">
-            <span className="font-semibold text-[#F3F4F6] print:text-slate-900">Legend:</span>
+            <span className="font-semibold text-slate-900 print:text-slate-900">Legend:</span>
             {Object.entries(BRANCH_THEMES)
               .filter(([code]) => ["CSE", "ECE", "EEE", "MECH", "CIVIL", "MBA"].includes(code))
               .map(([code, t]) => (
                 <div key={code} className="flex items-center gap-1.5">
                   <span className={cn("h-2.5 w-2.5 rounded-xs", t.bg, "border", t.border, "print:bg-slate-100 print:border-slate-400")} />
-                  <span className="font-mono text-[11px] text-[#F3F4F6] print:text-slate-900">{code}</span>
+                  <span className="font-mono text-[11px] text-slate-900 print:text-slate-900">{code}</span>
                 </div>
               ))}
             <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#15171C] border border-dashed border-[#22252D] print:bg-white print:border-slate-300" />
+              <span className="h-2.5 w-2.5 rounded-xs bg-slate-50 border border-dashed border-[#22252D] print:bg-white print:border-slate-300" />
               <span className="text-[11px] print:text-slate-700">Empty / Sem Buffer</span>
             </div>
             <div className="flex items-center gap-1.5 print:hidden">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#2E261B] border border-[#D4B483]" />
-              <span className="text-[11px] text-[#D4B483]">Highlighted / Selected</span>
+              <span className="h-2.5 w-2.5 rounded-xs bg-amber-50 border border-[#D4B483]" />
+              <span className="text-[11px] text-amber-700">Highlighted / Selected</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 font-mono text-[11px] print:text-slate-800">
             <span>Total: <strong>{totalOccupied}</strong></span>
             <span>·</span>
-            <span className="text-[#86EFAC] print:text-slate-800">Present: <strong>{presentCount}</strong></span>
+            <span className="text-emerald-700 print:text-slate-800">Present: <strong>{presentCount}</strong></span>
             <span>·</span>
-            <span className="text-[#FDA4AF] print:text-slate-800">Absent: <strong>{absentCount}</strong></span>
+            <span className="text-rose-700 print:text-slate-800">Absent: <strong>{absentCount}</strong></span>
           </div>
         </div>
 
@@ -1259,62 +1259,62 @@ function RoomSeatingGridInner({
           onClick={() => setSelectedStudent(null)}
         >
           <div
-            className="w-full max-w-md bg-[#1A1D24] border border-[#2E333D] rounded-2xl p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#232730] text-[#D4B483] border border-[#3F4756] whitespace-nowrap">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-amber-700 border border-slate-300 whitespace-nowrap">
                   Candidate Dossier
                 </span>
-                <h3 className="text-lg font-bold text-[#F3F4F6] mt-1 truncate">
+                <h3 className="text-lg font-bold text-slate-900 mt-1 truncate">
                   {selectedStudent.studentName}
                 </h3>
-                <p className="text-xs font-mono text-[#D4B483]">
+                <p className="text-xs font-mono text-amber-700">
                   {selectedStudent.studentRoll}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedStudent(null)}
-                className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#232730] shrink-0"
+                className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs bg-[#111318] p-3 rounded-xl border border-[#2E333D]">
+            <div className="grid grid-cols-2 gap-3 text-xs bg-white p-3 rounded-xl border border-slate-200">
               <div>
-                <span className="text-[#9CA3AF] block text-[10px]">Department</span>
-                <strong className="text-[#F3F4F6]">{selectedStudent.departmentCode}</strong>
+                <span className="text-slate-600 block text-[10px]">Department</span>
+                <strong className="text-slate-900">{selectedStudent.departmentCode}</strong>
               </div>
               <div>
-                <span className="text-[#9CA3AF] block text-[10px]">Subject</span>
-                <strong className="text-[#F3F4F6] truncate block">{selectedStudent.subjectName || "Assigned Subject"}</strong>
+                <span className="text-slate-600 block text-[10px]">Subject</span>
+                <strong className="text-slate-900 truncate block">{selectedStudent.subjectName || "Assigned Subject"}</strong>
               </div>
               <div>
-                <span className="text-[#9CA3AF] block text-[10px]">Hall / Room</span>
-                <strong className="text-[#F3F4F6]">Room {matrix.roomNumber} ({matrix.block})</strong>
+                <span className="text-slate-600 block text-[10px]">Hall / Room</span>
+                <strong className="text-slate-900">Room {matrix.roomNumber} ({matrix.block})</strong>
               </div>
               <div>
-                <span className="text-[#9CA3AF] block text-[10px]">Desk Placement</span>
-                <strong className="text-[#F3F4F6]">
+                <span className="text-slate-600 block text-[10px]">Desk Placement</span>
+                <strong className="text-slate-900">
                   Bench {selectedStudent.benchNumber} · Seat {selectedStudent.seatNumber === 1 ? "A (Left)" : "B (Right)"}
                 </strong>
               </div>
             </div>
 
             {selectedBenchPartner && (
-              <div className="p-3 rounded-xl bg-[#232730] border border-[#3F4756] text-xs">
-                <span className="text-[#9CA3AF] text-[10px] block">Bench Partner (Cross-Branch)</span>
+              <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-xs">
+                <span className="text-slate-600 text-[10px] block">Bench Partner (Cross-Branch)</span>
                 <div className="flex items-center justify-between gap-3 mt-1">
                   <div className="min-w-0 flex-1">
-                    <strong className="text-[#F3F4F6] block truncate">{selectedBenchPartner.studentName}</strong>
-                    <span className="text-xs font-mono text-[#9CA3AF] block">
+                    <strong className="text-slate-900 block truncate">{selectedBenchPartner.studentName}</strong>
+                    <span className="text-xs font-mono text-slate-600 block">
                       {selectedBenchPartner.studentRoll}
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#1E293B] text-[#93C5FD] border border-[#475569] shrink-0 whitespace-nowrap">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-[#475569] shrink-0 whitespace-nowrap">
                     {selectedBenchPartner.departmentCode}
                   </span>
                 </div>
@@ -1322,16 +1322,16 @@ function RoomSeatingGridInner({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <span className="text-xs text-[#9CA3AF]">
+              <span className="text-xs text-slate-600">
                 Attendance:{" "}
-                <strong className={selectedStudent.isPresent !== false ? "text-[#86EFAC]" : "text-[#FDA4AF]"}>
+                <strong className={selectedStudent.isPresent !== false ? "text-emerald-700" : "text-rose-700"}>
                   {selectedStudent.isPresent !== false ? "Present" : "Absent"}
                 </strong>
               </span>
               <button
                 type="button"
                 onClick={(e) => handleToggleAttendance(e, selectedStudent)}
-                className="px-3 py-1.5 rounded-xl bg-[#232730] hover:bg-[#2E333D] text-xs font-semibold text-[#F3F4F6] border border-[#3F4756] transition whitespace-nowrap"
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-xs font-semibold text-slate-900 border border-slate-300 transition whitespace-nowrap"
               >
                 Toggle Attendance
               </button>

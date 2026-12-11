@@ -37,6 +37,7 @@ from app.schemas.invigilator import (
     DutyAssignResult,
     InvigilatorCreate,
     InvigilatorCredentialsExportRequest,
+    InvigilatorDutyRecord,
     InvigilatorImportSummary,
     InvigilatorResponse,
 )
@@ -91,18 +92,47 @@ def list_invigilators(
 
     inv_ids = [inv.id for inv, _ in inv_rows]
     alloc_room_map = {}
-    if inv_ids and (scoped_exam_ids is None or len(scoped_exam_ids) > 0):
-        alloc_stmt = (
-            select(InvigilatorAllocation.invigilator_id, Room.room_number, Room.block)
+    duty_history_map: Dict[int, List[InvigilatorDutyRecord]] = {}
+    duty_session_keys: Dict[int, set] = {}
+    duty_exam_ids: Dict[int, set] = {}
+
+    if inv_ids:
+        all_duty_rows = db.execute(
+            select(
+                InvigilatorAllocation.invigilator_id,
+                Exam.id,
+                Exam.subject_code,
+                Exam.subject_name,
+                Exam.exam_date,
+                Exam.session,
+                Room.id,
+                Room.room_number,
+                Room.block,
+            )
+            .join(Exam, Exam.id == InvigilatorAllocation.exam_id)
             .join(Room, Room.id == InvigilatorAllocation.room_id)
             .where(InvigilatorAllocation.invigilator_id.in_(inv_ids))
-        )
-        if scoped_exam_ids is not None:
-            alloc_stmt = alloc_stmt.where(InvigilatorAllocation.exam_id.in_(scoped_exam_ids))
-        alloc_rows = db.execute(alloc_stmt).all()
-        for inv_id, r_num, block in alloc_rows:
-            if inv_id not in alloc_room_map:
-                alloc_room_map[inv_id] = f"Room {r_num} ({block})"
+            .order_by(Exam.exam_date.desc(), Exam.session, Room.room_number)
+        ).all()
+
+        scoped_set = set(scoped_exam_ids) if scoped_exam_ids is not None else None
+        for inv_id, ex_id, s_code, s_name, ex_date, ex_sess, rm_id, r_num, block in all_duty_rows:
+            if scoped_set is None or ex_id in scoped_set:
+                if inv_id not in alloc_room_map:
+                    alloc_room_map[inv_id] = f"Room {r_num} ({block})"
+            duty_session_keys.setdefault(inv_id, set()).add((ex_date, ex_sess, rm_id))
+            duty_exam_ids.setdefault(inv_id, set()).add(ex_id)
+            duty_history_map.setdefault(inv_id, []).append(
+                InvigilatorDutyRecord(
+                    exam_id=ex_id,
+                    subject_code=s_code,
+                    subject_name=s_name,
+                    exam_date=ex_date,
+                    session=ex_sess,
+                    room_number=r_num,
+                    block=block,
+                )
+            )
 
     result = [
         InvigilatorResponse(
@@ -117,6 +147,9 @@ def list_invigilators(
             phone=inv.phone,
             assigned_room=alloc_room_map.get(inv.id),
             subjects_handled=getattr(inv, "subjects_handled", "") or "",
+            total_duties=len(duty_session_keys.get(inv.id, set())),
+            total_exams=len(duty_exam_ids.get(inv.id, set())),
+            duty_history=duty_history_map.get(inv.id, []),
         )
         for inv, dept_code in inv_rows
     ]
