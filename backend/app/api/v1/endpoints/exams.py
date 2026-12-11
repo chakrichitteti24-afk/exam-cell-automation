@@ -1063,29 +1063,46 @@ def _ensure_jntua_entities(df, dept_full_names: Dict[str, str], db: Session) -> 
     if df.empty:
         return
 
+    needed_depts = {
+        str(row.get("department", "")).strip().upper()
+        for _, row in df.iterrows()
+        if str(row.get("department", "")).strip()
+    }
+    needed_rolls = set()
+    for _, row in df.iterrows():
+        for tok in str(row.get("roll_numbers") or "").split(","):
+            t = tok.strip().upper()
+            if t:
+                needed_rolls.add(t)
+
     existing_depts = {
         d.code.strip().upper(): d.id
-        for d in db.execute(select(Department)).scalars().all()
+        for d in db.execute(
+            select(Department).where(Department.code.in_(needed_depts)) if needed_depts else select(Department)
+        ).scalars().all()
         if d.code
     }
     new_depts: List[Department] = []
-    for _, row in df.iterrows():
-        code = str(row.get("department", "")).strip().upper()
-        if code and code not in existing_depts:
+    for code in needed_depts:
+        if code not in existing_depts:
             dept = Department(code=code, name=dept_full_names.get(code, code))
             db.add(dept)
             new_depts.append(dept)
-            existing_depts[code] = -1  # placeholder until flush
+            existing_depts[code] = -1
     if new_depts:
         db.flush()
         for dept in new_depts:
             existing_depts[dept.code.strip().upper()] = dept.id
 
-    existing_rolls = {
-        r.strip().upper()
-        for r in db.execute(select(Student.roll_number)).scalars().all()
-        if r
-    }
+    existing_rolls = set()
+    if needed_rolls:
+        existing_rolls = {
+            r.strip().upper()
+            for r in db.execute(
+                select(Student.roll_number).where(Student.roll_number.in_(needed_rolls))
+            ).scalars().all()
+            if r
+        }
     new_students: List[Student] = []
     for _, row in df.iterrows():
         code = str(row.get("department", "")).strip().upper()
@@ -1261,27 +1278,6 @@ def import_exams_from_file(
             existing_exam_ids = [entry["exam"].id for entry in pending_entries if entry.get("is_existing")]
             already_enrolled_pairs = set()
             if existing_exam_ids:
-                if is_jntua:
-                    # Sync exact enrollments & clear stale allocations before re-allocating
-                    for entry in pending_entries:
-                        if entry.get("is_existing"):
-                            eid = entry["exam"].id
-                            desired_sids = set(entry["enrolled_ids"])
-                            if desired_sids:
-                                db.execute(
-                                    delete(ExamStudent).where(
-                                        ExamStudent.exam_id == eid,
-                                        ExamStudent.student_id.notin_(desired_sids),
-                                    )
-                                )
-                            else:
-                                db.execute(delete(ExamStudent).where(ExamStudent.exam_id == eid))
-                    db.execute(
-                        delete(StudentAllocation).where(StudentAllocation.exam_id.in_(existing_exam_ids))
-                    )
-                    db.execute(
-                        delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(existing_exam_ids))
-                    )
                 already_enrolled_pairs = {
                     (eid, sid)
                     for eid, sid in db.execute(
@@ -1290,6 +1286,37 @@ def import_exams_from_file(
                         )
                     ).all()
                 }
+                if is_jntua:
+                    desired_by_exam = {
+                        entry["exam"].id: set(entry["enrolled_ids"])
+                        for entry in pending_entries
+                        if entry.get("is_existing")
+                    }
+                    stale_by_exam = [
+                        (eid, sid)
+                        for (eid, sid) in already_enrolled_pairs
+                        if sid not in desired_by_exam.get(eid, set())
+                    ]
+                    if stale_by_exam:
+                        for eid, desired_sids in desired_by_exam.items():
+                            if any(e == eid for e, _ in stale_by_exam):
+                                if desired_sids:
+                                    db.execute(
+                                        delete(ExamStudent).where(
+                                            ExamStudent.exam_id == eid,
+                                            ExamStudent.student_id.notin_(desired_sids),
+                                        )
+                                    )
+                                else:
+                                    db.execute(delete(ExamStudent).where(ExamStudent.exam_id == eid))
+                        already_enrolled_pairs -= set(stale_by_exam)
+                    if auto_allocate is False:
+                        db.execute(
+                            delete(StudentAllocation).where(StudentAllocation.exam_id.in_(existing_exam_ids))
+                        )
+                        db.execute(
+                            delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(existing_exam_ids))
+                        )
 
             enrollment_objs = [
                 ExamStudent(exam_id=entry["exam"].id, student_id=sid)
@@ -1508,7 +1535,8 @@ def import_exams_from_file(
 
         for entry in pending_entries:
             exam_obj = entry["exam"]
-            db.refresh(exam_obj)
+            alloc_cnt = int(alloc_cnt_map.get(exam_obj.id, 0))
+            effective_status = "ACTIVE" if alloc_cnt > 0 else exam_obj.status
             created_responses.append(
                 ExamResponse(
                     id=exam_obj.id,
@@ -1522,9 +1550,9 @@ def import_exams_from_file(
                     session=exam_obj.session,
                     academic_year=exam_obj.academic_year,
                     semester=exam_obj.semester,
-                    status=exam_obj.status,
+                    status=effective_status,
                     enrolled_students_count=len(entry["enrolled_ids"]),
-                    allocated_students_count=int(alloc_cnt_map.get(exam_obj.id, 0)),
+                    allocated_students_count=alloc_cnt,
                 )
             )
     else:
