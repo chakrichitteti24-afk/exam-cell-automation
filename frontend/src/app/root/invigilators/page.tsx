@@ -911,7 +911,7 @@ export default function RootInvigilatorsPage() {
                   </div>
 
                   {/* Invigilation Duty Stats & History */}
-                  <div className="mt-3 pl-8 space-y-1.5">
+                  <div className="mt-3 pl-0 sm:pl-8 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
                         {inv.total_exams ?? 0} Exam{(inv.total_exams ?? 0) === 1 ? "" : "s"} Invigilated

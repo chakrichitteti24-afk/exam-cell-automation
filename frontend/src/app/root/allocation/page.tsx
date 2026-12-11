@@ -1014,7 +1014,7 @@ function RootAllocationContent() {
             type="button"
             onClick={() => void handlePrintAllRooms()}
             disabled={isPreparingPrintAll || !selectedExamId || occupiedRoomIdSet.size === 0}
-            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-4 rounded-2xl text-xs font-semibold border border-slate-300 bg-slate-900 text-white hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed touch-target w-full sm:w-auto whitespace-nowrap"
+            className="apple-btn-primary h-9 flex items-center justify-center gap-1.5 px-4 rounded-2xl text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed touch-target w-full sm:w-auto whitespace-nowrap"
             title="Print all allocated room grids neatly (1 room per page)"
           >
             <Printer className="h-3.5 w-3.5 shrink-0" />
