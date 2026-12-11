@@ -46,7 +46,8 @@ def generate_seating_allocation(
             exam_subdivision=payload.exam_subdivision,
             strategy=payload.strategy,
             arrangement_direction=payload.arrangement_direction or "COLUMN_WISE",
-            shuffle_students=payload.shuffle_students or False
+            shuffle_students=payload.shuffle_students or False,
+            room_assignments=payload.room_assignments,
         )
         return summary
     except ValueError as e:
@@ -237,7 +238,7 @@ def get_room_seating_matrix(
         is_mixed = True
         if s1_student and s2_student:
             occupied_benches += 1
-            if s1_student.department_code != s2_student.department_code:
+            if s1_student.department_code != s2_student.department_code or s1_student.exam_id != s2_student.exam_id:
                 mixed_benches += 1
             else:
                 is_mixed = False
@@ -622,6 +623,7 @@ def get_allocation_global_summary(
             select(
                 func.count(StudentAllocation.id).label("occ_cnt"),
                 func.count(func.distinct(Student.department_id)).label("dept_cnt"),
+                func.count(func.distinct(StudentAllocation.exam_id)).label("exam_cnt"),
                 func.max(
                     case(
                         (func.upper(func.coalesce(Exam.exam_type, "MID")) == "SEM", 1),
@@ -646,7 +648,10 @@ def get_allocation_global_summary(
                                     bench_subq.c.occ_cnt == 1,
                                     and_(
                                         bench_subq.c.has_sem == 0,
-                                        bench_subq.c.dept_cnt == bench_subq.c.occ_cnt,
+                                        or_(
+                                            bench_subq.c.dept_cnt == bench_subq.c.occ_cnt,
+                                            bench_subq.c.exam_cnt == bench_subq.c.occ_cnt,
+                                        ),
                                     ),
                                 ),
                                 1,

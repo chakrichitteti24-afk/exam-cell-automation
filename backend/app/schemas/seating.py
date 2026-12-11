@@ -1,5 +1,19 @@
 from typing import List, Optional, Dict, Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class RoomRosterSlice(BaseModel):
+    branch: str = Field(..., min_length=1, max_length=50)
+    year: int = Field(..., ge=1, le=4)
+    section: Optional[str] = None
+    roll_from: Optional[str] = None
+    roll_to: Optional[str] = None
+
+
+class RoomRosterAssignment(BaseModel):
+    room_id: int
+    groups: List[RoomRosterSlice] = Field(default_factory=list)
+
 
 class AllocationGenerateRequest(BaseModel):
     exam_id: Optional[int] = None
@@ -11,6 +25,7 @@ class AllocationGenerateRequest(BaseModel):
     strategy: str = "STRICT_ALTERNATE_BRANCH" # STRICT_ALTERNATE_BRANCH
     arrangement_direction: Optional[str] = "COLUMN_WISE" # COLUMN_WISE, ROW_WISE, SNAKE_COLUMN, SNAKE_ROW
     shuffle_students: Optional[bool] = False
+    room_assignments: Optional[List[RoomRosterAssignment]] = None
 
 class AllocationRunSummary(BaseModel):
     exam_id: Optional[int] = None

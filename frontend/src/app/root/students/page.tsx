@@ -169,6 +169,8 @@ export default function RootStudentsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
+  const [selectedYear, setSelectedYear] = useState<string>("ALL");
+  const [selectedSection, setSelectedSection] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isExportingXlsx, setIsExportingXlsx] = useState(false);
@@ -265,6 +267,16 @@ export default function RootStudentsPage() {
     return ["ALL", ...(fromStudents.length > 0 ? fromStudents : ["CSE", "ECE", "EEE", "MECH", "CIVIL"])];
   }, [departments, students]);
 
+  const sectionOptions = useMemo(() => {
+    const relevant = students.filter(
+      (s) => selectedBranch === "ALL" || (s.department_code || "") === selectedBranch
+    );
+    const secs = Array.from(
+      new Set(relevant.map((s) => (s.section || "A").trim().toUpperCase()).filter(Boolean))
+    ).sort();
+    return ["ALL", ...(secs.length > 0 ? secs : ["A", "B"])];
+  }, [students, selectedBranch]);
+
   const filteredStudents = useMemo(() => {
     const sLower = debouncedSearch.toLowerCase().trim();
     return students.filter((s) => {
@@ -272,6 +284,8 @@ export default function RootStudentsPage() {
       const sRoll = s.roll_number || "";
       const sEmail = s.email || "";
       const sDept = s.department_code || "";
+      const sYear = String(Math.ceil((s.semester || 1) / 2));
+      const sSec = (s.section || "A").trim().toUpperCase();
 
       const matchesSearch =
         !sLower ||
@@ -279,9 +293,11 @@ export default function RootStudentsPage() {
         sRoll.toLowerCase().includes(sLower) ||
         sEmail.toLowerCase().includes(sLower);
       const matchesBranch = selectedBranch === "ALL" || sDept === selectedBranch;
-      return matchesSearch && matchesBranch;
+      const matchesYear = selectedYear === "ALL" || sYear === selectedYear;
+      const matchesSection = selectedSection === "ALL" || sSec === selectedSection;
+      return matchesSearch && matchesBranch && matchesYear && matchesSection;
     });
-  }, [students, debouncedSearch, selectedBranch]);
+  }, [students, debouncedSearch, selectedBranch, selectedYear, selectedSection]);
 
   const totalPages = Math.ceil(filteredStudents.length / itemsPerPage) || 1;
   const paginatedStudents = useMemo(() => {
@@ -472,25 +488,72 @@ export default function RootStudentsPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-          <span className="text-xs text-slate-500 font-semibold tracking-tight whitespace-nowrap shrink-0">Branch:</span>
-          <div className="apple-segmented-group p-1 rounded-xl inline-flex items-center gap-0.5 shrink-0">
-            {branchOptions.map((branch) => (
-              <button
-                key={branch}
-                onClick={() => {
-                  setSelectedBranch(branch);
-                  setCurrentPage(1);
-                }}
-                className={`px-3 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap shrink-0 ${
-                  selectedBranch === branch
-                    ? "apple-segmented-item-active"
-                    : "apple-segmented-item-inactive"
-                }`}
-              >
-                {branch}
-              </button>
-            ))}
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto min-w-0">
+          <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+            <span className="text-xs text-slate-500 font-semibold tracking-tight whitespace-nowrap shrink-0">Branch:</span>
+            <div className="apple-segmented-group p-1 rounded-xl inline-flex items-center gap-0.5 shrink-0">
+              {branchOptions.map((branch) => (
+                <button
+                  key={branch}
+                  onClick={() => {
+                    setSelectedBranch(branch);
+                    setSelectedSection("ALL");
+                    setCurrentPage(1);
+                  }}
+                  className={`px-3 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap shrink-0 ${
+                    selectedBranch === branch
+                      ? "apple-segmented-item-active"
+                      : "apple-segmented-item-inactive"
+                  }`}
+                >
+                  {branch}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+            <span className="text-xs text-slate-500 font-semibold tracking-tight whitespace-nowrap shrink-0">Year:</span>
+            <div className="apple-segmented-group p-1 rounded-xl inline-flex items-center gap-0.5 shrink-0">
+              {["ALL", "1", "2", "3", "4"].map((yr) => (
+                <button
+                  key={yr}
+                  onClick={() => {
+                    setSelectedYear(yr);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-2.5 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap shrink-0 ${
+                    selectedYear === yr
+                      ? "apple-segmented-item-active"
+                      : "apple-segmented-item-inactive"
+                  }`}
+                >
+                  {yr === "ALL" ? "ALL" : `Y${yr}`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+            <span className="text-xs text-slate-500 font-semibold tracking-tight whitespace-nowrap shrink-0">Sec:</span>
+            <div className="apple-segmented-group p-1 rounded-xl inline-flex items-center gap-0.5 shrink-0">
+              {sectionOptions.map((sec) => (
+                <button
+                  key={sec}
+                  onClick={() => {
+                    setSelectedSection(sec);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-2.5 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap shrink-0 ${
+                    selectedSection === sec
+                      ? "apple-segmented-item-active"
+                      : "apple-segmented-item-inactive"
+                  }`}
+                >
+                  {sec}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -504,6 +567,7 @@ export default function RootStudentsPage() {
                 <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Roll Number</th>
                 <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Student Name</th>
                 <th className="py-3 px-3 sm:px-4 whitespace-nowrap">Dept</th>
+                <th className="hidden sm:table-cell py-3 px-3 whitespace-nowrap">Sec</th>
                 <th className="hidden md:table-cell py-3 px-4 whitespace-nowrap">Semester</th>
                 <th className="hidden md:table-cell py-3 px-4 whitespace-nowrap">Batch</th>
                 <th className="hidden lg:table-cell py-3 px-4 whitespace-nowrap">Status</th>
@@ -535,7 +599,7 @@ export default function RootStudentsPage() {
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">{student.email}</div>
                         <div className="md:hidden text-[10px] text-slate-600 mt-0.5">
-                          Sem {student.semester} • {student.academic_year}
+                          Sec {student.section || "A"} • Sem {student.semester} • {student.academic_year}
                         </div>
                       </td>
                       <td className="py-3 px-3 sm:px-4 whitespace-nowrap">
@@ -544,6 +608,9 @@ export default function RootStudentsPage() {
                         >
                           {dept}
                         </span>
+                      </td>
+                      <td className="hidden sm:table-cell py-3 px-3 font-semibold text-slate-700 whitespace-nowrap">
+                        {student.section || "A"}
                       </td>
                       <td className="hidden md:table-cell py-3 px-4 font-medium whitespace-nowrap">Sem {student.semester}</td>
                       <td className="hidden md:table-cell py-3 px-4 text-slate-500 whitespace-nowrap">{student.academic_year}</td>

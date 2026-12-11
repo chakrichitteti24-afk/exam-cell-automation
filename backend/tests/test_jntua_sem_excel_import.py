@@ -142,3 +142,124 @@ def test_jntua_sem_excel_validate_and_auto_allocate():
     # Cleanup created exams so test DB stays clean
     for ex in imp_data["exams"]:
         client.delete(f"/api/v1/exams/{ex['id']}", headers=headers)
+
+
+def test_jntua_sem_end_to_end_flow():
+    """End-to-end test: JNTUA ExamCenterReference SEM upload -> seating -> door notice -> launch -> attendance -> re-upload."""
+    token = _login("root@gkce.edu.in", "gkce@1234")
+    headers = {"Authorization": f"Bearer {token}"}
+    xlsx_bytes = _build_jntua_sem_xlsx()
+
+    # 1. Import & Auto-Allocate
+    imp_res = client.post(
+        "/api/v1/exams/import",
+        headers=headers,
+        files={"file": ("ExamCenterReference.xlsx", xlsx_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert imp_res.status_code == 200, imp_res.text
+    imp_data = imp_res.json()
+    assert imp_data["imported_count"] == 4, imp_data
+    assert imp_data["total_students_allocated"] == 25, imp_data
+    assert imp_data["errors"] == [], imp_data
+
+    created_exams = imp_data["exams"]
+    created_exam_ids = [ex["id"] for ex in created_exams]
+
+    try:
+        sample_exam_id = created_exam_ids[0]
+
+        # 2. Verify Allocation Summary scoped to the SEM session
+        sum_res = client.get(f"/api/v1/allocation/summary?exam_id={sample_exam_id}", headers=headers)
+        assert sum_res.status_code == 200, sum_res.text
+        sum_data = sum_res.json()
+        assert sum_data["total_students_allocated"] == 25, sum_data
+        assert sum_data["total_students_enrolled"] == 25, sum_data
+        assert sum_data["branch_mixing_compliance_percent"] == 100.0, sum_data
+        room_occupancy = sum_data.get("room_occupancy", {})
+        assert len(room_occupancy) >= 1, f"Expected at least 1 utilized room, got {room_occupancy}"
+
+        utilized_room_ids = [int(rid_str) for rid_str in room_occupancy.keys()]
+
+        # 3. Verify Room Seating Matrix (SEM policy: 1 student per bench, Seat 02 vacant)
+        seen_rolls = set()
+        sample_room_id = utilized_room_ids[0]
+        sample_student_id = None
+
+        for rm_id in utilized_room_ids:
+            grid_res = client.get(f"/api/v1/allocation/room/{rm_id}/exam/{sample_exam_id}", headers=headers)
+            assert grid_res.status_code == 200, grid_res.text
+            grid = grid_res.json()
+            assert grid["seats_per_bench"] == 1, f"Expected SEM seats_per_bench=1, got {grid}"
+
+            for bench in grid.get("benches", []):
+                assert bench.get("is_sem_single_seater") is True, bench
+                assert bench.get("seat2") is None, f"SEM bench Seat 02 must be vacant, got {bench.get('seat2')}"
+                s1 = bench.get("seat1")
+                if s1:
+                    roll = s1.get("roll_number")
+                    if roll:
+                        assert roll not in seen_rolls, f"Duplicate roll {roll} in seating!"
+                        seen_rolls.add(roll)
+                    if sample_student_id is None and s1.get("exam_id") == sample_exam_id and s1.get("student_id"):
+                        sample_student_id = s1["student_id"]
+
+        assert len(seen_rolls) == 25, f"Expected 25 unique seated students, got {len(seen_rolls)}: {seen_rolls}"
+
+        # 4. Verify Door Notice Report
+        dn_res = client.get(
+            f"/api/v1/allocation/reports/door-notice/{sample_room_id}/exam/{sample_exam_id}",
+            headers=headers,
+        )
+        assert dn_res.status_code == 200, dn_res.text
+        dn_data = dn_res.json()
+        assert dn_data["room_number"], dn_data
+
+        # 5. Launch SEM Examination Session
+        launch_res = client.post(
+            "/api/v1/exams/launch",
+            headers=headers,
+            json={"exam_ids": created_exam_ids, "exam_type": "SEM"},
+        )
+        assert launch_res.status_code == 200, launch_res.text
+        launch_data = launch_res.json()
+        assert len(launch_data["launched_exams"]) == 4, launch_data
+        for lex in launch_data["launched_exams"]:
+            assert lex["status"] == "ACTIVE", lex
+
+        # 6. Mark Attendance in a room
+        if sample_student_id is not None:
+            att_mark = client.post(
+                "/api/v1/attendance/mark",
+                headers=headers,
+                json={
+                    "exam_id": sample_exam_id,
+                    "room_id": sample_room_id,
+                    "student_id": sample_student_id,
+                    "status": "PRESENT",
+                },
+            )
+            assert att_mark.status_code == 200, att_mark.text
+
+            att_get = client.get(
+                f"/api/v1/attendance/exam/{sample_exam_id}/room/{sample_room_id}",
+                headers=headers,
+            )
+            assert att_get.status_code == 200, att_get.text
+
+        # 7. Re-upload the same JNTUA Excel (must reuse rooms cleanly without self-conflict)
+        reimp_res = client.post(
+            "/api/v1/exams/import",
+            headers=headers,
+            files={"file": ("ExamCenterReference.xlsx", xlsx_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        )
+        assert reimp_res.status_code == 200, reimp_res.text
+        reimp_data = reimp_res.json()
+        assert reimp_data["imported_count"] == 4, reimp_data
+        assert reimp_data["total_students_allocated"] == 25, reimp_data
+        assert reimp_data["rooms_utilized"] == imp_data["rooms_utilized"], (
+            f"Expected re-upload to reuse same number of rooms ({imp_data['rooms_utilized']}), got {reimp_data['rooms_utilized']}"
+        )
+        assert reimp_data["allocation_warnings"] == [], reimp_data
+    finally:
+        for eid in created_exam_ids:
+            client.delete(f"/api/v1/exams/{eid}", headers=headers)

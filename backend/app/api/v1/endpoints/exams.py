@@ -1398,7 +1398,11 @@ def import_exams_from_file(
                             db.execute(
                                 select(StudentAllocation.room_id)
                                 .join(Exam, Exam.id == StudentAllocation.exam_id)
-                                .where(Exam.exam_date == dt, Exam.session == sess)
+                                .where(
+                                    Exam.exam_date == dt,
+                                    Exam.session == sess,
+                                    StudentAllocation.exam_id.notin_(group_exam_ids),
+                                )
                                 .distinct()
                             ).scalars().all()
                         )

@@ -1,7 +1,7 @@
 from collections import deque
 from typing import List, Dict, Optional, Tuple, Set
 from sqlalchemy.orm import Session
-from sqlalchemy import select, delete, and_, or_
+from sqlalchemy import select, delete, and_, or_, func
 from app.models.exam import Exam, ExamStudent
 from app.models.academic import Student, Department, Invigilator
 from app.models.infrastructure import Room, Bench, Seat
@@ -39,7 +39,8 @@ class SeatingEngine:
         auto_assign_invigilators: bool = True,
         invigilator_id: Optional[int] = None,
         shuffle_students: bool = False,
-        dry_run: bool = False
+        dry_run: bool = False,
+        room_assignments: Optional[List] = None,
     ) -> AllocationRunSummary:
         result = self._execute_allocation(
             exam_id=exam_id,
@@ -53,7 +54,8 @@ class SeatingEngine:
             auto_assign_invigilators=auto_assign_invigilators,
             invigilator_id=invigilator_id,
             shuffle_students=shuffle_students,
-            dry_run=dry_run
+            dry_run=dry_run,
+            room_assignments=room_assignments,
         )
         return result["summary"]
 
@@ -67,7 +69,8 @@ class SeatingEngine:
         exam_subdivision: Optional[str] = None,
         strategy: str = "STRICT_ALTERNATE_BRANCH",
         arrangement_direction: str = "COLUMN_WISE",
-        shuffle_students: bool = False
+        shuffle_students: bool = False,
+        room_assignments: Optional[List] = None,
     ) -> Dict:
         """Simulate seating allocation without persisting any database changes."""
         return self._execute_allocation(
@@ -82,7 +85,8 @@ class SeatingEngine:
             auto_assign_invigilators=False,
             invigilator_id=None,
             shuffle_students=shuffle_students,
-            dry_run=True
+            dry_run=True,
+            room_assignments=room_assignments,
         )
 
     def _execute_allocation(
@@ -98,7 +102,8 @@ class SeatingEngine:
         auto_assign_invigilators: bool = True,
         invigilator_id: Optional[int] = None,
         shuffle_students: bool = False,
-        dry_run: bool = False
+        dry_run: bool = False,
+        room_assignments: Optional[List] = None,
     ) -> Dict:
         # 1. Resolve Target Exams
         target_exam_ids: List[int] = []
@@ -133,98 +138,177 @@ class SeatingEngine:
         effective_exam_subdivision = (exam_subdivision or getattr(primary_exam, "exam_subdivision", None) or default_subdiv).upper()
 
         # 2. Fetch Eligible Registered Students with Department and Exam info
-        stmt = (
-            select(Student, Department.code, Exam.id, Exam.subject_code)
-            .join(ExamStudent, ExamStudent.student_id == Student.id)
-            .join(Exam, Exam.id == ExamStudent.exam_id)
-            .join(Department, Department.id == Student.department_id)
-            .where(Exam.id.in_(target_exam_ids))
-        )
-        registered_records = self.db.execute(stmt).all()
-        if not registered_records:
-            has_supply_exam = any(
-                (getattr(ex, "exam_subdivision", "") or "").upper() == "SUPPLEMENTARY"
-                for ex in exams
-            )
-            if has_supply_exam or effective_exam_subdivision == "SUPPLEMENTARY":
-                subj_list = ", ".join(ex.subject_code for ex in exams)
-                raise ValueError(
-                    f"No supplementary candidates enrolled for {subj_list}. "
-                    "Please add or upload supply student roll numbers before running allocation."
-                )
-
-            # If no junction table records for regular/mid exams, map students by semester/branch fallback
-            if len(target_exam_ids) > 1:
-                target_semesters_set: Set[int] = set()
-                for ex in exams:
-                    if getattr(ex, "semesters", None):
-                        target_semesters_set.update(ex.semesters)
-                    elif ex.semester is not None:
-                        target_semesters_set.add(ex.semester)
-                target_semesters = list(target_semesters_set) or [primary_exam.semester]
-                all_students = self.db.execute(
-                    select(Student, Department.code)
-                    .join(Department, Department.id == Student.department_id)
-                    .where(Student.semester.in_(target_semesters))
-                ).all()
-                registered_records = []
-                for student, dept_code in all_students:
-                    d_clean = dept_code.strip().upper()
-                    same_sem_exams = [ex for ex in exams if ex.semester is None or ex.semester == student.semester]
-                    candidate_exams = same_sem_exams or exams
-                    matched_exam = None
-                    for ex in candidate_exams:
-                        code = ex.subject_code.strip().upper()
-                        if (d_clean == "CIVIL" and code.startswith("CE")) or \
-                           (d_clean == "MECH" and code.startswith("ME")) or \
-                           (code.startswith(d_clean[:2]) or d_clean in code or code in d_clean):
-                            matched_exam = ex
-                            break
-                    if not matched_exam:
-                        matched_exam = candidate_exams[0]
-                    registered_records.append((student, dept_code, matched_exam.id, matched_exam.subject_code))
-            else:
-                stmt = (
-                    select(Student, Department.code, Exam.id, Exam.subject_code)
-                    .join(Department, Department.id == Student.department_id)
-                    .join(Exam, Exam.id == primary_exam.id)
-                    # BUG-02 FIX: filter by semester so only eligible students are allocated
-                    .where(Student.semester == primary_exam.semester)
-                )
-                registered_records = self.db.execute(stmt).all()
-
-        # Deduplicate students so each candidate only appears once in this session
+        import random
+        room_pool_map: Optional[Dict[int, Dict[Tuple[str, int, str], deque]]] = None
         seen_student_ids = set()
         session_clash_rolls: List[str] = []
-        raw_pools: Dict[str, List[Tuple[Student, int, str]]] = {}
-        for student, dept_code, st_exam_id, st_sub_code in registered_records:
-            if student.id in seen_student_ids:
-                if student.roll_number not in session_clash_rolls:
-                    session_clash_rolls.append(student.roll_number)
-                continue
-            seen_student_ids.add(student.id)
-            if dept_code not in raw_pools:
-                raw_pools[dept_code] = []
-            raw_pools[dept_code].append((student, st_exam_id, st_sub_code))
+        branch_pools: Dict[Tuple[str, int, str], deque] = {}
+        student_dept_map: Dict[int, int] = {}
 
-        # Filter by selected department codes if provided
-        if department_codes:
-            norm_codes = {c.strip().upper() for c in department_codes if c and c.strip()}
-            if norm_codes:
-                raw_pools = {d: pool for d, pool in raw_pools.items() if d.upper() in norm_codes}
+        has_room_assignments = bool(
+            room_assignments and any(getattr(ra, "groups", None) for ra in room_assignments)
+        )
+        if has_room_assignments:
+            room_pool_map = {}
+            assigned_room_ids_order: List[int] = []
+            for ra in room_assignments or []:
+                groups = getattr(ra, "groups", None) or []
+                if not groups:
+                    continue
+                rid = ra.room_id
+                if rid not in assigned_room_ids_order:
+                    assigned_room_ids_order.append(rid)
+                r_raw_pools: Dict[Tuple[str, int, str], List[Tuple[Student, int, str]]] = {}
+                for grp in groups:
+                    br = grp.branch.strip().upper()
+                    sems = [(grp.year - 1) * 2 + 1, (grp.year - 1) * 2 + 2]
+                    sec_val = grp.section.strip().upper() if grp.section and grp.section.strip() else None
+                    r_from = grp.roll_from.strip().upper() if grp.roll_from and grp.roll_from.strip() else None
+                    r_to = grp.roll_to.strip().upper() if grp.roll_to and grp.roll_to.strip() else None
 
-        # Sort or randomly shuffle candidate rosters per branch pool, then convert to O(1) deques
-        import random
-        branch_pools: Dict[str, deque] = {}
-        for d, pool in raw_pools.items():
-            if shuffle_students:
-                random.shuffle(pool)
-            else:
-                pool.sort(key=lambda item: item[0].roll_number)
-            branch_pools[d] = deque(pool)
+                    q = (
+                        select(Student, Department.code)
+                        .join(Department, Department.id == Student.department_id)
+                        .where(
+                            func.upper(Department.code) == br,
+                            Student.semester.in_(sems),
+                        )
+                    )
+                    if sec_val and sec_val != "ALL":
+                        q = q.where(func.upper(Student.section) == sec_val)
+                    if r_from:
+                        q = q.where(func.upper(Student.roll_number) >= r_from)
+                    if r_to:
+                        q = q.where(func.upper(Student.roll_number) <= r_to)
+                    q = q.order_by(Student.roll_number)
 
-        if sum(len(pool) for pool in branch_pools.values()) == 0:
-            raise ValueError("No eligible registered students found for the selected department(s).")
+                    matched_rows = self.db.execute(q).all()
+                    for student, dept_code in matched_rows:
+                        if student.id in seen_student_ids:
+                            if student.roll_number not in session_clash_rolls:
+                                session_clash_rolls.append(student.roll_number)
+                            continue
+                        seen_student_ids.add(student.id)
+                        student_dept_map[student.id] = student.department_id
+                        matched_exam = next(
+                            (ex for ex in exams if ex.semester == student.semester),
+                            primary_exam,
+                        )
+                        sec_key = (getattr(student, "section", None) or "A").strip().upper()
+                        pool_key = (dept_code, matched_exam.id, sec_key)
+                        r_raw_pools.setdefault(pool_key, []).append(
+                            (student, matched_exam.id, matched_exam.subject_code)
+                        )
+
+                r_deques: Dict[Tuple[str, int, str], deque] = {}
+                for k, pool in r_raw_pools.items():
+                    if shuffle_students:
+                        random.shuffle(pool)
+                    else:
+                        pool.sort(key=lambda item: item[0].roll_number)
+                    r_deques[k] = deque(pool)
+                room_pool_map[rid] = r_deques
+
+            total_assigned = sum(len(p) for r_pools in room_pool_map.values() for p in r_pools.values())
+            if total_assigned == 0:
+                raise ValueError("No students matched the specified room branch/year/section/roll criteria.")
+            if room_ids is None:
+                room_ids = assigned_room_ids_order
+        else:
+            stmt = (
+                select(Student, Department.code, Exam.id, Exam.subject_code)
+                .join(ExamStudent, ExamStudent.student_id == Student.id)
+                .join(Exam, Exam.id == ExamStudent.exam_id)
+                .join(Department, Department.id == Student.department_id)
+                .where(Exam.id.in_(target_exam_ids))
+            )
+            registered_records = self.db.execute(stmt).all()
+            if not registered_records:
+                has_supply_exam = any(
+                    (getattr(ex, "exam_subdivision", "") or "").upper() == "SUPPLEMENTARY"
+                    for ex in exams
+                )
+                if has_supply_exam or effective_exam_subdivision == "SUPPLEMENTARY":
+                    subj_list = ", ".join(ex.subject_code for ex in exams)
+                    raise ValueError(
+                        f"No supplementary candidates enrolled for {subj_list}. "
+                        "Please add or upload supply student roll numbers before running allocation."
+                    )
+
+                # If no junction table records for regular/mid exams, map students by semester/branch fallback
+                if len(target_exam_ids) > 1:
+                    target_semesters_set: Set[int] = set()
+                    for ex in exams:
+                        if getattr(ex, "semesters", None):
+                            target_semesters_set.update(ex.semesters)
+                        elif ex.semester is not None:
+                            target_semesters_set.add(ex.semester)
+                    target_semesters = list(target_semesters_set) or [primary_exam.semester]
+                    all_students = self.db.execute(
+                        select(Student, Department.code)
+                        .join(Department, Department.id == Student.department_id)
+                        .where(Student.semester.in_(target_semesters))
+                    ).all()
+                    registered_records = []
+                    for student, dept_code in all_students:
+                        d_clean = dept_code.strip().upper()
+                        same_sem_exams = [ex for ex in exams if ex.semester is None or ex.semester == student.semester]
+                        candidate_exams = same_sem_exams or exams
+                        matched_exam = None
+                        for ex in candidate_exams:
+                            code = ex.subject_code.strip().upper()
+                            if (d_clean == "CIVIL" and code.startswith("CE")) or \
+                               (d_clean == "MECH" and code.startswith("ME")) or \
+                               (code.startswith(d_clean[:2]) or d_clean in code or code in d_clean):
+                                matched_exam = ex
+                                break
+                        if not matched_exam:
+                            matched_exam = candidate_exams[0]
+                        registered_records.append((student, dept_code, matched_exam.id, matched_exam.subject_code))
+                else:
+                    stmt = (
+                        select(Student, Department.code, Exam.id, Exam.subject_code)
+                        .join(Department, Department.id == Student.department_id)
+                        .join(Exam, Exam.id == primary_exam.id)
+                        # BUG-02 FIX: filter by semester so only eligible students are allocated
+                        .where(Student.semester == primary_exam.semester)
+                    )
+                    registered_records = self.db.execute(stmt).all()
+
+            # Deduplicate students so each candidate only appears once in this session.
+            # Group pools by (dept_code, exam_id, section) so multi-year same-branch exams
+            # (e.g. CSE 2nd/3rd/4th year) and multi-section rosters (e.g. CSE-A / CSE-B)
+            # remain distinct queues for cross-year & cross-section pairing.
+            raw_pools: Dict[Tuple[str, int, str], List[Tuple[Student, int, str]]] = {}
+            for student, dept_code, st_exam_id, st_sub_code in registered_records:
+                if student.id in seen_student_ids:
+                    if student.roll_number not in session_clash_rolls:
+                        session_clash_rolls.append(student.roll_number)
+                    continue
+                seen_student_ids.add(student.id)
+                student_dept_map[student.id] = student.department_id
+                sec_key = (getattr(student, "section", None) or "A").strip().upper()
+                pool_key = (dept_code, st_exam_id, sec_key)
+                if pool_key not in raw_pools:
+                    raw_pools[pool_key] = []
+                raw_pools[pool_key].append((student, st_exam_id, st_sub_code))
+
+            # Filter by selected department codes if provided
+            if department_codes:
+                norm_codes = {c.strip().upper() for c in department_codes if c and c.strip()}
+                if norm_codes:
+                    raw_pools = {k: pool for k, pool in raw_pools.items() if k[0].upper() in norm_codes}
+
+            # Sort or randomly shuffle candidate rosters per branch/exam/section pool, then convert to O(1) deques
+            for k, pool in raw_pools.items():
+                if shuffle_students:
+                    random.shuffle(pool)
+                else:
+                    pool.sort(key=lambda item: item[0].roll_number)
+                branch_pools[k] = deque(pool)
+
+            if sum(len(pool) for pool in branch_pools.values()) == 0:
+                raise ValueError("No eligible registered students found for the selected department(s).")
 
         # 3. Fetch Rooms with Benches and Seats
         room_stmt = select(Room).order_by(Room.block, Room.room_number)
@@ -290,7 +374,11 @@ class SeatingEngine:
             self.db.commit()
 
         # 5. Execute Seating Allocation
-        total_registered_students = sum(len(pool) for pool in branch_pools.values())
+        total_registered_students = (
+            sum(len(p) for r_pools in room_pool_map.values() for p in r_pools.values())
+            if room_pool_map is not None
+            else sum(len(pool) for pool in branch_pools.values())
+        )
         dept_id_to_code = {d.id: d.code for d in self.db.execute(select(Department)).scalars().all()}
         allocations_to_add: List[StudentAllocation] = []
         assigned_student_ids = set()
@@ -308,12 +396,14 @@ class SeatingEngine:
                 f"Session Clash Detected: {len(session_clash_rolls)} student(s) ({preview}{suffix}) were enrolled in multiple exams in the same date/session and seated once."
             )
 
-        # Helper to pick next candidate enforcing branch & exam separation
+        # Helper to pick next candidate enforcing branch, exam (year), and section separation
         def get_next_candidate(
             mandatory_exclude_dept_id: Optional[int] = None,
             mandatory_exclude_exam_id: Optional[int] = None,
             preferred_exclude_dept_ids: Optional[Set[int]] = None,
             preferred_exclude_exam_ids: Optional[Set[int]] = None,
+            preferred_exclude_section: Optional[str] = None,
+            allow_same_branch_fallback: bool = False,
         ) -> Optional[Tuple[Student, int, str]]:
             pref_depts = preferred_exclude_dept_ids or set()
             pref_exams = preferred_exclude_exam_ids or set()
@@ -364,7 +454,7 @@ class SeatingEngine:
                     best_d = max(candidates_lvl4, key=lambda d: len(branch_pools[d]))
                     return branch_pools[best_d].popleft()
 
-            # Level 5: If mandatory dept exclusion was set, check if different exam exists
+            # Level 5: If mandatory dept exclusion was set, check if different exam (e.g. CSE 2nd yr vs 3rd yr) exists
             if mandatory_exclude_exam_id is not None:
                 candidates_lvl5 = [
                     d for d, pool in branch_pools.items()
@@ -374,12 +464,23 @@ class SeatingEngine:
                     best_d = max(candidates_lvl5, key=lambda d: len(branch_pools[d]))
                     return branch_pools[best_d].popleft()
 
-            # Level 6: Absolute fallback (only when no mandatory exclusions are active)
-            if mandatory_exclude_dept_id is None and mandatory_exclude_exam_id is None:
+            # Level 6: Fallback when no different branch or exam remains:
+            # - Always allow cross-section pairing (e.g. CSE-A + CSE-B of the same year)
+            # - Allow same-section pairing when strategy is MULTI_BRANCH_MIXING or non-strict
+            if allow_same_branch_fallback or (mandatory_exclude_dept_id is None and mandatory_exclude_exam_id is None):
                 remaining_depts = [d for d, pool in branch_pools.items() if len(pool) > 0]
                 if remaining_depts:
-                    best_d = max(remaining_depts, key=lambda d: len(branch_pools[d]))
-                    return branch_pools[best_d].popleft()
+                    if preferred_exclude_section:
+                        cross_sec = [
+                            d for d in remaining_depts
+                            if (getattr(branch_pools[d][0][0], "section", None) or "A").strip().upper() != preferred_exclude_section
+                        ]
+                        if cross_sec:
+                            best_d = max(cross_sec, key=lambda d: len(branch_pools[d]))
+                            return branch_pools[best_d].popleft()
+                    if strategy != "STRICT_ALTERNATE_BRANCH" or (mandatory_exclude_dept_id is None and mandatory_exclude_exam_id is None):
+                        best_d = max(remaining_depts, key=lambda d: len(branch_pools[d]))
+                        return branch_pools[best_d].popleft()
 
             return None
 
@@ -413,6 +514,9 @@ class SeatingEngine:
             seats_by_bench[s.bench_id].append(s)
 
         for room in rooms:
+            if room_pool_map is not None:
+                branch_pools.clear()
+                branch_pools.update(room_pool_map.get(room.id, {}))
             benches = list(benches_by_room.get(room.id, []))
 
             # Arrange benches based on configured direction
@@ -543,7 +647,9 @@ class SeatingEngine:
                             mandatory_exclude_dept_id=cand1[0].department_id if strict_mixing else None,
                             mandatory_exclude_exam_id=cand1[1] if (strict_mixing and len(target_exam_ids) > 1) else None,
                             preferred_exclude_dept_ids=s2_pref_depts,
-                            preferred_exclude_exam_ids=s2_pref_exams if len(target_exam_ids) > 1 else None
+                            preferred_exclude_exam_ids=s2_pref_exams if len(target_exam_ids) > 1 else None,
+                            preferred_exclude_section=(getattr(cand1[0], "section", None) or "A").strip().upper(),
+                            allow_same_branch_fallback=True,
                         )
 
                 # Record in spatial grid and sequence tracking
@@ -620,10 +726,17 @@ class SeatingEngine:
                             # Different exams / distinct question papers!
                             total_mixed_benches += 1
                         else:
-                            if strategy in ["STRICT_ALTERNATE_BRANCH", "MULTI_BRANCH_MIXING"]:
-                                raise ValueError(f"Integrity Violation: Same department and exam on Bench {bench.bench_number} in Room {room.room_number}")
+                            sec1 = (getattr(cand1[0], "section", None) or "A").strip().upper()
+                            sec2 = (getattr(cand2[0], "section", None) or "A").strip().upper()
+                            d_code_pair = dept_id_to_code.get(cand1[0].department_id, "GEN")
+                            if sec1 != sec2:
+                                warnings.append(
+                                    f"Cross-section pairing ({d_code_pair} Sec {sec1} + Sec {sec2}) on Bench {bench.bench_number} in Room {room.room_number}."
+                                )
                             else:
-                                warnings.append(f"Same department pairing on Bench {bench.bench_number} in Room {room.room_number}.")
+                                warnings.append(
+                                    f"Same branch/section pairing ({d_code_pair} Sec {sec1}) on Bench {bench.bench_number} in Room {room.room_number}."
+                                )
                     elif cand1:
                         total_benches_verified += 1
                         total_mixed_benches += 1
@@ -652,13 +765,18 @@ class SeatingEngine:
 
         # Check for unallocated candidates due to hall capacity shortage
         unallocated_students: List[Dict] = []
-        for dept_code_key, pool in branch_pools.items():
+        pool_iter = (
+            [item for r_pools in room_pool_map.values() for item in r_pools.items()]
+            if room_pool_map is not None
+            else list(branch_pools.items())
+        )
+        for dept_code_key, pool in pool_iter:
             for st_item, eid_item, sub_item in pool:
                 unallocated_students.append({
                     "student_id": st_item.id,
                     "roll_number": st_item.roll_number,
                     "name": st_item.name,
-                    "department_code": dept_code_key,
+                    "department_code": dept_code_key[0] if isinstance(dept_code_key, tuple) else dept_code_key,
                     "exam_id": eid_item,
                     "subject_code": sub_item,
                 })
@@ -692,7 +810,6 @@ class SeatingEngine:
             )
 
             # Pre-index student departments and room allocations in O(S + A) instead of O(R * A * S)
-            student_dept_map = {row[0].id: row[0].department_id for row in registered_records}
             room_seated_depts_map: Dict[int, Set[int]] = defaultdict(set)
             room_exam_ids_map: Dict[int, Set[int]] = defaultdict(set)
             for a in allocations_to_add:

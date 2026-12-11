@@ -44,6 +44,7 @@ router = APIRouter()
 def list_students(
     department_id: Optional[int] = None,
     semester: Optional[int] = None,
+    section: Optional[str] = None,
     search: Optional[str] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
@@ -51,10 +52,11 @@ def list_students(
     current_user: User = Depends(require_role(["ROOT"]))
 ):
     """
-    List all students with optional filters for branch, semester, and search.
+    List all students with optional filters for branch, semester, section, and search.
     Restricted to ROOT administrators.
     """
-    cache_key = f"read:students:list:{department_id}:{semester}:{search or ''}:{skip}:{limit}"
+    norm_section = section.strip().upper() if section and section.strip() else None
+    cache_key = f"read:students:list:{department_id}:{semester}:{norm_section or ''}:{search or ''}:{skip}:{limit}"
     hit, cached = ttl_get(cache_key)
     if hit:
         return cached
@@ -67,6 +69,8 @@ def list_students(
         stmt = stmt.where(Student.department_id == department_id)
     if semester:
         stmt = stmt.where(Student.semester == semester)
+    if norm_section:
+        stmt = stmt.where(func.upper(Student.section) == norm_section)
     if search:
         escaped = escape_like_pattern(search.strip())
         search_term = f"%{escaped}%"

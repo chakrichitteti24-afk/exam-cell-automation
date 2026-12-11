@@ -1150,6 +1150,16 @@ export const api = {
       strategy?: string;
       arrangement_direction?: string;
       shuffle_students?: boolean;
+      room_assignments?: Array<{
+        room_id: number;
+        groups: Array<{
+          branch: string;
+          year: number;
+          section?: string;
+          roll_from?: string;
+          roll_to?: string;
+        }>;
+      }>;
     }): Promise<ApiAllocationRunSummary> =>
       request<ApiAllocationRunSummary>("/allocation/generate", {
         method: "POST",

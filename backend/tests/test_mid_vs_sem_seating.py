@@ -187,3 +187,213 @@ def test_exam_subdivisions_mid_and_sem():
 
     finally:
         db.close()
+
+
+def test_mid_combined_cse_years_and_sections_separate_from_ece():
+    """
+    E2E MID exam test:
+    - CSE has sections A & B across years 1..4; ECE has section A across years 1..4.
+    - Admin filters students branch-wise & section-wise via GET /api/v1/students/.
+    - Admin schedules & allocates CSE 2nd, 3rd, and 4th year combined in CSE's own rooms
+      (separate from ECE), 2 students per bench:
+        * Pairs different years/exams first (e.g. CSE Y2 + CSE Y3/Y4)
+        * Falls back to cross-section pairing (CSE-A + CSE-B) if only one year remains
+        * Never mixes ECE into CSE's rooms.
+    """
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete
+    from app.main import app
+    from app.models.exam import ExamStudent
+    from app.models.seating import InvigilatorAllocation, AttendanceRecord
+
+    client = TestClient(app)
+    login_res = client.post("/api/v1/auth/login", json={"identifier": "root@gkce.edu.in", "password": "gkce@1234"})
+    assert login_res.status_code == 200, login_res.text
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    db = SessionLocal()
+    created_student_ids = []
+    created_exam_ids = []
+    try:
+        cse_dept = db.execute(select(Department).where(Department.code == "CSE")).scalar_one()
+        ece_dept = db.execute(select(Department).where(Department.code == "ECE")).scalar_one()
+        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
+        assert room_101 is not None
+
+        # Seed isolated test students: CSE (years 1..4, sections A & B) + ECE (years 1..4, section A)
+        students_to_create = []
+        for yr, sem in [(1, 2), (2, 4), (3, 6), (4, 8)]:
+            for sec in ["A", "B"]:
+                for idx in range(1, 5):  # 4 students per section per year
+                    roll = f"T26CSE{yr}{sec}{idx:02d}"
+                    students_to_create.append(
+                        Student(
+                            roll_number=roll,
+                            name=f"CSE Y{yr} {sec} {idx}",
+                            department_id=cse_dept.id,
+                            semester=sem,
+                            section=sec,
+                            academic_year="2026-2027",
+                            email=f"{roll.lower()}@gkce.edu.in",
+                            phone="",
+                        )
+                    )
+            for idx in range(1, 5):  # 4 ECE Sec A students per year
+                roll = f"T26ECE{yr}A{idx:02d}"
+                students_to_create.append(
+                    Student(
+                        roll_number=roll,
+                        name=f"ECE Y{yr} A {idx}",
+                        department_id=ece_dept.id,
+                        semester=sem,
+                        section="A",
+                        academic_year="2026-2027",
+                        email=f"{roll.lower()}@gkce.edu.in",
+                        phone="",
+                    )
+                )
+
+        db.add_all(students_to_create)
+        db.flush()
+        created_student_ids = [s.id for s in students_to_create]
+
+        # Create 3 MID exams for CSE 2nd, 3rd, 4th year on the same date & session
+        cse_exams = []
+        for yr, sem, code, name in [
+            (2, 4, "TEST-CSE-Y2-MID1", "CSE 2nd Year MID-1"),
+            (3, 6, "TEST-CSE-Y3-MID1", "CSE 3rd Year MID-1"),
+            (4, 8, "TEST-CSE-Y4-MID1", "CSE 4th Year MID-1"),
+        ]:
+            ex = Exam(
+                subject_code=code,
+                subject_name=name,
+                exam_type="MID",
+                exam_subdivision="MID_1",
+                exam_date="2026-12-20",
+                start_time="10:00 AM",
+                end_time="12:00 PM",
+                session="Morning (FN)",
+                academic_year="2026-2027",
+                semester=sem,
+                status="SCHEDULED",
+            )
+            db.add(ex)
+            cse_exams.append((yr, sem, ex))
+
+        db.flush()
+        created_exam_ids = [ex.id for _, _, ex in cse_exams]
+
+        # Enroll ONLY our test CSE Y2, Y3, Y4 students (both Sec A and Sec B)
+        enrollments = []
+        for yr, sem, ex in cse_exams:
+            for s in students_to_create:
+                if s.department_id == cse_dept.id and s.semester == sem:
+                    enrollments.append(ExamStudent(exam_id=ex.id, student_id=s.id))
+        db.add_all(enrollments)
+        db.commit()
+
+        # 1. Verify branch-wise + section-wise filtering via API
+        sec_a_res = client.get(
+            f"/api/v1/students/?department_id={cse_dept.id}&semester=4&section=A&search=T26CSE2",
+            headers=headers,
+        )
+        assert sec_a_res.status_code == 200, sec_a_res.text
+        sec_a_rolls = {r["roll_number"] for r in sec_a_res.json()}
+        assert sec_a_rolls == {"T26CSE2A01", "T26CSE2A02", "T26CSE2A03", "T26CSE2A04"}, sec_a_rolls
+
+        sec_b_res = client.get(
+            f"/api/v1/students/?department_id={cse_dept.id}&semester=4&section=B&search=T26CSE2",
+            headers=headers,
+        )
+        assert sec_b_res.status_code == 200, sec_b_res.text
+        sec_b_rolls = {r["roll_number"] for r in sec_b_res.json()}
+        assert sec_b_rolls == {"T26CSE2B01", "T26CSE2B02", "T26CSE2B03", "T26CSE2B04"}, sec_b_rolls
+
+        # 2. Run MID allocation combining CSE 2nd, 3rd, 4th year in Room 101 (24 students -> 12 benches)
+        alloc_res = client.post(
+            "/api/v1/allocation/generate",
+            headers=headers,
+            json={
+                "exam_ids": created_exam_ids,
+                "room_ids": [room_101.id],
+                "exam_type": "MID",
+                "exam_subdivision": "MID_1",
+                "strategy": "MULTI_BRANCH_MIXING",
+                "arrangement_direction": "COLUMN_WISE",
+                "auto_assign_invigilators": True,
+            },
+        )
+        assert alloc_res.status_code == 200, alloc_res.text
+        alloc_data = alloc_res.json()
+        assert alloc_data["total_students_allocated"] == 24, alloc_data
+        assert alloc_data["seats_per_bench"] == 2, alloc_data
+
+        # 3. Inspect seating matrix: 12 benches with 2 students each, 0 ECE students, 100% cross-year/section
+        grid_res = client.get(f"/api/v1/allocation/room/{room_101.id}/exam/{created_exam_ids[0]}", headers=headers)
+        assert grid_res.status_code == 200, grid_res.text
+        grid = grid_res.json()
+        assert grid["seats_per_bench"] == 2
+        assert grid["allocated_count"] == 24
+        assert "ECE" not in grid["department_breakdown"]
+
+        paired_benches = [b for b in grid["benches"] if b["seat1"] and b["seat2"]]
+        assert len(paired_benches) == 12, f"Expected 12 full 2-student benches, got {len(paired_benches)}"
+        for b in paired_benches:
+            assert b["seat1"]["department_code"] == "CSE"
+            assert b["seat2"]["department_code"] == "CSE"
+            assert b["seat1"]["exam_id"] != b["seat2"]["exam_id"], (
+                f"Expected different year/exam on bench {b['bench_number']}, got {b}"
+            )
+            assert b["is_mixed_branch"] is True
+
+        # 4. Verify Global Summary reports 100% compliance for this combined CSE MID session
+        sum_res = client.get(f"/api/v1/allocation/summary?exam_id={created_exam_ids[0]}", headers=headers)
+        assert sum_res.status_code == 200, sum_res.text
+        sum_data = sum_res.json()
+        assert sum_data["total_students_allocated"] == 24
+        assert sum_data["branch_mixing_compliance_percent"] == 100.0
+
+        # 5. Verify room_assignments (branch, year, section, roll_from..roll_to per room)
+        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalars().first()
+        assert room_102 is not None
+        ra_res = client.post(
+            "/api/v1/allocation/generate",
+            headers=headers,
+            json={
+                "exam_ids": created_exam_ids,
+                "exam_type": "MID",
+                "exam_subdivision": "MID_1",
+                "strategy": "MULTI_BRANCH_MIXING",
+                "room_assignments": [
+                    {
+                        "room_id": room_101.id,
+                        "groups": [
+                            {"branch": "CSE", "year": 2, "section": "A", "roll_from": "T26CSE2A01", "roll_to": "T26CSE2A04"},
+                            {"branch": "CSE", "year": 3, "section": "B", "roll_from": "T26CSE3B01", "roll_to": "T26CSE3B04"},
+                        ],
+                    },
+                    {
+                        "room_id": room_102.id,
+                        "groups": [
+                            {"branch": "CSE", "year": 4, "section": "A", "roll_from": "T26CSE4A01", "roll_to": "T26CSE4A04"},
+                        ],
+                    },
+                ],
+            },
+        )
+        assert ra_res.status_code == 200, ra_res.text
+        ra_data = ra_res.json()
+        assert ra_data["total_students_allocated"] == 12, ra_data
+        assert ra_data["details_by_room"].get(str(room_101.id)) == 8, ra_data
+        assert ra_data["details_by_room"].get(str(room_102.id)) == 4, ra_data
+    finally:
+        if created_exam_ids:
+            db.execute(delete(AttendanceRecord).where(AttendanceRecord.exam_id.in_(created_exam_ids)))
+            db.execute(delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(StudentAllocation).where(StudentAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(ExamStudent).where(ExamStudent.exam_id.in_(created_exam_ids)))
+            db.execute(delete(Exam).where(Exam.id.in_(created_exam_ids)))
+        if created_student_ids:
+            db.execute(delete(Student).where(Student.id.in_(created_student_ids)))
+        db.commit()
+        db.close()

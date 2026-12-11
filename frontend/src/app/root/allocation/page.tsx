@@ -91,6 +91,21 @@ function RootAllocationContent() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [isSaved, setIsSaved] = useState(false);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  const [roomRosterAssignments, setRoomRosterAssignments] = useState<
+    Record<
+      number,
+      Array<{
+        id: string;
+        branch: string;
+        year: number;
+        section: string;
+        rollFrom: string;
+        rollTo: string;
+      }>
+    >
+  >({});
+  const hasEditedRoomRosterRef = React.useRef(false);
+  const handleGenerateRef = React.useRef<() => Promise<void>>(async () => {});
   const [seatInteractionMode, setSeatInteractionMode] = useState<"INSPECT" | "SWAP">("INSPECT");
   const [isPrintingAll, setIsPrintingAll] = useState(false);
   const [isPreparingPrintAll, setIsPreparingPrintAll] = useState(false);
@@ -610,16 +625,38 @@ function RootAllocationContent() {
       const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
 
+      const activeRoomAssignments =
+        examType === "MID"
+          ? Object.entries(roomRosterAssignments)
+              .filter(([, groups]) => groups.length > 0)
+              .map(([ridStr, groups]) => ({
+                room_id: Number(ridStr),
+                groups: groups.map((g) => ({
+                  branch: g.branch,
+                  year: g.year,
+                  section: g.section || "ALL",
+                  roll_from: g.rollFrom.trim() || undefined,
+                  roll_to: g.rollTo.trim() || undefined,
+                })),
+              }))
+          : [];
+
+      const effectiveRoomIds =
+        activeRoomAssignments.length > 0
+          ? activeRoomAssignments.map((ra) => ra.room_id)
+          : roomIdsToAllocate;
+
       const res = await api.allocation.generate({
         exam_id: targetExamIds.length === 1 ? targetExamIds[0] : undefined,
         exam_ids: targetExamIds.length > 1 ? targetExamIds : undefined,
-        room_ids: roomIdsToAllocate,
-        department_codes: branchCodesToAllocate,
+        room_ids: effectiveRoomIds,
+        department_codes: activeRoomAssignments.length > 0 ? undefined : branchCodesToAllocate,
         strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
         arrangement_direction: arrangementDirection,
         exam_type: examType,
         exam_subdivision: examSubdivision,
         shuffle_students: shuffleStudents,
+        room_assignments: activeRoomAssignments.length > 0 ? activeRoomAssignments : undefined,
       });
 
       setGenerationStep(4);
@@ -671,6 +708,20 @@ function RootAllocationContent() {
       setGenerationStep(0);
     }
   };
+
+  handleGenerateRef.current = handleGenerate;
+
+  useEffect(() => {
+    if (!hasEditedRoomRosterRef.current) return;
+    if (examType !== "MID") return;
+    const hasAnyGroup = Object.values(roomRosterAssignments).some((g) => g.length > 0);
+    if (!hasAnyGroup) return;
+
+    const timer = setTimeout(() => {
+      void handleGenerateRef.current();
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [roomRosterAssignments, examType]);
 
   const handleLaunchSession = async () => {
     if (rooms.length === 0) return;
@@ -1034,109 +1085,6 @@ function RootAllocationContent() {
       <div className="space-y-4 print:hidden">
         {/* Quick Run & Configuration Card */}
         <div className="apple-glass-card squircle-2xl p-5 sm:p-6 shadow-sm space-y-4">
-          {/* Session Slot (Date + Morning FN / Afternoon AN) & Paper Picker */}
-          <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-3">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <label className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 block mb-1">
-                  Target Date &amp; Session Slot (Morning FN / Afternoon AN)
-                </label>
-                {sessionSlots.length === 0 ? (
-                  <p className="text-xs text-amber-700">
-                    No scheduled examinations found. Schedule exams first from the Examinations page.
-                  </p>
-                ) : (
-                  <select
-                    value={currentSlot?.key || ""}
-                    onChange={(e) => selectSessionSlot(e.target.value)}
-                    className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#D4B483]"
-                  >
-                    {sessionSlots.map((slot) => {
-                      const codes = slot.exams.map((ex) => ex.subject_code).join(", ");
-                      return (
-                        <option key={slot.key} value={slot.key}>
-                          {slot.examDate} • {slot.session} — {slot.exams.length} Exam(s): {codes}
-                        </option>
-                      );
-                    })}
-                  </select>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shrink-0 self-start md:self-end">
-                <button
-                  type="button"
-                  onClick={() => setTargetMode("MULTI_SESSION")}
-                  className={`h-7 flex items-center px-3 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
-                    targetMode === "MULTI_SESSION"
-                      ? "bg-slate-100 text-amber-700 border border-slate-300"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  All Papers in Slot ({currentSlotExams.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTargetMode("SINGLE_EXAM")}
-                  className={`h-7 flex items-center px-3 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
-                    targetMode === "SINGLE_EXAM"
-                      ? "bg-slate-100 text-amber-700 border border-slate-300"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Single Exam Only
-                </button>
-              </div>
-            </div>
-
-            {currentSlotExams.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70">
-                <span className="text-[10.5px] font-semibold text-slate-600 mr-1">
-                  {targetMode === "MULTI_SESSION" ? "Session Papers:" : "Active Paper:"}
-                </span>
-                {currentSlotExams.map((ex) => {
-                  const isChecked =
-                    targetMode === "MULTI_SESSION"
-                      ? selectedSlotExamIds.includes(ex.id)
-                      : selectedExamId === ex.id;
-                  return (
-                    <button
-                      key={ex.id}
-                      type="button"
-                      onClick={() => {
-                        if (targetMode === "SINGLE_EXAM") {
-                          setSelectedExamId(ex.id);
-                          if (ex.exam_type === "SEM" || ex.exam_type === "MID") setExamType(ex.exam_type);
-                          if (ex.exam_subdivision) setExamSubdivision(ex.exam_subdivision);
-                        } else {
-                          setSelectedSlotExamIds((prev) => {
-                            if (prev.includes(ex.id)) {
-                              return prev.length > 1 ? prev.filter((id) => id !== ex.id) : prev;
-                            }
-                            return [...prev, ex.id];
-                          });
-                        }
-                      }}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 transition whitespace-nowrap ${
-                        isChecked
-                          ? "bg-slate-100 text-amber-700 border-slate-300"
-                          : "bg-white text-slate-500 border-slate-200 hover:text-slate-900"
-                      }`}
-                    >
-                      <span className="font-mono font-bold">{ex.subject_code}</span>
-                      <span className="text-[10px] opacity-80">({ex.enrolled_students_count})</span>
-                      {ex.exam_subdivision === "SUPPLEMENTARY" && (
-                        <span className="text-[9px] px-1 rounded bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-                          SUPPLY
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             {/* Left: Regulation Mode Selector */}
             <div className="flex flex-wrap items-center gap-3">
@@ -1317,28 +1265,280 @@ function RootAllocationContent() {
             </div>
           )}
 
+          {/* ── MID Room-Wise Branch / Year / Section / Roll Range Assignment ── */}
+          {examType === "MID" && rooms.length > 0 && (
+            <div className="pt-4 border-t border-slate-200 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <DoorOpen className="h-4 w-4 text-amber-700 shrink-0" />
+                    <span>MID Room-Wise Student Assignment (2 Students / Bench)</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Add 1 or more Branch / Year / Section / Roll-Range groups per room — benches allocate automatically.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {Object.values(roomRosterAssignments).some((g) => g.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hasEditedRoomRosterRef.current = false;
+                        setRoomRosterAssignments({});
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition"
+                    >
+                      Clear All
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleGenerate}
+                    disabled={isGenerating}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#D4B483] text-slate-900 text-[11px] font-bold shadow-xs hover:opacity-90 transition disabled:opacity-50"
+                  >
+                    {isGenerating ? "Allocating..." : "Allocate MID Rooms"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 max-h-[420px] overflow-y-auto pr-1">
+                {rooms.map((rm) => {
+                  const groups = roomRosterAssignments[rm.id] || [];
+                  const maxSeats = (rm.total_benches || 24) * 2;
+                  const seatedInRoom =
+                    (summary?.room_occupancy as Record<string, number> | undefined)?.[String(rm.id)] || 0;
+                  return (
+                    <div
+                      key={rm.id}
+                      className={`p-4 rounded-2xl border transition-all space-y-3 shadow-xs ${
+                        groups.length > 0
+                          ? "bg-gradient-to-br from-amber-50/60 to-white border-[#D4B483] ring-1 ring-[#D4B483]/30"
+                          : "bg-white border-slate-200/90 hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-tight">
+                            Rm {rm.room_number}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                              {rm.block} · {maxSeats} seats
+                            </span>
+                            {seatedInRoom > 0 && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                                {seatedInRoom}/{maxSeats} seated
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const defaultBranch = availableBranches[0] || "CSE";
+                            hasEditedRoomRosterRef.current = true;
+                            setRoomRosterAssignments((prev) => ({
+                              ...prev,
+                              [rm.id]: [
+                                ...(prev[rm.id] || []),
+                                {
+                                  id: `${rm.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                  branch: defaultBranch,
+                                  year: 2,
+                                  section: "A",
+                                  rollFrom: "",
+                                  rollTo: "",
+                                },
+                              ],
+                            }));
+                            if (!selectedRoomIds.includes(rm.id)) {
+                              setSelectedRoomIds((prev) => [...prev, rm.id]);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-800 hover:bg-slate-50 transition whitespace-nowrap shadow-2xs"
+                        >
+                          + Add Section
+                        </button>
+                      </div>
+
+                      {groups.length === 0 ? (
+                        <div className="py-2 text-center rounded-xl bg-slate-50/70 border border-dashed border-slate-200">
+                          <p className="text-[11px] text-slate-500">
+                            Click <span className="font-semibold text-slate-700">+ Add Section</span> to assign Branch, Year, Section &amp; Roll range.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {groups.map((grp, gIdx) => (
+                            <div
+                              key={grp.id}
+                              className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80 text-[11px]"
+                            >
+                              <div className="sm:col-span-2 space-y-0.5">
+                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Branch</span>
+                                <select
+                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Branch`}
+                                  value={grp.branch}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    hasEditedRoomRosterRef.current = true;
+                                    setRoomRosterAssignments((prev) => ({
+                                      ...prev,
+                                      [rm.id]: (prev[rm.id] || []).map((item) =>
+                                        item.id === grp.id ? { ...item, branch: val } : item
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                >
+                                  {availableBranches.map((b) => (
+                                    <option key={b} value={b}>
+                                      {b}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="sm:col-span-2 space-y-0.5">
+                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Year</span>
+                                <select
+                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Year`}
+                                  value={grp.year}
+                                  onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    hasEditedRoomRosterRef.current = true;
+                                    setRoomRosterAssignments((prev) => ({
+                                      ...prev,
+                                      [rm.id]: (prev[rm.id] || []).map((item) =>
+                                        item.id === grp.id ? { ...item, year: val } : item
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                >
+                                  <option value={1}>1st Yr</option>
+                                  <option value={2}>2nd Yr</option>
+                                  <option value={3}>3rd Yr</option>
+                                  <option value={4}>4th Yr</option>
+                                </select>
+                              </div>
+
+                              <div className="sm:col-span-2 space-y-0.5">
+                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Section</span>
+                                <select
+                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Section`}
+                                  value={grp.section}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    hasEditedRoomRosterRef.current = true;
+                                    setRoomRosterAssignments((prev) => ({
+                                      ...prev,
+                                      [rm.id]: (prev[rm.id] || []).map((item) =>
+                                        item.id === grp.id ? { ...item, section: val } : item
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                >
+                                  <option value="A">Sec A</option>
+                                  <option value="B">Sec B</option>
+                                  <option value="C">Sec C</option>
+                                  <option value="ALL">All Sec</option>
+                                </select>
+                              </div>
+
+                              <div className="sm:col-span-3 space-y-0.5">
+                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">From Roll</span>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. 24F81A0501"
+                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} From Roll`}
+                                  value={grp.rollFrom}
+                                  onChange={(e) => {
+                                    const val = e.target.value.toUpperCase();
+                                    hasEditedRoomRosterRef.current = true;
+                                    setRoomRosterAssignments((prev) => ({
+                                      ...prev,
+                                      [rm.id]: (prev[rm.id] || []).map((item) =>
+                                        item.id === grp.id ? { ...item, rollFrom: val } : item
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2 space-y-0.5">
+                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">To Roll</span>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. 0530"
+                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} To Roll`}
+                                  value={grp.rollTo}
+                                  onChange={(e) => {
+                                    const val = e.target.value.toUpperCase();
+                                    hasEditedRoomRosterRef.current = true;
+                                    setRoomRosterAssignments((prev) => ({
+                                      ...prev,
+                                      [rm.id]: (prev[rm.id] || []).map((item) =>
+                                        item.id === grp.id ? { ...item, rollTo: val } : item
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-1 flex justify-end">
+                                <button
+                                  type="button"
+                                  title="Remove group"
+                                  onClick={() => {
+                                    hasEditedRoomRosterRef.current = true;
+                                    setRoomRosterAssignments((prev) => ({
+                                      ...prev,
+                                      [rm.id]: (prev[rm.id] || []).filter((item) => item.id !== grp.id),
+                                    }));
+                                  }}
+                                  className="w-full sm:w-8 h-8 flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold transition"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* ── Collapsible Advanced Parameters Panel ── */}
           {showAdvancedSettings && (
             <div className="pt-4 border-t border-slate-200 space-y-4 animate-in fade-in-50 duration-200">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* Halls Selection & Presets */}
-                <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5 min-w-0 flex flex-col">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-xs text-slate-900 flex items-center gap-1.5">
+                <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3 min-w-0 flex flex-col">
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
+                    <span className="font-semibold text-xs text-slate-900 flex items-center gap-1.5 whitespace-nowrap">
                       <DoorOpen className="h-3.5 w-3.5 text-slate-600 shrink-0" />
                       <span>Target Examination Halls ({selectedRoomIds.length}/{rooms.length})</span>
                     </span>
-                    <div className="flex items-center gap-1 text-[10px] shrink-0">
-                      <button type="button" onClick={selectAllRooms} className="text-amber-700 hover:underline px-1 whitespace-nowrap">All</button>
-                      <span className="text-slate-600">|</span>
-                      <button type="button" onClick={select1stYearRooms} className="text-slate-600 hover:underline px-1 whitespace-nowrap">1st Yr</button>
-                      <span className="text-slate-600">|</span>
-                      <button type="button" onClick={selectSeniorRooms} className="text-slate-600 hover:underline px-1 whitespace-nowrap">Seniors</button>
-                      <span className="text-slate-600">|</span>
-                      <button type="button" onClick={clearAllRooms} className="text-rose-700 hover:underline px-1 whitespace-nowrap">Clear</button>
+                    <div className="inline-flex items-center gap-1 rounded-lg bg-slate-50 border border-slate-200 px-1.5 py-0.5 text-[10px] shrink-0">
+                      <button type="button" onClick={selectAllRooms} className="text-amber-700 font-semibold hover:underline px-1 whitespace-nowrap">All</button>
+                      <span className="text-slate-300">|</span>
+                      <button type="button" onClick={select1stYearRooms} className="text-slate-600 font-medium hover:underline px-1 whitespace-nowrap">1st Yr</button>
+                      <span className="text-slate-300">|</span>
+                      <button type="button" onClick={selectSeniorRooms} className="text-slate-600 font-medium hover:underline px-1 whitespace-nowrap">Seniors</button>
+                      <span className="text-slate-300">|</span>
+                      <button type="button" onClick={clearAllRooms} className="text-rose-700 font-semibold hover:underline px-1 whitespace-nowrap">Clear</button>
                     </div>
                   </div>
-                  <div className="max-h-36 overflow-y-auto pr-1 grid grid-cols-3 gap-1.5 text-[11px]">
+                  <div className="max-h-44 overflow-y-auto pr-1 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-4 gap-1.5 text-[11px]">
                     {rooms.map((rm) => {
                       const isChecked = selectedRoomIds.includes(rm.id);
                       return (
@@ -1346,10 +1546,10 @@ function RootAllocationContent() {
                           key={rm.id}
                           type="button"
                           onClick={() => toggleRoomSelection(rm.id)}
-                          className={`p-1.5 rounded-lg border text-center transition truncate ${
+                          className={`h-8 px-2 rounded-lg border flex items-center justify-center transition truncate ${
                             isChecked
-                              ? "bg-slate-100 border-[#D4B483] text-slate-900 font-bold"
-                              : "bg-white border-slate-200 text-slate-600 hover:bg-white"
+                              ? "bg-amber-50/70 border-[#D4B483] text-slate-900 font-bold shadow-2xs"
+                              : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                           }`}
                         >
                           Rm {rm.room_number}
