@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   DoorOpen,
   Calendar,
@@ -8,7 +8,6 @@ import {
   Users,
   ShieldCheck,
   UserCheck,
-  FileCheck2,
 } from "lucide-react";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
@@ -16,12 +15,27 @@ import { api, ApiDutyAssignment, isAbortError, mapApiMatrixToRoomMatrix } from "
 import { RoomSeatingMatrix } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 
+function toggleSeatPresence(
+  prev: RoomSeatingMatrix | null,
+  allocId: string,
+  isPresent: boolean
+): RoomSeatingMatrix | null {
+  if (!prev) return null;
+  return {
+    ...prev,
+    benches: prev.benches.map((b) => {
+      const seat1 = b.seat1 && b.seat1.id === allocId ? { ...b.seat1, isPresent } : b.seat1;
+      const seat2 = b.seat2 && b.seat2.id === allocId ? { ...b.seat2, isPresent } : b.seat2;
+      return seat1 === b.seat1 && seat2 === b.seat2 ? b : { ...b, seat1, seat2 };
+    }),
+  };
+}
+
 export default function InvigilatorDashboardPage() {
   const { user } = useAuth();
   const [duty, setDuty] = useState<ApiDutyAssignment | null>(null);
   const [matrix, setMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [loading, setLoading] = useState(true);
-  const [attendanceSubmitted, setAttendanceSubmitted] = useState(false);
 
   useEffect(() => {
     let activeController: AbortController | null = null;
@@ -76,117 +90,81 @@ export default function InvigilatorDashboardPage() {
     };
   }, []);
 
-  // Calculate live presence from matrix
-  const presentCount = matrix
-    ? matrix.benches.reduce((acc, b) => {
-        return (
-          acc +
-          (b.seat1 && b.seat1.isPresent !== false ? 1 : 0) +
-          (b.seat2 && !b.isSemSingleSeater && matrix.examType !== "SEM" && b.seat2.isPresent !== false ? 1 : 0)
-        );
-      }, 0)
-    : 0;
+  const presentCount = useMemo(() => {
+    if (!matrix) return 0;
+    return matrix.benches.reduce((acc, b) => {
+      const s1 = b.seat1 && b.seat1.isPresent !== false ? 1 : 0;
+      const s2 =
+        b.seat2 && !b.isSemSingleSeater && matrix.examType !== "SEM" && b.seat2.isPresent !== false
+          ? 1
+          : 0;
+      return acc + s1 + s2;
+    }, 0);
+  }, [matrix]);
 
-  const totalAllocated = matrix ? matrix.allocatedCount : (duty?.total_students || 0);
+  const totalAllocated = matrix ? matrix.allocatedCount : duty?.total_students || 0;
   const isSem = matrix?.examType === "SEM";
-  const totalCapacity = matrix ? (isSem ? 32 : 64) : 64;
+  const benchCount = matrix?.totalBenches || 32;
+  const totalCapacity = isSem ? benchCount : benchCount * 2;
   const absentCount = Math.max(0, totalAllocated - presentCount);
+  const attendancePct = totalAllocated > 0 ? Math.round((presentCount / totalAllocated) * 100) : 100;
 
-  const handleUpdateAttendance = async (allocId: string, isPresent: boolean) => {
-    if (!duty || !matrix) return;
+  const handleUpdateAttendance = useCallback(
+    async (allocId: string, isPresent: boolean) => {
+      if (!duty || !matrix) return;
 
-    // Optimistic update
-    setMatrix((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        benches: prev.benches.map((b) => {
-          let seat1 = b.seat1;
-          let seat2 = b.seat2;
-          if (seat1 && seat1.id === allocId) {
-            seat1 = { ...seat1, isPresent };
-          }
-          if (seat2 && seat2.id === allocId) {
-            seat2 = { ...seat2, isPresent };
-          }
-          return { ...b, seat1, seat2 };
-        }),
-      };
-    });
+      setMatrix((prev) => toggleSeatPresence(prev, allocId, isPresent));
 
-    const parts = allocId.split("-");
-    const seatExamId = parts[1] ? Number(parts[1]) : duty.exam_id;
-    const studentId = Number(parts[2]);
+      const parts = allocId.split("-");
+      const seatExamId = parts[1] ? Number(parts[1]) : duty.exam_id;
+      const studentId = Number(parts[2]);
 
-    if (!isNaN(studentId)) {
-      try {
-        await api.attendance.mark({
-          exam_id: seatExamId || duty.exam_id,
-          student_id: studentId,
-          room_id: duty.room_id,
-          status: isPresent ? "PRESENT" : "ABSENT",
-        });
-      } catch (err) {
-        console.error("Failed to sync attendance with backend:", err);
-        // Rollback optimistic update
-        setMatrix((prev) => {
-          if (!prev) return null;
-          return {
-            ...prev,
-            benches: prev.benches.map((b) => {
-              let seat1 = b.seat1;
-              let seat2 = b.seat2;
-              if (seat1 && seat1.id === allocId) {
-                seat1 = { ...seat1, isPresent: !isPresent };
-              }
-              if (seat2 && seat2.id === allocId) {
-                seat2 = { ...seat2, isPresent: !isPresent };
-              }
-              return { ...b, seat1, seat2 };
-            }),
-          };
-        });
-        // Notify user of sync failure
-        window.dispatchEvent(new CustomEvent("gkce-notification-received", {
-          detail: {
-            title: "Sync Failed",
-            body: "Attendance could not be saved to the server. Please retry.",
-          },
-        }));
+      if (!isNaN(studentId)) {
+        try {
+          await api.attendance.mark({
+            exam_id: seatExamId || duty.exam_id,
+            student_id: studentId,
+            room_id: duty.room_id,
+            status: isPresent ? "PRESENT" : "ABSENT",
+          });
+        } catch (err) {
+          console.error("Failed to sync attendance with backend:", err);
+          setMatrix((prev) => toggleSeatPresence(prev, allocId, !isPresent));
+          window.dispatchEvent(
+            new CustomEvent("gkce-notification-received", {
+              detail: {
+                title: "Sync Failed",
+                body: "Attendance could not be saved to the server. Please retry.",
+              },
+            })
+          );
+        }
       }
-    }
-  };
-
-  const handleSubmitAttendance = () => {
-    setAttendanceSubmitted(true);
-    setTimeout(() => setAttendanceSubmitted(false), 3000);
-  };
+    },
+    [duty, matrix]
+  );
 
   return (
     <div className="space-y-6 text-slate-900">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Invigilator Duty Desk
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-              Active Duty Session
-            </span>
-          </div>
-          <p className="text-xs text-slate-600 mt-1">
-            Real-time examination room supervision, 32-bench layout verification, and live candidate attendance recording.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Invigilator Duty Desk
+          </h1>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
+              duty
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-slate-100 text-slate-600 border-slate-200"
+            }`}
+          >
+            {duty ? "Active Duty" : "No Active Duty"}
+          </span>
         </div>
-
-        <button
-          onClick={handleSubmitAttendance}
-          className="apple-btn-primary flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl text-xs shadow-sm active:scale-[0.98] transition w-full sm:w-auto shrink-0 whitespace-nowrap"
-        >
-          <FileCheck2 className="h-4 w-4 shrink-0" />
-          <span>{attendanceSubmitted ? "Attendance Register Saved!" : "Submit Attendance Sheet"}</span>
-        </button>
+        <span className="text-xs text-slate-600 font-medium">
+          Supervisor: <strong className="text-slate-900">{user?.name || "Faculty"}</strong>
+        </span>
       </div>
 
       {/* Bento Grid Overview */}
@@ -196,12 +174,14 @@ export default function InvigilatorDashboardPage() {
           colSpan={2}
           rowSpan={1}
           title="Assigned Examination Duty"
-          subtitle={`Authorized Room ${duty?.room_number || "---"} · ${duty?.block || "---"}`}
+          subtitle={`Room ${duty?.room_number || "---"} · ${duty?.block || "---"}`}
           icon={<DoorOpen className="h-4 w-4" />}
           badge={
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-amber-700 border border-slate-300 whitespace-nowrap">
-              <ShieldCheck className="h-3 w-3 shrink-0" /> Authorized Hall
-            </span>
+            duty ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-amber-700 border border-slate-300 whitespace-nowrap">
+                <ShieldCheck className="h-3 w-3 shrink-0" /> Assigned Hall
+              </span>
+            ) : undefined
           }
         >
           <div className="space-y-3 mt-1">
@@ -211,7 +191,7 @@ export default function InvigilatorDashboardPage() {
                   {duty ? `${duty.subject_name} (${duty.subject_code})` : "No Active Duty Scheduled"}
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Examination Session • GKCE
+                  {isSem ? "Semester Exam (1/Bench)" : "Mid Exam (2/Bench)"}
                 </p>
               </div>
               <div className="text-left sm:text-right shrink-0">
@@ -244,7 +224,7 @@ export default function InvigilatorDashboardPage() {
           icon={<UserCheck className="h-4 w-4" />}
           badge={
             <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
-              {totalAllocated > 0 ? ((presentCount / totalAllocated) * 100).toFixed(0) : 100}%
+              {attendancePct}%
             </span>
           }
         >
@@ -257,10 +237,10 @@ export default function InvigilatorDashboardPage() {
               <span className="text-emerald-700 font-bold font-mono">{presentCount} Present</span>
               <span className="text-rose-700 font-bold font-mono">{absentCount} Absent</span>
             </div>
-            <div className="mt-2 w-full h-1.5 rounded-full bg-white overflow-hidden border border-slate-200">
+            <div className="mt-2 w-full h-1.5 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
               <div
                 className="h-1.5 rounded-full bg-[#D4B483] transition-all"
-                style={{ width: totalAllocated > 0 ? `${(presentCount / totalAllocated) * 100}%` : "100%" }}
+                style={{ width: `${attendancePct}%` }}
               />
             </div>
           </div>
@@ -271,11 +251,11 @@ export default function InvigilatorDashboardPage() {
           colSpan={1}
           rowSpan={1}
           title="Bench Layout"
-          subtitle="Physical hall capacity"
+          subtitle="Hall capacity"
           icon={<Users className="h-4 w-4" />}
           badge={
-            <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-[#475569] px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
-              32 Benches
+            <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
+              {benchCount} Benches
             </span>
           }
         >
@@ -284,25 +264,20 @@ export default function InvigilatorDashboardPage() {
               {totalCapacity} Seats
             </p>
             <p className="text-[11px] text-slate-600 font-medium mt-1">
-              {isSem ? "1 candidate / bench (Sem Exam)" : "2 candidates / bench (Mid Exam)"}
+              {isSem ? "1 candidate / bench (Sem)" : "2 candidates / bench (Mid)"}
             </p>
           </div>
         </BentoCard>
       </BentoGrid>
 
       {/* Seating Arrangement Matrix */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-lg space-y-4 sm:space-y-5">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900">
-              Room {duty?.room_number || "---"} Seating Layout &amp; Attendance Matrix
-            </h2>
-            <p className="text-xs text-slate-600">
-              Click any candidate card to view hall ticket credentials, or click P/A to toggle attendance.
-            </p>
-          </div>
-          <span className="text-xs text-amber-700 font-medium font-mono shrink-0 sm:whitespace-nowrap">
-            Invigilator: {user?.name || "Faculty Supervisor"}
+          <h2 className="text-base font-bold text-slate-900">
+            Room {duty?.room_number || "---"} Seating &amp; Attendance
+          </h2>
+          <span className="text-xs text-slate-500">
+            Attendance saves automatically on toggle
           </span>
         </div>
 

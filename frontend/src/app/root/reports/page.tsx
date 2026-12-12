@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Printer, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import {
   api,
@@ -16,9 +16,135 @@ import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
 import { useToast } from "@/components/ui/ToastProvider";
 import { matchesAssignedRoom } from "@/lib/utils";
 
+type ReportTab = "ROOM" | "GRID" | "INVIGILATOR" | "DESK_SLIPS";
+
+const REPORT_TABS: { id: ReportTab; label: string }[] = [
+  { id: "ROOM", label: "Door Notice" },
+  { id: "GRID", label: "Seating Grid" },
+  { id: "INVIGILATOR", label: "Invigilator Roster" },
+  { id: "DESK_SLIPS", label: "Desk Slips" },
+];
+
+function formatSeatingNoticeTitle(examType?: string, examSubdivision?: string): string {
+  if (examType === "SEM" || examSubdivision === "REGULAR" || examSubdivision === "SUPPLEMENTARY") {
+    const subLabel =
+      examSubdivision === "SUPPLEMENTARY"
+        ? "Supplementary "
+        : examSubdivision === "REGULAR"
+        ? "Regular "
+        : "";
+    return `Semester ${subLabel}Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)`;
+  }
+  const subLabel =
+    examSubdivision === "MID_1" ? "Mid-1 " : examSubdivision === "MID_2" ? "Mid-2 " : "Mid ";
+  return `${subLabel}Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)`;
+}
+
+function formatBlockLabel(block?: string): string {
+  if (!block) return "";
+  return block.length <= 2 ? `Block ${block}` : block;
+}
+
+function DoorNoticeTable({
+  notice,
+  emptyMessage,
+}: {
+  notice: ApiDoorNoticeReport | null;
+  emptyMessage?: string;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[600px] text-left border-collapse text-xs">
+        <thead>
+          <tr className="border-b-2 border-slate-200 bg-slate-100 font-bold text-slate-900">
+            <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Bench No</th>
+            <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Seat</th>
+            <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Roll Number</th>
+            <th className="py-2.5 px-3 border border-slate-200">Student Name</th>
+            <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Branch</th>
+            <th className="py-2.5 px-3 border border-slate-200 text-center whitespace-nowrap">Invigilator Sign</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-200">
+          {notice && notice.students.length > 0 ? (
+            notice.students.map((st, i) => (
+              <tr key={`${st.roll_number}-${i}`} className="hover:bg-slate-50/80">
+                <td className="py-2 px-3 border border-slate-200 font-bold text-slate-900 whitespace-nowrap">
+                  Bench {String(st.bench_number).padStart(2, "0")}
+                </td>
+                <td className="py-2 px-3 border border-slate-200 font-mono whitespace-nowrap">
+                  Seat {String(st.seat_number).padStart(2, "0")}
+                </td>
+                <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
+                  {st.roll_number}
+                </td>
+                <td className="py-2 px-3 border border-slate-200">{st.name}</td>
+                <td className="py-2 px-3 border border-slate-200 font-semibold text-amber-700 whitespace-nowrap">
+                  {st.department}
+                </td>
+                <td className="py-2 px-3 border border-slate-200 text-center text-slate-500 whitespace-nowrap">
+                  ___________
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={6} className="py-8 text-center text-slate-500">
+                {emptyMessage || "No candidates allocated to this room."}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DeskSlipCards({
+  roomNumber,
+  students,
+  printStyle = false,
+}: {
+  roomNumber: string;
+  students: ApiDoorNoticeReport["students"];
+  printStyle?: boolean;
+}) {
+  return (
+    <div className={printStyle ? "grid grid-cols-4 gap-3 text-xs" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"}>
+      {students.map((st, idx) => (
+        <div
+          key={`${st.roll_number}-${idx}`}
+          className={`p-3 rounded-xl border space-y-1 text-center break-inside-avoid print:break-inside-avoid min-w-0 flex flex-col justify-between ${
+            printStyle
+              ? "border-slate-400"
+              : "border-slate-200 bg-white hover:border-[#D4B483] shadow-2xs print:bg-white"
+          }`}
+        >
+          <div className={`text-[10px] font-bold ${printStyle ? "" : "text-slate-500"}`}>
+            GKCE EXAM CELL
+          </div>
+          <div className={`text-sm font-extrabold ${printStyle ? "" : "text-amber-700"}`}>
+            Room {roomNumber} • Bench {st.bench_number}
+          </div>
+          <div className={`font-bold ${printStyle ? "" : "text-slate-900"}`}>Authorized Pass</div>
+          <div className={`font-mono font-bold text-xs ${printStyle ? "" : "text-slate-900"}`}>
+            {st.roll_number} ({st.department})
+          </div>
+          <div className={`text-[11px] font-medium truncate ${printStyle ? "" : "text-slate-600"}`}>
+            {st.name}
+          </div>
+          <div className={`text-[10px] font-mono ${printStyle ? "" : "text-slate-600"}`}>
+            Seat 0{st.seat_number}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function RootReportsPage() {
   const { toast } = useToast();
-  const [activeReport, setActiveReport] = useState<"ROOM" | "GRID" | "INVIGILATOR" | "DESK_SLIPS">("ROOM");
+  const [activeReport, setActiveReport] = useState<ReportTab>("ROOM");
   const [rooms, setRooms] = useState<ApiRoom[]>([]);
   const [exams, setExams] = useState<ApiExam[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null);
@@ -33,6 +159,7 @@ export default function RootReportsPage() {
 
   // Load initial rooms and exams
   useEffect(() => {
+    let cancelled = false;
     async function loadMeta() {
       try {
         const [rmList, exList, invList] = await Promise.all([
@@ -40,6 +167,7 @@ export default function RootReportsPage() {
           api.exams.list(),
           api.invigilators.list(),
         ]);
+        if (cancelled) return;
         setRooms(rmList);
         setExams(exList);
         setInvigilators(invList);
@@ -47,14 +175,19 @@ export default function RootReportsPage() {
         if (rmList.length > 0) setSelectedRoomId(rmList[0].id);
         if (exList.length > 0) setSelectedExamId(exList[0].id);
       } catch (err) {
-        toast({
-          title: "Failed to Load Report Parameters",
-          description: err instanceof Error ? err.message : "Could not load rooms or exams.",
-          variant: "error",
-        });
+        if (!cancelled) {
+          toast({
+            title: "Failed to Load Report Parameters",
+            description: err instanceof Error ? err.message : "Could not load rooms or exams.",
+            variant: "error",
+          });
+        }
       }
     }
     loadMeta();
+    return () => {
+      cancelled = true;
+    };
   }, [toast]);
 
   // Fetch door notice when room or exam changes (cancels stale requests on rapid switches)
@@ -87,8 +220,7 @@ export default function RootReportsPage() {
 
   // Fetch 2D Seating Grid Matrix when in GRID mode
   useEffect(() => {
-    if (!selectedRoomId || !selectedExamId) return;
-    if (activeReport !== "GRID") return;
+    if (!selectedRoomId || !selectedExamId || activeReport !== "GRID") return;
     const controller = new AbortController();
     async function loadGrid() {
       setIsLoadingGrid(true);
@@ -119,7 +251,27 @@ export default function RootReportsPage() {
     return () => controller.abort();
   }, [selectedRoomId, selectedExamId, activeReport, toast]);
 
-  const currentRoomIdx = rooms.findIndex((r) => r.id === selectedRoomId);
+  const selectedExam = useMemo(
+    () => exams.find((e) => e.id === selectedExamId) ?? null,
+    [exams, selectedExamId]
+  );
+
+  const selectedRoom = useMemo(
+    () => rooms.find((r) => r.id === selectedRoomId) ?? null,
+    [rooms, selectedRoomId]
+  );
+
+  const currentRoomIdx = useMemo(
+    () => rooms.findIndex((r) => r.id === selectedRoomId),
+    [rooms, selectedRoomId]
+  );
+
+  const gridInvigilatorName = useMemo(() => {
+    if (!selectedRoom) return undefined;
+    const inv = invigilators.find((i) => matchesAssignedRoom(i.assigned_room, selectedRoom));
+    return inv ? `${inv.name} (${inv.department_code || "Faculty"})` : undefined;
+  }, [invigilators, selectedRoom]);
+
   const handlePrevRoom = useCallback(() => {
     if (currentRoomIdx > 0) {
       setSelectedRoomId(rooms[currentRoomIdx - 1].id);
@@ -159,9 +311,7 @@ export default function RootReportsPage() {
   }, [activeReport, handlePrevRoom, handleNextRoom]);
 
   useEffect(() => {
-    const handleAfterPrint = () => {
-      setIsBatchPrinting(false);
-    };
+    const handleAfterPrint = () => setIsBatchPrinting(false);
     window.addEventListener("afterprint", handleAfterPrint);
     return () => window.removeEventListener("afterprint", handleAfterPrint);
   }, []);
@@ -196,7 +346,7 @@ export default function RootReportsPage() {
       if (populated.length === 0) {
         toast({
           title: "No Allocated Rooms Found",
-          description: "Run the seating engine for this exam before batch printing.",
+          description: "No rooms have seating allocations for this exam.",
           variant: "warning",
         });
         return;
@@ -204,9 +354,7 @@ export default function RootReportsPage() {
 
       setBatchNotices(populated);
       setIsBatchPrinting(true);
-      setTimeout(() => {
-        window.print();
-      }, 150);
+      setTimeout(() => window.print(), 150);
     } catch (err) {
       toast({
         title: "Batch Print Failed",
@@ -219,23 +367,18 @@ export default function RootReportsPage() {
     }
   };
 
+  const noticeTitle = formatSeatingNoticeTitle(
+    doorNotice?.exam_type || selectedExam?.exam_type,
+    doorNotice?.exam_subdivision || selectedExam?.exam_subdivision
+  );
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-black tracking-tight text-slate-900">
-              Reports &amp; Official Printouts
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-amber-700 border border-slate-300 shadow-2xs whitespace-nowrap shrink-0">
-              Live Database
-            </span>
-          </div>
-          <p className="text-xs text-slate-600 mt-1">
-            Generate and print authentic examination hall door notices, 2D visual seating grids, student desk slips, and invigilator duty rosters.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black tracking-tight text-slate-900">
+          Reports &amp; Printouts
+        </h1>
 
         <div className="flex flex-wrap items-center md:justify-end gap-2.5 w-full md:w-auto shrink-0">
           {(activeReport === "ROOM" || activeReport === "DESK_SLIPS") && (
@@ -267,7 +410,7 @@ export default function RootReportsPage() {
       <div className="flex flex-col md:flex-row md:items-end gap-4 apple-glass-card p-4 sm:p-5 rounded-3xl print:hidden">
         <div className="w-full md:flex-1 min-w-0">
           <label className="text-[11px] font-bold text-slate-600 uppercase tracking-tight block mb-1.5">
-            Select Examination
+            Examination
           </label>
           <select
             value={selectedExamId || ""}
@@ -285,7 +428,7 @@ export default function RootReportsPage() {
         {activeReport !== "INVIGILATOR" && (
           <div className="w-full md:w-auto shrink-0">
             <label className="text-[11px] font-bold text-slate-600 uppercase tracking-tight block mb-1.5">
-              Select Room / Hall (← / → keys)
+              Room / Hall
             </label>
             <div className="flex items-center gap-1.5">
               <button
@@ -305,7 +448,7 @@ export default function RootReportsPage() {
               >
                 {rooms.map((rm) => (
                   <option key={rm.id} value={rm.id}>
-                    Room {rm.room_number} ({rm.block?.length <= 2 ? `Block ${rm.block}` : rm.block})
+                    Room {rm.room_number} ({formatBlockLabel(rm.block)})
                   </option>
                 ))}
               </select>
@@ -324,49 +467,22 @@ export default function RootReportsPage() {
         )}
       </div>
 
-      {/* Report Selection Apple Segmented Control */}
+      {/* Report Selection Segmented Control */}
       <div className="flex items-center overflow-x-auto no-scrollbar print:hidden py-1">
         <div className="apple-segmented-group p-1 rounded-2xl border border-slate-200 bg-slate-100">
-          <button
-            onClick={() => setActiveReport("ROOM")}
-            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
-              activeReport === "ROOM"
-                ? "apple-segmented-item-active"
-                : "apple-segmented-item-inactive"
-            }`}
-          >
-            Room Seating Chart (Door Notice)
-          </button>
-          <button
-            onClick={() => setActiveReport("GRID")}
-            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
-              activeReport === "GRID"
-                ? "apple-segmented-item-active"
-                : "apple-segmented-item-inactive"
-            }`}
-          >
-            2D Seating Grid (Visual Layout)
-          </button>
-          <button
-            onClick={() => setActiveReport("INVIGILATOR")}
-            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
-              activeReport === "INVIGILATOR"
-                ? "apple-segmented-item-active"
-                : "apple-segmented-item-inactive"
-            }`}
-          >
-            Invigilator Duty Roster
-          </button>
-          <button
-            onClick={() => setActiveReport("DESK_SLIPS")}
-            className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
-              activeReport === "DESK_SLIPS"
-                ? "apple-segmented-item-active"
-                : "apple-segmented-item-inactive"
-            }`}
-          >
-            Student Desk Slips (Batch)
-          </button>
+          {REPORT_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveReport(tab.id)}
+              className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeReport === tab.id
+                  ? "apple-segmented-item-active"
+                  : "apple-segmented-item-inactive"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -383,99 +499,30 @@ export default function RootReportsPage() {
                 OFFICE OF THE CONTROLLER OF EXAMINATIONS
               </p>
               <h3 className="text-sm font-extrabold text-amber-700 mt-2 uppercase">
-                {(() => {
-                  const selectedExam = exams.find((e) => e.id === selectedExamId);
-                  const type = doorNotice?.exam_type || selectedExam?.exam_type;
-                  const sub = doorNotice?.exam_subdivision || selectedExam?.exam_subdivision;
-                  if (type === "SEM") {
-                    const subLabel =
-                      sub === "SUPPLEMENTARY"
-                        ? "Supplementary "
-                        : sub === "REGULAR"
-                        ? "Regular "
-                        : "";
-                    return `Semester ${subLabel}Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)`;
-                  }
-                  if (type === "MID") {
-                    const subLabel =
-                      sub === "MID_1" ? "Mid-1 " : sub === "MID_2" ? "Mid-2 " : "";
-                    return `${subLabel || "Mid "}Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)`;
-                  }
-                  if (sub === "REGULAR") return "Semester Regular Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)";
-                  if (sub === "SUPPLEMENTARY") return "Semester Supplementary Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)";
-                  if (sub === "MID_1") return "Mid-1 Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
-                  if (sub === "MID_2") return "Mid-2 Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
-                  return "Mid Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)";
-                })()}
+                {noticeTitle}
               </h3>
               <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-600 pt-2 font-mono">
                 <span><strong>Subject:</strong> {doorNotice?.subject_code} - {doorNotice?.subject_name}</span>
                 <span><strong>Date:</strong> {doorNotice?.exam_date}</span>
                 <span><strong>Session:</strong> {doorNotice?.time_slot}</span>
-                <span><strong>Hall:</strong> Room {doorNotice?.room_number} ({doorNotice?.block && doorNotice.block.length <= 2 ? `Block ${doorNotice.block}` : doorNotice?.block})</span>
+                <span><strong>Hall:</strong> Room {doorNotice?.room_number} ({formatBlockLabel(doorNotice?.block)})</span>
               </div>
             </div>
 
-            {/* Bench Allocation Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b-2 border-slate-200 bg-slate-100 font-bold text-slate-900">
-                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Bench No</th>
-                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Seat</th>
-                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Roll Number</th>
-                    <th className="py-2.5 px-3 border border-slate-200">Student Name</th>
-                    <th className="py-2.5 px-3 border border-slate-200 whitespace-nowrap">Branch</th>
-                    <th className="py-2.5 px-3 border border-slate-200 text-center whitespace-nowrap">Invigilator Sign</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#2E333D]">
-                  {doorNotice && doorNotice.students.length > 0 ? (
-                    doorNotice.students.map((st, i) => (
-                      <tr key={i} className="hover:bg-white">
-                        <td className="py-2 px-3 border border-slate-200 font-bold text-slate-900 whitespace-nowrap">
-                          Bench {String(st.bench_number).padStart(2, "0")}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 font-mono whitespace-nowrap">
-                          Seat {String(st.seat_number).padStart(2, "0")}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
-                          {st.roll_number}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200">
-                          {st.name}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 font-semibold text-amber-700 whitespace-nowrap">
-                          {st.department}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center text-[#4B5563] whitespace-nowrap">
-                          ___________
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-500">
-                        No candidates allocated to this examination room yet. Run the Seating Engine first.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <DoorNoticeTable notice={doorNotice} />
 
             {/* Signature Block */}
             <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 justify-items-center text-xs text-slate-600">
               <div className="text-center w-48">
-                <div className="h-10"></div>
+                <div className="h-10" />
                 <div className="font-bold border-t border-slate-400 pt-1">Invigilator Signature</div>
               </div>
               <div className="text-center w-48">
-                <div className="h-10"></div>
+                <div className="h-10" />
                 <div className="font-bold border-t border-slate-400 pt-1">Chief Superintendent</div>
               </div>
               <div className="text-center w-48">
-                <div className="h-10"></div>
+                <div className="h-10" />
                 <div className="font-bold border-t border-slate-400 pt-1">
                   {doorNotice?.chief_superintendent_signature || "Controller of Examinations"}
                 </div>
@@ -489,33 +536,25 @@ export default function RootReportsPage() {
             {isLoadingGrid ? (
               <div className="py-16 text-center text-xs text-slate-600 space-y-2">
                 <div className="inline-block h-6 w-6 rounded-full border-2 border-[#D4B483] border-t-transparent animate-spin" />
-                <p>Loading 2D Seating Layout for Room {rooms.find((r) => r.id === selectedRoomId)?.room_number}...</p>
+                <p>Loading seating layout for Room {selectedRoom?.room_number}...</p>
               </div>
             ) : gridMatrix && gridMatrix.allocatedCount > 0 ? (
               <RoomSeatingGrid
                 matrix={gridMatrix}
                 interactive={false}
-                invigilatorName={(() => {
-                  const rm = rooms.find((r) => r.id === selectedRoomId);
-                  const inv = invigilators.find((i) => rm && matchesAssignedRoom(i.assigned_room, rm));
-                  return inv ? `${inv.name} (${inv.department_code || "Faculty"})` : undefined;
-                })()}
-                examDate={exams.find((e) => e.id === selectedExamId)?.exam_date}
-                sessionTime={(() => {
-                  const ex = exams.find((e) => e.id === selectedExamId);
-                  return ex ? `${ex.start_time} - ${ex.end_time}` : undefined;
-                })()}
-                subjectCode={exams.find((e) => e.id === selectedExamId)?.subject_code}
-                subjectName={exams.find((e) => e.id === selectedExamId)?.subject_name}
+                invigilatorName={gridInvigilatorName}
+                examDate={selectedExam?.exam_date}
+                sessionTime={selectedExam ? `${selectedExam.start_time} - ${selectedExam.end_time}` : undefined}
+                subjectCode={selectedExam?.subject_code}
+                subjectName={selectedExam?.subject_name}
               />
             ) : (
-              <div className="py-16 text-center text-xs text-slate-500 space-y-2">
+              <div className="py-16 text-center text-xs text-slate-500 space-y-1.5">
                 <div className="text-sm font-bold text-slate-900">
-                  No Active Seating Allocation Found
+                  No Seating Allocation Found
                 </div>
                 <p className="max-w-md mx-auto text-slate-600">
-                  Room {rooms.find((r) => r.id === selectedRoomId)?.room_number || "---"} has no candidate allotments for this exam session.
-                  Execute the Seating Engine in the Allocation portal first to allot candidates.
+                  Room {selectedRoom?.room_number || "---"} has no allocated candidates for this exam session.
                 </p>
               </div>
             )}
@@ -531,7 +570,11 @@ export default function RootReportsPage() {
               <h3 className="text-sm font-extrabold text-amber-700">
                 DAILY INVIGILATION DUTY ROSTER
               </h3>
-              <p className="text-xs text-slate-600 font-mono">End Semester Examinations</p>
+              <p className="text-xs text-slate-600 font-mono">
+                {selectedExam
+                  ? `${selectedExam.subject_code} • ${selectedExam.exam_date} (${selectedExam.exam_type || "MID"})`
+                  : "Examination Duty Roster"}
+              </p>
             </div>
 
             <div className="overflow-x-auto">
@@ -545,16 +588,16 @@ export default function RootReportsPage() {
                     <th className="p-3 text-center whitespace-nowrap">Faculty Signature</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2E333D]">
+                <tbody className="divide-y divide-slate-200">
                   {invigilators.map((inv) => (
                     <tr key={inv.id}>
                       <td className="p-3 font-bold text-slate-900">{inv.name}</td>
                       <td className="p-3 font-mono whitespace-nowrap">{inv.faculty_id}</td>
                       <td className="p-3 whitespace-nowrap">{inv.department_code || "---"}</td>
                       <td className="p-3 font-bold text-amber-700 whitespace-nowrap">
-                        {inv.assigned_room ? inv.assigned_room : "---"}
+                        {inv.assigned_room || "---"}
                       </td>
-                      <td className="p-3 text-[#4B5563] text-center whitespace-nowrap">___________</td>
+                      <td className="p-3 text-slate-500 text-center whitespace-nowrap">___________</td>
                     </tr>
                   ))}
                 </tbody>
@@ -567,39 +610,17 @@ export default function RootReportsPage() {
           <div className="space-y-6">
             <div className="text-center pb-2">
               <h3 className="text-sm font-bold text-slate-900">
-                Student Desk Slip Labels — Printable Grid {doorNotice?.room_number ? `(Room ${doorNotice.room_number})` : ""}
+                Student Desk Slips {doorNotice?.room_number ? `— Room ${doorNotice.room_number}` : ""}
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              {doorNotice && doorNotice.students.length > 0 ? (
-                doorNotice.students.map((st, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl border border-slate-200 bg-white backdrop-blur-xl hover:border-[#D4B483] shadow-2xs space-y-1 text-center break-inside-avoid print:break-inside-avoid print:bg-white min-w-0 flex flex-col justify-between"
-                  >
-                    <div className="text-[10px] font-bold text-slate-500">
-                      GKCE EXAM CELL
-                    </div>
-                    <div className="text-sm font-extrabold text-amber-700">
-                      Room {doorNotice.room_number} • Bench {st.bench_number}
-                    </div>
-                    <div className="font-bold text-slate-900">Authorized Pass</div>
-                    <div className="font-mono font-bold text-slate-900 text-xs">
-                      {st.roll_number} ({st.department})
-                    </div>
-                    <div className="text-[11px] font-medium text-slate-600 truncate">
-                      {st.name}
-                    </div>
-                    <div className="text-[10px] text-slate-600 font-mono">Seat 0{st.seat_number}</div>
-                  </div>
-                ))
-              ) : (
-                <div className="col-span-full p-8 text-center text-slate-500 text-xs">
-                  No desk slips to display.
-                </div>
-              )}
-            </div>
+            {doorNotice && doorNotice.students.length > 0 ? (
+              <DeskSlipCards roomNumber={doorNotice.room_number} students={doorNotice.students} />
+            ) : (
+              <div className="p-8 text-center text-slate-500 text-xs">
+                No desk slips to display.
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -619,28 +640,14 @@ export default function RootReportsPage() {
                       {notice.institution_name || "Gokula Krishna College of Engineering"}
                     </h2>
                     <h3 className="text-sm font-bold">
-                      Student Desk Slip Labels — Room {notice.room_number} ({notice.subject_code})
+                      Student Desk Slips — Room {notice.room_number} ({notice.subject_code})
                     </h3>
                   </div>
-                  <div className="grid grid-cols-4 gap-3 text-xs">
-                    {notice.students.map((st, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3 rounded-xl border border-slate-400 space-y-1 text-center break-inside-avoid print:break-inside-avoid"
-                      >
-                        <div className="text-[10px] font-bold">GKCE EXAM CELL</div>
-                        <div className="text-sm font-extrabold">
-                          Room {notice.room_number} • Bench {st.bench_number}
-                        </div>
-                        <div className="font-bold">Authorized Pass</div>
-                        <div className="font-mono font-bold text-xs">
-                          {st.roll_number} ({st.department})
-                        </div>
-                        <div className="text-[11px] truncate">{st.name}</div>
-                        <div className="text-[10px] font-mono">Seat 0{st.seat_number}</div>
-                      </div>
-                    ))}
-                  </div>
+                  <DeskSlipCards
+                    roomNumber={notice.room_number}
+                    students={notice.students}
+                    printStyle={true}
+                  />
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -650,9 +657,7 @@ export default function RootReportsPage() {
                     </h2>
                     <p className="text-xs font-bold">OFFICE OF THE CONTROLLER OF EXAMINATIONS</p>
                     <h3 className="text-sm font-extrabold uppercase">
-                      {notice.exam_type === "SEM"
-                        ? "Semester Examination Seating Notice (Single-Seater Policy • 1 Student / Bench)"
-                        : "Mid Examination Seating Notice (Dual-Seater Policy • 2 Students / Bench)"}
+                      {formatSeatingNoticeTitle(notice.exam_type, notice.exam_subdivision)}
                     </h3>
                     <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs pt-1 font-mono">
                       <span><strong>Subject:</strong> {notice.subject_code} - {notice.subject_name}</span>
@@ -661,36 +666,7 @@ export default function RootReportsPage() {
                       <span><strong>Hall:</strong> Room {notice.room_number}</span>
                     </div>
                   </div>
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b-2 border-slate-800 bg-slate-100 font-bold">
-                        <th className="py-2 px-3 border border-slate-400">Bench No</th>
-                        <th className="py-2 px-3 border border-slate-400">Seat</th>
-                        <th className="py-2 px-3 border border-slate-400">Roll Number</th>
-                        <th className="py-2 px-3 border border-slate-400">Student Name</th>
-                        <th className="py-2 px-3 border border-slate-400">Branch</th>
-                        <th className="py-2 px-3 border border-slate-400 text-center">Invigilator Sign</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {notice.students.map((st, i) => (
-                        <tr key={i}>
-                          <td className="py-1.5 px-3 border border-slate-300 font-bold">
-                            Bench {String(st.bench_number).padStart(2, "0")}
-                          </td>
-                          <td className="py-1.5 px-3 border border-slate-300 font-mono">
-                            Seat {String(st.seat_number).padStart(2, "0")}
-                          </td>
-                          <td className="py-1.5 px-3 border border-slate-300 font-mono font-bold">
-                            {st.roll_number}
-                          </td>
-                          <td className="py-1.5 px-3 border border-slate-300">{st.name}</td>
-                          <td className="py-1.5 px-3 border border-slate-300 font-semibold">{st.department}</td>
-                          <td className="py-1.5 px-3 border border-slate-300 text-center">___________</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DoorNoticeTable notice={notice} />
                 </div>
               )}
             </div>

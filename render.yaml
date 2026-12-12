@@ -1,17 +1,43 @@
 services:
+  - type: redis
+    name: gkce-exam-cell-redis
+    plan: starter
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
   - type: web
     name: gkce-exam-cell-backend
     runtime: python
-    plan: free
+    plan: standard
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
+    startCommand: gunicorn -c gunicorn.conf.py app.main:app
+    healthCheckPath: /ready
+    scaling:
+      minInstances: 2
+      maxInstances: 4
+      targetMemoryPercent: 75
+      targetCPUPercent: 70
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
       - key: ENVIRONMENT
         value: production
+      - key: WEB_CONCURRENCY
+        value: "2"
+      - key: DB_POOL_SIZE
+        value: "8"
+      - key: DB_MAX_OVERFLOW
+        value: "12"
+      - key: MAX_CONCURRENT_REQUESTS
+        value: "250"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: gkce-exam-cell-redis
+          property: connectionString
       - key: GKCE_JWT_SECRET
         generateValue: true
       - key: DATABASE_URL

@@ -1,20 +1,34 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   DoorOpen,
   ShieldCheck,
   ShieldAlert,
-  Lock,
-  CheckCircle2,
   CheckCheck,
   Loader2,
 } from "lucide-react";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
-import { api, ApiDutyAssignment, ApiRoom, isAbortError, mapApiMatrixToRoomMatrix } from "@/lib/api";
+import { api, ApiDutyAssignment, isAbortError, mapApiMatrixToRoomMatrix } from "@/lib/api";
 import { RoomSeatingMatrix, StudentAllocation } from "@/types";
 import { useToast } from "@/components/ui/ToastProvider";
+
+function toggleSeatPresence(
+  prev: RoomSeatingMatrix | null,
+  allocId: string,
+  isPresent: boolean
+): RoomSeatingMatrix | null {
+  if (!prev) return prev;
+  return {
+    ...prev,
+    benches: prev.benches.map((b) => {
+      const seat1 = b.seat1 && b.seat1.id === allocId ? { ...b.seat1, isPresent } : b.seat1;
+      const seat2 = b.seat2 && b.seat2.id === allocId ? { ...b.seat2, isPresent } : b.seat2;
+      return seat1 === b.seat1 && seat2 === b.seat2 ? b : { ...b, seat1, seat2 };
+    }),
+  };
+}
 
 function InvigilatorRoomsContent() {
   const searchParams = useSearchParams();
@@ -22,40 +36,43 @@ function InvigilatorRoomsContent() {
   const queryRoomParam = searchParams.get("room_id");
   const queryRoomId = queryRoomParam ? Number(queryRoomParam) : null;
 
-  const [rooms, setRooms] = useState<ApiRoom[]>([]);
   const [duties, setDuties] = useState<ApiDutyAssignment[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(queryRoomId);
   const [matrix, setMatrix] = useState<RoomSeatingMatrix | null>(null);
+  const [loading, setLoading] = useState(true);
   const [isAccessDenied, setIsAccessDenied] = useState(false);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState("");
   const [isMarkingAll, setIsMarkingAll] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     async function init() {
       try {
-        const [rmList, dutyList] = await Promise.all([
-          api.rooms.list(),
-          api.invigilators.myDuties(),
-        ]);
-        setRooms(rmList);
+        const dutyList = await api.invigilators.myDuties();
+        if (cancelled) return;
         setDuties(dutyList);
 
         if (queryRoomId) {
           setSelectedRoomId(queryRoomId);
         } else if (dutyList.length > 0) {
           setSelectedRoomId(dutyList[0].room_id);
-        } else if (rmList.length > 0) {
-          setSelectedRoomId(rmList[0].id);
         }
       } catch (err) {
-        toast({
-          title: "Failed to Load Duties",
-          description: err instanceof Error ? err.message : "Could not load rooms or assigned duties.",
-          variant: "error",
-        });
+        if (!cancelled) {
+          toast({
+            title: "Failed to Load Duties",
+            description: err instanceof Error ? err.message : "Could not load assigned duties.",
+            variant: "error",
+          });
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     }
     init();
+    return () => {
+      cancelled = true;
+    };
   }, [queryRoomId, toast]);
 
   useEffect(() => {
@@ -80,8 +97,8 @@ function InvigilatorRoomsContent() {
         if (controller.signal.aborted || isAbortError(err)) return;
         const error = err instanceof Error ? (err as unknown as { status?: number; message?: string }) : null;
         const msg =
-          error && ((error as { status?: number }).status === 403 || (error.message && error.message.includes("Access Denied")))
-            ? error.message || "403 Forbidden: Sandboxed strictly to your assigned examination room."
+          error && ((error as { status?: number }).status === 403 || error.message?.includes("Access Denied"))
+            ? error.message || "403 Forbidden: Restricted to your assigned examination room."
             : error?.message || "Access restricted.";
         setIsAccessDenied(true);
         setAccessDeniedMessage(msg);
@@ -95,70 +112,38 @@ function InvigilatorRoomsContent() {
     }
 
     fetchMatrixForRoom();
-    return () => {
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [selectedRoomId, duties, toast]);
 
-  const handleUpdateAttendance = async (allocId: string, isPresent: boolean) => {
-    setMatrix((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        benches: prev.benches.map((b) => {
-          let seat1 = b.seat1;
-          let seat2 = b.seat2;
-          if (seat1 && seat1.id === allocId) {
-            seat1 = { ...seat1, isPresent };
-          }
-          if (seat2 && seat2.id === allocId) {
-            seat2 = { ...seat2, isPresent };
-          }
-          return { ...b, seat1, seat2 };
-        }),
-      };
-    });
+  const handleUpdateAttendance = useCallback(
+    async (allocId: string, isPresent: boolean) => {
+      setMatrix((prev) => toggleSeatPresence(prev, allocId, isPresent));
 
-    const relevantDuty = duties.find((d) => d.room_id === selectedRoomId) ?? duties[0];
-    const parts = allocId.split("-");
-    const seatExamId = parts[1] ? Number(parts[1]) : (relevantDuty?.exam_id ?? 0);
-    const studentId = Number(parts[2]);
+      const relevantDuty = duties.find((d) => d.room_id === selectedRoomId) ?? duties[0];
+      const parts = allocId.split("-");
+      const seatExamId = parts[1] ? Number(parts[1]) : (relevantDuty?.exam_id ?? 0);
+      const studentId = Number(parts[2]);
 
-    if (!isNaN(studentId) && relevantDuty) {
-      try {
-        await api.attendance.mark({
-          exam_id: seatExamId || relevantDuty.exam_id,
-          student_id: studentId,
-          room_id: selectedRoomId || relevantDuty.room_id,
-          status: isPresent ? "PRESENT" : "ABSENT",
-        });
-      } catch (err) {
-        // Rollback optimistic update on failure
-        setMatrix((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            benches: prev.benches.map((b) => {
-              let seat1 = b.seat1;
-              let seat2 = b.seat2;
-              if (seat1 && seat1.id === allocId) {
-                seat1 = { ...seat1, isPresent: !isPresent };
-              }
-              if (seat2 && seat2.id === allocId) {
-                seat2 = { ...seat2, isPresent: !isPresent };
-              }
-              return { ...b, seat1, seat2 };
-            }),
-          };
-        });
-        toast({
-          title: "Attendance Sync Failed",
-          description: err instanceof Error ? err.message : "Could not save attendance. Reverted.",
-          variant: "error",
-        });
+      if (!isNaN(studentId) && relevantDuty) {
+        try {
+          await api.attendance.mark({
+            exam_id: seatExamId || relevantDuty.exam_id,
+            student_id: studentId,
+            room_id: selectedRoomId || relevantDuty.room_id,
+            status: isPresent ? "PRESENT" : "ABSENT",
+          });
+        } catch (err) {
+          setMatrix((prev) => toggleSeatPresence(prev, allocId, !isPresent));
+          toast({
+            title: "Attendance Sync Failed",
+            description: err instanceof Error ? err.message : "Could not save attendance. Reverted.",
+            variant: "error",
+          });
+        }
       }
-    }
-  };
+    },
+    [duties, selectedRoomId, toast]
+  );
 
   const handleMarkRemainingPresent = async () => {
     if (!matrix) return;
@@ -167,9 +152,7 @@ function InvigilatorRoomsContent() {
 
     const candidates: StudentAllocation[] = [];
     matrix.benches.forEach((b) => {
-      if (b.seat1 && b.seat1.isPresent !== false) {
-        candidates.push(b.seat1);
-      }
+      if (b.seat1 && b.seat1.isPresent !== false) candidates.push(b.seat1);
       if (b.seat2 && !b.isSemSingleSeater && matrix.examType !== "SEM" && b.seat2.isPresent !== false) {
         candidates.push(b.seat2);
       }
@@ -205,13 +188,13 @@ function InvigilatorRoomsContent() {
       if (failed > 0) {
         toast({
           title: "Partial Attendance Sync",
-          description: `Marked ${succeeded} present; ${failed} failed due to network or permission error.`,
+          description: `Marked ${succeeded} present; ${failed} failed.`,
           variant: "warning",
         });
       } else {
         toast({
-          title: "All Remaining Candidates Marked Present",
-          description: `Confirmed ${succeeded} candidate(s) PRESENT in Room ${matrix.roomNumber}.`,
+          title: "Attendance Confirmed",
+          description: `Marked ${succeeded} candidate(s) present in Room ${matrix.roomNumber}.`,
           variant: "success",
         });
       }
@@ -230,71 +213,52 @@ function InvigilatorRoomsContent() {
 
   return (
     <div className="space-y-6 text-slate-900">
-      {/* Header */}
       <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Assigned Room Seating Roster
-          </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-amber-700 border border-slate-200 whitespace-nowrap">
-            Authorized Access
-          </span>
-        </div>
-        <p className="text-xs text-slate-600 mt-1">
-          Supervise seating allocation, verify bench labels, and confirm identity of candidates in your assigned room.
-        </p>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+          Assigned Room Seating Roster
+        </h1>
       </div>
 
-      {/* Room Selector with Security Capsules */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 p-4 rounded-2xl bg-white border border-slate-200">
-        <span className="text-xs font-semibold text-slate-600 tracking-tight">
-          Select Examination Hall:
-        </span>
-
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-          {rooms.map((room) => {
-            const isDutyRoom = room.id === assignedRoomId;
-            const isSelected = selectedRoomId === room.id;
-
+      {/* Assigned Duty Room Selector (only shown if multiple duties exist) */}
+      {duties.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-white border border-slate-200">
+          {duties.map((duty) => {
+            const isSelected = selectedRoomId === duty.room_id;
             return (
               <button
-                key={room.id}
-                onClick={() => setSelectedRoomId(room.id)}
-                className={`flex items-center justify-center sm:justify-start gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition touch-target w-full sm:w-auto whitespace-nowrap ${
+                key={`${duty.exam_id}-${duty.room_id}`}
+                onClick={() => setSelectedRoomId(duty.room_id)}
+                className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold transition whitespace-nowrap ${
                   isSelected
-                    ? isDutyRoom
-                      ? "apple-btn-primary"
-                      : "bg-rose-50 text-rose-700 border border-rose-200"
+                    ? "apple-btn-primary"
                     : "bg-slate-100 text-slate-600 border border-slate-200 hover:text-slate-900"
                 }`}
               >
-                {isDutyRoom ? (
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                ) : (
-                  <Lock className="h-4 w-4 text-slate-600 shrink-0" />
-                )}
-                <span>Room {room.room_number} {isDutyRoom ? "(Assigned Duty)" : "(Other Hall)"}</span>
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                <span>
+                  Room {duty.room_number} ({duty.subject_code})
+                </span>
               </button>
             );
           })}
         </div>
-      </div>
+      )}
 
-      {/* Authorization Check Enforcement */}
+      {/* Room Roster */}
       {!isAccessDenied && matrix ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-lg space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
-            <div className="flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
-                <strong>Access Granted:</strong> You are the verified duty supervisor for <strong>Room {matrix.roomNumber} ({matrix.block})</strong>. {matrix.totalBenches || 24}-bench layout and candidate attendance register are active.
+                Room {matrix.roomNumber} ({matrix.block}) • {matrix.allocatedCount} Candidates
               </span>
             </div>
             <button
               type="button"
               onClick={handleMarkRemainingPresent}
               disabled={isMarkingAll || matrix.allocatedCount === 0}
-              className="apple-btn-primary shrink-0 w-full sm:w-auto min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50 active:scale-[0.98] transition whitespace-nowrap"
+              className="apple-btn-primary shrink-0 w-full sm:w-auto min-h-[40px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-50 active:scale-[0.98] transition whitespace-nowrap"
             >
               {isMarkingAll ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -308,35 +272,37 @@ function InvigilatorRoomsContent() {
           <RoomSeatingGrid matrix={matrix} interactive={true} onUpdateAttendance={handleUpdateAttendance} />
         </div>
       ) : isAccessDenied ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/80 p-6 sm:p-12 text-center space-y-4 shadow-lg">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200">
-            <ShieldAlert className="h-8 w-8" />
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/80 p-6 sm:p-10 text-center space-y-4 shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200">
+            <ShieldAlert className="h-7 w-7" />
           </div>
 
           <div className="space-y-1">
-            <h3 className="text-xl font-bold text-rose-600">
-              403 Forbidden — Hall Access Restricted
+            <h3 className="text-lg font-bold text-rose-600">
+              Hall Access Restricted
             </h3>
             <p className="text-xs text-rose-700 max-w-md mx-auto">
-              {accessDeniedMessage || "You are not authorized to inspect seating allocations in this examination hall. Faculty invigilators are sandboxed strictly to their assigned duties."}
+              {accessDeniedMessage || "You are only authorized to inspect your assigned examination room."}
             </p>
           </div>
 
-          <div className="pt-2">
-            {assignedRoomId && (
-              <button
-                onClick={() => setSelectedRoomId(assignedRoomId)}
-                className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-slate-100 text-amber-700 border border-slate-200 hover:bg-[#2E333D] active:scale-[0.98] transition"
-              >
-                <DoorOpen className="h-4 w-4 shrink-0" />
-                <span>Return to Assigned Duty Room</span>
-              </button>
-            )}
-          </div>
+          {assignedRoomId && (
+            <button
+              onClick={() => setSelectedRoomId(assignedRoomId)}
+              className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-slate-100 text-amber-700 border border-slate-200 hover:bg-slate-200 active:scale-[0.98] transition"
+            >
+              <DoorOpen className="h-4 w-4 shrink-0" />
+              <span>Return to Assigned Room</span>
+            </button>
+          )}
+        </div>
+      ) : loading ? (
+        <div className="p-12 text-center text-xs text-slate-600 bg-white border border-slate-200 rounded-2xl">
+          Loading room roster...
         </div>
       ) : (
         <div className="p-12 text-center text-xs text-slate-600 bg-white border border-slate-200 rounded-2xl">
-          Loading room roster...
+          No examination hall assigned to your profile.
         </div>
       )}
     </div>

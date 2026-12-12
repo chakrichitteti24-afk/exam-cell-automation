@@ -14,3 +14,5 @@ openpyxl>=3.1.0
 pytest>=8.0.0
 httpx>=0.27.0
 pywebpush>=1.9.0
+redis>=5.0.0
+gunicorn>=22.0.0

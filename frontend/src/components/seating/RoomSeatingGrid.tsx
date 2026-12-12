@@ -147,6 +147,127 @@ interface BenchRowProps {
   onToggleAttendance: (e: React.MouseEvent, allocation: StudentAllocation) => void;
 }
 
+interface SeatSlotProps {
+  bench: BenchAllocation;
+  seatPos: "A" | "B";
+  student?: StudentAllocation;
+  partner?: StudentAllocation;
+  interactive: boolean;
+  allowManualOverride: boolean;
+  isHighlighted: boolean;
+  isDimmed: boolean;
+  isSelectedForSwap: boolean;
+  isRecentlyUpdated: boolean;
+  swapHasSource: boolean;
+  onSeatClick: (
+    bench: BenchAllocation,
+    seatPos: "A" | "B",
+    student?: StudentAllocation,
+    partner?: StudentAllocation
+  ) => void;
+  onToggleAttendance: (e: React.MouseEvent, allocation: StudentAllocation) => void;
+  onKeyDown: (
+    e: React.KeyboardEvent<HTMLDivElement>,
+    bench: BenchAllocation,
+    seatPos: "A" | "B",
+    student?: StudentAllocation,
+    partner?: StudentAllocation
+  ) => void;
+}
+
+function SeatSlot({
+  bench,
+  seatPos,
+  student,
+  partner,
+  interactive,
+  allowManualOverride,
+  isHighlighted,
+  isDimmed,
+  isSelectedForSwap,
+  isRecentlyUpdated,
+  swapHasSource,
+  onSeatClick,
+  onToggleAttendance,
+  onKeyDown,
+}: SeatSlotProps) {
+  if (!student) {
+    return (
+      <div
+        role="button"
+        tabIndex={interactive && allowManualOverride && swapHasSource ? 0 : undefined}
+        aria-label={`Bench ${bench.benchNumber} Seat ${seatPos} - Empty`}
+        onClick={() => onSeatClick(bench, seatPos)}
+        onKeyDown={(e) => onKeyDown(e, bench, seatPos)}
+        className={cn(
+          "p-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[9px] text-slate-500 font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
+          allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-amber-700",
+          isRecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
+        )}
+      >
+        {seatPos}: Empty
+      </div>
+    );
+  }
+
+  const theme = BRANCH_THEMES[student.departmentCode] || DEFAULT_BRANCH_THEME;
+
+  return (
+    <div
+      role="button"
+      tabIndex={interactive ? 0 : undefined}
+      aria-label={`Bench ${bench.benchNumber} Seat ${seatPos} - ${student.studentName} (${student.studentRoll})`}
+      onClick={() => onSeatClick(bench, seatPos, student, partner)}
+      onKeyDown={(e) => onKeyDown(e, bench, seatPos, student, partner)}
+      className={cn(
+        "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-white print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
+        theme.bg,
+        theme.border,
+        isHighlighted && "ring-2 ring-[#D4B483] bg-amber-50 print:ring-0 print:bg-white",
+        isSelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
+        isRecentlyUpdated && "ring-2 ring-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.35)] print:ring-0 print:shadow-none",
+        isDimmed && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
+      )}
+      title={`${student.studentName} (${student.studentRoll}) - ${student.departmentCode}`}
+    >
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[9px] font-mono text-slate-600 shrink-0 print:text-slate-700 print:font-bold">
+          Seat {seatPos}
+        </span>
+        <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", theme.badge)}>
+          {student.departmentCode}
+        </span>
+      </div>
+      <div className="font-mono font-bold text-[11px] truncate text-slate-900 mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
+        {student.studentRoll}
+      </div>
+      <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
+        <span className="truncate text-slate-600 flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={student.studentName}>
+          {student.studentName.split(" ")[0]}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => onToggleAttendance(e, student)}
+          aria-label={`Toggle attendance for ${student.studentName} (${student.studentRoll}), currently ${student.isPresent !== false ? "Present" : "Absent"}`}
+          className={cn(
+            "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:hidden",
+            student.isPresent !== false
+              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+              : "bg-rose-50 text-rose-700 border border-rose-200",
+            !interactive && "pointer-events-none"
+          )}
+          title="Toggle Attendance (Present/Absent)"
+        >
+          {student.isPresent !== false ? "P" : "A"}
+        </button>
+        <span className="hidden print:inline-block h-3 w-3 border border-slate-400 rounded-xs text-[7px] font-mono text-center leading-2.5 text-slate-800" title="Attendance">
+          {student.isPresent === false ? "A" : ""}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 const BenchRow = React.memo(function BenchRow({
   rowNumber,
   items,
@@ -191,38 +312,17 @@ const BenchRow = React.memo(function BenchRow({
           const seat1 = bench.seat1;
           const seat2 = bench.seat2;
 
-          const seat1Theme = seat1
-            ? BRANCH_THEMES[seat1.departmentCode] || DEFAULT_BRANCH_THEME
-            : DEFAULT_BRANCH_THEME;
-          const seat2Theme = seat2
-            ? BRANCH_THEMES[seat2.departmentCode] || DEFAULT_BRANCH_THEME
-            : DEFAULT_BRANCH_THEME;
-
-          const isSeat1SelectedForSwap =
-            swapSelectedBench === bench.benchNumber && swapSelectedPos === "A";
-          const isSeat2SelectedForSwap =
-            swapSelectedBench === bench.benchNumber && swapSelectedPos === "B";
-          const isSeat1RecentlyUpdated = Boolean(recentSet?.has(`${bench.benchNumber}-A`));
-          const isSeat2RecentlyUpdated = Boolean(recentSet?.has(`${bench.benchNumber}-B`));
-
-          const seat1AriaLabel = seat1
-            ? `Bench ${bench.benchNumber} Seat A - ${seat1.studentName} (${seat1.studentRoll})`
-            : `Bench ${bench.benchNumber} Seat A - Empty`;
-          const seat2AriaLabel = seat2
-            ? `Bench ${bench.benchNumber} Seat B - ${seat2.studentName} (${seat2.studentRoll})`
-            : `Bench ${bench.benchNumber} Seat B - Empty`;
-
           return (
             <div
               key={bench.benchNumber}
               className={cn(
-                "rounded-2xl md:rounded-xl bg-white/90 md:bg-white border border-slate-200 md:border-slate-200 p-3 md:p-2 shadow-[0_4px_20px_rgba(0,0,0,0.28)] md:shadow-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-slate-300 flex flex-col justify-between min-h-[96px] md:min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md print:break-inside-avoid",
+                "rounded-2xl md:rounded-xl bg-white/90 md:bg-white border border-slate-200 p-3 md:p-2 shadow-xs md:shadow-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-slate-300 flex flex-col justify-between min-h-[96px] md:min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md print:break-inside-avoid",
                 (filter.isSeat1Highlight || filter.isSeat2Highlight) &&
                   "border-[#D4B483] ring-1 ring-[#D4B483]/60 print:ring-0 print:border-slate-400"
               )}
             >
               {/* Bench Header */}
-              <div className="flex items-center justify-between pb-1.5 border-b border-[#22252D] text-[10px] print:border-slate-300 print:pb-0.5">
+              <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 text-[10px] print:border-slate-300 print:pb-0.5">
                 <span className="font-mono font-bold text-slate-600 print:text-slate-900">
                   Bench {bench.benchNumber}
                 </span>
@@ -233,155 +333,52 @@ const BenchRow = React.memo(function BenchRow({
 
               {/* Two Seat Slots: Seat A (Left) & Seat B (Right) */}
               <div className="grid grid-cols-2 gap-1.5 mt-1.5 print:gap-1 print:mt-0.5">
-                {/* ── Seat A (Left) ── */}
-                {seat1 ? (
-                  <div
-                    role="button"
-                    tabIndex={interactive ? 0 : undefined}
-                    aria-label={seat1AriaLabel}
-                    onClick={() => onSeatClick(bench, "A", seat1, seat2)}
-                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "A", seat1, seat2)}
-                    className={cn(
-                      "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
-                      seat1Theme.bg,
-                      seat1Theme.border,
-                      filter.isSeat1Highlight && "ring-2 ring-[#D4B483] bg-amber-50 print:ring-0 print:bg-white",
-                      isSeat1SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
-                      isSeat1RecentlyUpdated && "ring-2 ring-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.35)] print:ring-0 print:shadow-none",
-                      filter.seat1Dimmed && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
-                    )}
-                    title={`${seat1.studentName} (${seat1.studentRoll}) - ${seat1.departmentCode}`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9px] font-mono text-slate-600 shrink-0 print:text-slate-700 print:font-bold">Seat A</span>
-                      <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat1Theme.badge)}>
-                        {seat1.departmentCode}
-                      </span>
-                    </div>
-                    <div className="font-mono font-bold text-[11px] truncate text-slate-900 mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
-                      {seat1.studentRoll}
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
-                      <span className="truncate text-slate-600 flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat1.studentName}>
-                        {seat1.studentName.split(" ")[0]}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => onToggleAttendance(e, seat1)}
-                        aria-label={`Toggle attendance for ${seat1.studentName} (${seat1.studentRoll}), currently ${seat1.isPresent !== false ? "Present" : "Absent"}`}
-                        className={cn(
-                          "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:hidden",
-                          seat1.isPresent !== false
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-rose-50 text-rose-700 border border-rose-200",
-                          !interactive && "pointer-events-none"
-                        )}
-                        title="Toggle Attendance (Present/Absent)"
-                      >
-                        {seat1.isPresent !== false ? "P" : "A"}
-                      </button>
-                      <span className="hidden print:inline-block h-3 w-3 border border-slate-400 rounded-xs text-[7px] font-mono text-center leading-2.5 text-slate-800" title="Attendance">
-                        {seat1.isPresent === false ? "A" : ""}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    role="button"
-                    tabIndex={interactive && allowManualOverride && swapHasSource ? 0 : undefined}
-                    aria-label={seat1AriaLabel}
-                    onClick={() => onSeatClick(bench, "A")}
-                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "A")}
-                    className={cn(
-                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-slate-50 flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
-                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-amber-700",
-                      isSeat1RecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
-                    )}
-                  >
-                    A: Empty
-                  </div>
-                )}
+                <SeatSlot
+                  bench={bench}
+                  seatPos="A"
+                  student={seat1}
+                  partner={seat2}
+                  interactive={interactive}
+                  allowManualOverride={allowManualOverride}
+                  isHighlighted={filter.isSeat1Highlight}
+                  isDimmed={filter.seat1Dimmed}
+                  isSelectedForSwap={swapSelectedBench === bench.benchNumber && swapSelectedPos === "A"}
+                  isRecentlyUpdated={Boolean(recentSet?.has(`${bench.benchNumber}-A`))}
+                  swapHasSource={swapHasSource}
+                  onSeatClick={onSeatClick}
+                  onToggleAttendance={onToggleAttendance}
+                  onKeyDown={handleSeatKeyDown}
+                />
 
-                {/* ── Seat B (Right) ── */}
                 {bench.isSemSingleSeater || isSemExam ? (
-                  // Sem Exam: Seat B is Locked Buffer
                   <div
                     aria-label={`Bench ${bench.benchNumber} Seat B - Buffer Locked`}
-                    className="p-1.5 rounded-lg border border-dashed border-[#22252D] bg-slate-50 flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1.5"
+                    className="p-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1.5"
                   >
-                    <span className="text-[9px] font-mono font-semibold text-[#4B5563] print:text-slate-600 print:text-[8px]">
+                    <span className="text-[9px] font-mono font-semibold text-slate-500 print:text-slate-600 print:text-[8px]">
                       Seat B
                     </span>
-                    <span className="text-[8px] text-[#4B5563] print:text-slate-400 print:text-[7.5px]">
+                    <span className="text-[8px] text-slate-500 print:text-slate-400 print:text-[7.5px]">
                       Buffer Locked
                     </span>
                   </div>
-                ) : seat2 ? (
-                  <div
-                    role="button"
-                    tabIndex={interactive ? 0 : undefined}
-                    aria-label={seat2AriaLabel}
-                    onClick={() => onSeatClick(bench, "B", seat2, seat1)}
-                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "B", seat2, seat1)}
-                    className={cn(
-                      "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-[#111318] print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
-                      seat2Theme.bg,
-                      seat2Theme.border,
-                      filter.isSeat2Highlight && "ring-2 ring-[#D4B483] bg-amber-50 print:ring-0 print:bg-white",
-                      isSeat2SelectedForSwap && "ring-2 ring-[#D4B483] border-[#D4B483] animate-pulse print:ring-0 print:border-slate-400",
-                      isSeat2RecentlyUpdated && "ring-2 ring-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.35)] print:ring-0 print:shadow-none",
-                      filter.seat2Dimmed && "opacity-25 grayscale print:opacity-100 print:grayscale-0"
-                    )}
-                    title={`${seat2.studentName} (${seat2.studentRoll}) - ${seat2.departmentCode}`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9px] font-mono text-slate-600 shrink-0 print:text-slate-700 print:font-bold">Seat B</span>
-                      <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", seat2Theme.badge)}>
-                        {seat2.departmentCode}
-                      </span>
-                    </div>
-                    <div className="font-mono font-bold text-[11px] truncate text-slate-900 mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
-                      {seat2.studentRoll}
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
-                      <span className="truncate text-slate-600 flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={seat2.studentName}>
-                        {seat2.studentName.split(" ")[0]}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => onToggleAttendance(e, seat2)}
-                        aria-label={`Toggle attendance for ${seat2.studentName} (${seat2.studentRoll}), currently ${seat2.isPresent !== false ? "Present" : "Absent"}`}
-                        className={cn(
-                          "px-1 py-0.2 rounded font-mono font-bold text-[8px] shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:hidden",
-                          seat2.isPresent !== false
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-rose-50 text-rose-700 border border-rose-200",
-                          !interactive && "pointer-events-none"
-                        )}
-                        title="Toggle Attendance (Present/Absent)"
-                      >
-                        {seat2.isPresent !== false ? "P" : "A"}
-                      </button>
-                      <span className="hidden print:inline-block h-3 w-3 border border-slate-400 rounded-xs text-[7px] font-mono text-center leading-2.5 text-slate-800" title="Attendance">
-                        {seat2.isPresent === false ? "A" : ""}
-                      </span>
-                    </div>
-                  </div>
                 ) : (
-                  <div
-                    role="button"
-                    tabIndex={interactive && allowManualOverride && swapHasSource ? 0 : undefined}
-                    aria-label={seat2AriaLabel}
-                    onClick={() => onSeatClick(bench, "B")}
-                    onKeyDown={(e) => handleSeatKeyDown(e, bench, "B")}
-                    className={cn(
-                      "p-1.5 rounded-lg border border-dashed border-[#22252D] bg-slate-50 flex items-center justify-center text-[9px] text-[#4B5563] font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
-                      allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-amber-700",
-                      isSeat2RecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
-                    )}
-                  >
-                    B: Empty
-                  </div>
+                  <SeatSlot
+                    bench={bench}
+                    seatPos="B"
+                    student={seat2}
+                    partner={seat1}
+                    interactive={interactive}
+                    allowManualOverride={allowManualOverride}
+                    isHighlighted={filter.isSeat2Highlight}
+                    isDimmed={filter.seat2Dimmed}
+                    isSelectedForSwap={swapSelectedBench === bench.benchNumber && swapSelectedPos === "B"}
+                    isRecentlyUpdated={Boolean(recentSet?.has(`${bench.benchNumber}-B`))}
+                    swapHasSource={swapHasSource}
+                    onSeatClick={onSeatClick}
+                    onToggleAttendance={onToggleAttendance}
+                    onKeyDown={handleSeatKeyDown}
+                  />
                 )}
               </div>
             </div>
@@ -924,15 +921,13 @@ function RoomSeatingGridInner({
             </div>
 
             <h2 className="text-xl font-bold mt-2 text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
-              <span>2D Seating Layout (BookMyShow Style Grid)</span>
+              <span>2D Seating Layout</span>
               <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-amber-700 border border-slate-300 font-mono whitespace-nowrap">
                 {totalBenches} Benches · {gridCols}×{gridRowCount} Grid
               </span>
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              {isSemExam
-                ? `Strict Exam Spacing • Seat A Active, Seat B Locked • ${totalOccupied}/${maxCapacity} Assigned`
-                : `Anti-Copying Cross-Branch Mixing • Both Seat A & B Active • ${totalOccupied}/${maxCapacity} Assigned`}
+              {totalOccupied}/{maxCapacity} Assigned · {isSemExam ? "Seat A Active, Seat B Locked" : "Dual-Seater (Seat A & B)"}
             </p>
           </div>
 
@@ -941,7 +936,7 @@ function RoomSeatingGridInner({
             <button
               type="button"
               onClick={handleExportCSV}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-slate-900 border border-slate-300 text-xs font-semibold transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-xs font-semibold transition whitespace-nowrap"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
               <span>Export CSV</span>
@@ -949,7 +944,7 @@ function RoomSeatingGridInner({
             <button
               type="button"
               onClick={() => window.print()}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-slate-900 border border-slate-300 text-xs font-semibold transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-xs font-semibold transition whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5 text-blue-700 shrink-0" />
               <span>Print Chart</span>
@@ -957,8 +952,8 @@ function RoomSeatingGridInner({
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-slate-600 hover:text-slate-900 border border-slate-300 transition shrink-0"
-              title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Radar"}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-300 transition shrink-0"
+              title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
             >
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
@@ -972,13 +967,13 @@ function RoomSeatingGridInner({
               <ArrowLeftRight className="h-4 w-4 text-amber-700 shrink-0" />
               {swapSourceSeat ? (
                 <span>
-                  <strong className="text-amber-700">Swap Mode Active:</strong> Selected{" "}
-                  <strong>{swapSourceSeat.studentRoll}</strong> ({swapSourceSeat.departmentCode}, Bench {swapSourceSeat.benchNumber}-{swapSourceSeat.seatPosition}).{" "}
-                  <span className="text-slate-600">Click any target seat to complete swap.</span>
+                  <strong className="text-amber-700">Swap Mode:</strong> Selected{" "}
+                  <strong>{swapSourceSeat.studentRoll}</strong> (Bench {swapSourceSeat.benchNumber}-{swapSourceSeat.seatPosition}).{" "}
+                  <span className="text-slate-600">Click target seat.</span>
                 </span>
               ) : (
                 <span className="text-slate-600">
-                  <strong className="text-slate-900">Manual Override:</strong> Click any occupied seat to pick it up, then click a target seat to swap or relocate students.
+                  <strong className="text-slate-900">Swap Mode:</strong> Select a student seat, then click a target seat to swap.
                 </span>
               )}
             </div>
@@ -986,9 +981,9 @@ function RoomSeatingGridInner({
               <button
                 type="button"
                 onClick={() => setSwapSourceSeat(null)}
-                className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold hover:bg-[#7F1D1D] hover:text-white transition shrink-0 whitespace-nowrap"
+                className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold hover:bg-rose-600 hover:text-white transition shrink-0 whitespace-nowrap"
               >
-                Cancel Selection
+                Cancel
               </button>
             )}
           </div>
@@ -1099,19 +1094,19 @@ function RoomSeatingGridInner({
       {/* ── 2D Visual Seating Grid (BookMyShow Style) ── */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 shadow-lg space-y-6 print:bg-white print:border-none print:p-0 print:space-y-2.5 print:shadow-none">
         {/* Front Blackboard / Invigilator Supervision Desk Header */}
-        <div className="relative py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#1E293B]/60 via-[#232730] to-[#1E293B]/60 border border-slate-300 text-center shadow-xs print:bg-slate-100 print:border-slate-400 print:py-2 print:shadow-none">
+        <div className="relative py-3 px-6 rounded-xl bg-slate-100 border border-slate-300 text-center shadow-2xs print:bg-slate-100 print:border-slate-400 print:py-2 print:shadow-none">
           <div className="flex items-center justify-center gap-3">
             <div className="h-0.5 w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#D4B483]/60 print:hidden" />
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#D4B483] animate-pulse print:hidden" />
+              <span className="h-2 w-2 rounded-full bg-[#D4B483] print:hidden" />
               <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-700 print:text-slate-900">
-                FRONT • BLACKBOARD &amp; INVIGILATOR SUPERVISION DESK
+                FRONT • BLACKBOARD &amp; INVIGILATOR DESK
               </span>
             </div>
             <div className="h-0.5 w-12 sm:w-20 bg-gradient-to-l from-transparent to-[#D4B483]/60 print:hidden" />
           </div>
           <p className="text-[10px] text-slate-600 mt-0.5 print:text-slate-600">
-            Students face forward • Benches 1–{totalBenches} organized in {gridCols} Columns × {gridRowCount} Rows
+            Benches 1–{totalBenches} · {gridCols} Cols × {gridRowCount} Rows
           </p>
         </div>
 
@@ -1123,14 +1118,9 @@ function RoomSeatingGridInner({
               className="hidden md:grid print:grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-slate-600 uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]"
               style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
             >
-              {Array.from({ length: gridCols }, (_, idx) => {
-                const col = idx + 1;
-                return (
-                  <div key={col}>
-                    Column {col} (Desks {col}, {col + gridCols}...)
-                  </div>
-                );
-              })}
+              {Array.from({ length: gridCols }, (_, idx) => (
+                <div key={idx + 1}>Column {idx + 1}</div>
+              ))}
             </div>
 
             {/* Memoized Rows */}
@@ -1181,7 +1171,7 @@ function RoomSeatingGridInner({
                 </div>
               ))}
             <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-slate-50 border border-dashed border-[#22252D] print:bg-white print:border-slate-300" />
+              <span className="h-2.5 w-2.5 rounded-xs bg-slate-50 border border-dashed border-slate-300 print:bg-white print:border-slate-300" />
               <span className="text-[11px] print:text-slate-700">Empty / Sem Buffer</span>
             </div>
             <div className="flex items-center gap-1.5 print:hidden">
@@ -1331,7 +1321,7 @@ function RoomSeatingGridInner({
               <button
                 type="button"
                 onClick={(e) => handleToggleAttendance(e, selectedStudent)}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#2E333D] text-xs font-semibold text-slate-900 border border-slate-300 transition whitespace-nowrap"
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-900 border border-slate-300 transition whitespace-nowrap"
               >
                 Toggle Attendance
               </button>

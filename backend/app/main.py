@@ -10,8 +10,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from app.core.cache import invalidate_cache, is_remote_cache_enabled
+from app.core.cache import invalidate_cache, is_remote_cache_enabled, is_redis_healthy
 from app.core.config import settings
+from app.core.resilience import (
+    check_global_api_rate_limit,
+    configure_anyio_threadpool,
+    get_client_ip,
+    get_inflight_count,
+    release_request_slot,
+    try_acquire_request_slot,
+)
 from app.db.session import SessionLocal
 from app.db.init_db import init_db
 from app.api.v1.api import api_router
@@ -34,6 +42,7 @@ def _warm_remote_db_pool() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configure_anyio_threadpool()
     # Initialize database tables and master seed data on startup
     db = SessionLocal()
     try:
@@ -120,14 +129,43 @@ _SENSITIVE_NO_STORE_PREFIXES = (
 )
 
 
+_BYPASS_GUARD_PATHS = ("/health", "/ready", "/")
+
+
 @app.middleware("http")
 async def add_security_headers_and_audit(request: Request, call_next):
     raw_req_id = request.headers.get("X-Request-ID", "").strip()
     request_id = raw_req_id if _REQUEST_ID_RE.match(raw_req_id) else str(uuid.uuid4())
-    client_ip = request.client.host if request.client else "unknown"
-    t0 = time.perf_counter()
+    client_ip = get_client_ip(request)
+    path = request.url.path
+    is_probe = path in _BYPASS_GUARD_PATHS
+    is_sse = path.endswith("/notifications/stream")
 
-    response = await call_next(request)
+    if not is_probe and request.method != "OPTIONS":
+        allowed, retry_after = check_global_api_rate_limit(client_ip)
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests. Please slow down and retry shortly."},
+                headers={"Retry-After": str(retry_after), "X-Request-ID": request_id},
+            )
+
+    acquired_slot = False
+    if not is_probe and not is_sse:
+        acquired_slot, _ = try_acquire_request_slot()
+        if not acquired_slot:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Server is currently at capacity. Please retry shortly."},
+                headers={"Retry-After": "2", "X-Request-ID": request_id},
+            )
+
+    t0 = time.perf_counter()
+    try:
+        response = await call_next(request)
+    finally:
+        if acquired_slot:
+            release_request_slot()
     duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     # 1. Audit & Security Logging (ISO 27001 A.8.15 / OWASP A09) — path only, never query params
@@ -198,3 +236,28 @@ def root():
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
+
+
+@app.get("/ready")
+def readiness_check():
+    """Deep readiness probe for load balancers: verifies DB connectivity and optional Redis."""
+    db_ok = False
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
+    finally:
+        db.close()
+
+    redis_status = is_redis_healthy()
+    payload = {
+        "status": "ready" if db_ok else "unavailable",
+        "database": "ok" if db_ok else "error",
+        "redis": "disabled" if redis_status is None else ("ok" if redis_status else "degraded"),
+        "inflight_requests": get_inflight_count(),
+    }
+    if not db_ok:
+        return JSONResponse(status_code=503, content=payload)
+    return payload

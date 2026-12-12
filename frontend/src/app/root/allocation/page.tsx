@@ -5,12 +5,9 @@ import { useSearchParams } from "next/navigation";
 import {
   Grid3X3,
   Sliders,
-  CheckCircle2,
   DoorOpen,
   Users,
   RefreshCw,
-  Save,
-  Check,
   Layers,
   FileSpreadsheet,
   ShieldCheck,
@@ -24,7 +21,8 @@ import {
   Printer,
   ChevronDown,
   ChevronUp,
-  UploadCloud,
+  Save,
+  Check,
 } from "lucide-react";
 import {
   api,
@@ -41,6 +39,32 @@ import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
 import { useToast } from "@/components/ui/ToastProvider";
 import { matchesAssignedRoom } from "@/lib/utils";
 import Link from "next/link";
+
+const MID_ROOM_TEMPLATE_STORAGE_KEY = "gkce_mid_room_roster_template_v1";
+
+type RoomRosterAssignmentMap = Record<
+  number,
+  Array<{
+    id: string;
+    branch: string;
+    year: number;
+    section: string;
+    rollFrom: string;
+    rollTo: string;
+  }>
+>;
+
+function loadSavedRoomTemplate(): RoomRosterAssignmentMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(MID_ROOM_TEMPLATE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function RootAllocationContent() {
   const searchParams = useSearchParams();
@@ -68,7 +92,6 @@ function RootAllocationContent() {
     phone: "",
     password: "",
   });
-  const [targetMode, setTargetMode] = useState<"MULTI_SESSION" | "SINGLE_EXAM">("MULTI_SESSION");
   const [examType, setExamType] = useState<"MID" | "SEM">(() =>
     searchParams.get("type")?.toUpperCase() === "SEM" ? "SEM" : "MID"
   );
@@ -77,33 +100,25 @@ function RootAllocationContent() {
   );
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [selectedSlotKey, setSelectedSlotKey] = useState<string>("");
-  const [selectedSlotExamIds, setSelectedSlotExamIds] = useState<number[]>([]);
   const [arrangementDirection, setArrangementDirection] = useState<"COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW">("COLUMN_WISE");
   const [strictBranchMixing, setStrictBranchMixing] = useState(true);
   const [shuffleStudents, setShuffleStudents] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
-  const [generationStep, setGenerationStep] = useState(0);
   const [activeRoomId, setActiveRoomId] = useState<number | null>(null);
   const [currentMatrix, setCurrentMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [summary, setSummary] = useState<ApiAllocationSummary | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [isSaved, setIsSaved] = useState(false);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
-  const [roomRosterAssignments, setRoomRosterAssignments] = useState<
-    Record<
-      number,
-      Array<{
-        id: string;
-        branch: string;
-        year: number;
-        section: string;
-        rollFrom: string;
-        rollTo: string;
-      }>
-    >
-  >({});
+  const [roomRosterAssignments, setRoomRosterAssignments] = useState<RoomRosterAssignmentMap>(() =>
+    loadSavedRoomTemplate()
+  );
+  const [expandedRollRangeIds, setExpandedRollRangeIds] = useState<Record<string, boolean>>({});
+  const templateAutoSaved = React.useMemo(
+    () => Object.values(roomRosterAssignments).some((g) => g.length > 0),
+    [roomRosterAssignments]
+  );
   const hasEditedRoomRosterRef = React.useRef(false);
   const handleGenerateRef = React.useRef<() => Promise<void>>(async () => {});
   const [seatInteractionMode, setSeatInteractionMode] = useState<"INSPECT" | "SWAP">("INSPECT");
@@ -147,26 +162,6 @@ function RootAllocationContent() {
   const currentSlotExams = React.useMemo(
     () => currentSlot?.exams ?? [],
     [currentSlot]
-  );
-
-  const selectSessionSlot = React.useCallback(
-    (slotKey: string) => {
-      const slot = sessionSlots.find((s) => s.key === slotKey);
-      if (!slot) return;
-      setSelectedSlotKey(slot.key);
-      setSelectedSlotExamIds(slot.exams.map((e) => e.id));
-      const firstEx = slot.exams[0];
-      if (firstEx) {
-        setSelectedExamId(firstEx.id);
-        if (firstEx.exam_type === "SEM" || firstEx.exam_type === "MID") {
-          setExamType(firstEx.exam_type);
-        }
-        if (firstEx.exam_subdivision) {
-          setExamSubdivision(firstEx.exam_subdivision);
-        }
-      }
-    },
-    [sessionSlots]
   );
 
   const paramExamId = searchParams.get("examId");
@@ -224,11 +219,7 @@ function RootAllocationContent() {
             sortedLatest.find((e) => e.status === "ACTIVE") ||
             sortedLatest[0];
           const initSlotKey = `${activeEx.exam_date}__${activeEx.session || "Morning (FN)"}`;
-          const initSlotExams = poolToPick.filter(
-            (e) => `${e.exam_date}__${e.session || "Morning (FN)"}` === initSlotKey
-          );
           setSelectedSlotKey(initSlotKey);
-          setSelectedSlotExamIds(initSlotExams.map((e) => e.id));
           setSelectedExamId(activeEx.id);
           if (!paramExamType) {
             if (activeEx.exam_type === "SEM" || activeEx.exam_type === "MID") {
@@ -589,20 +580,21 @@ function RootAllocationContent() {
     return () => controller.abort();
   }, [selectedExamId, activeRoomId]);
 
-  const resolveTargetExamIds = (): number[] => {
-    if (targetMode === "MULTI_SESSION" && currentSlotExams.length > 0) {
-      const validIds = new Set(currentSlotExams.map((e) => e.id));
-      const picked = selectedSlotExamIds.filter((id) => validIds.has(id));
-      return picked.length > 0 ? picked : currentSlotExams.map((e) => e.id);
+  const resolveTargetExamIds = React.useCallback((): number[] => {
+    if (currentSlotExams.length > 0) {
+      return currentSlotExams.map((e) => e.id);
     }
-    if (selectedExamId) return [selectedExamId];
-    return currentSlotExams[0] ? [currentSlotExams[0].id] : [];
-  };
+    return selectedExamId ? [selectedExamId] : [];
+  }, [currentSlotExams, selectedExamId]);
 
   const handleGenerate = async () => {
     if (rooms.length === 0) return;
     if (selectedRoomIds.length === 0) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one examination hall for seating allocation." } }));
+      toast({
+        title: "No Hall Selected",
+        description: "Select at least one examination hall for seating allocation.",
+        variant: "warning",
+      });
       return;
     }
 
@@ -617,11 +609,8 @@ function RootAllocationContent() {
     }
 
     setIsGenerating(true);
-    setIsSaved(false);
-    setGenerationStep(1);
 
     try {
-      setGenerationStep(2);
       const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
 
@@ -655,14 +644,12 @@ function RootAllocationContent() {
         arrangement_direction: arrangementDirection,
         exam_type: examType,
         exam_subdivision: examSubdivision,
-        shuffle_students: shuffleStudents,
+        shuffle_students: examType === "MID" ? false : shuffleStudents,
         room_assignments: activeRoomAssignments.length > 0 ? activeRoomAssignments : undefined,
       });
 
-      setGenerationStep(4);
       setWarnings(res.warnings || []);
 
-      // Reload matrix for allocated room and refresh session summary
       const targetRoomId = roomIdsToAllocate.includes(activeRoomId || 0)
         ? (activeRoomId as number)
         : (roomIdsToAllocate.length > 0 ? roomIdsToAllocate[0] : null);
@@ -691,7 +678,6 @@ function RootAllocationContent() {
         setSummary(sum);
       }
 
-      setGenerationStep(5);
       toast({
         title: "Seating Allocation Generated",
         description: `Successfully seated ${res.total_students_allocated} candidate(s) across ${res.rooms_utilized} hall(s).`,
@@ -705,11 +691,71 @@ function RootAllocationContent() {
       });
     } finally {
       setIsGenerating(false);
-      setGenerationStep(0);
     }
   };
 
-  handleGenerateRef.current = handleGenerate;
+  useEffect(() => {
+    handleGenerateRef.current = handleGenerate;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const hasAny = Object.values(roomRosterAssignments).some((g) => g.length > 0);
+      if (hasAny) {
+        window.localStorage.setItem(
+          MID_ROOM_TEMPLATE_STORAGE_KEY,
+          JSON.stringify(roomRosterAssignments)
+        );
+      } else {
+        window.localStorage.removeItem(MID_ROOM_TEMPLATE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [roomRosterAssignments]);
+
+  const handleSaveRoomTemplate = async () => {
+    try {
+      window.localStorage.setItem(
+        MID_ROOM_TEMPLATE_STORAGE_KEY,
+        JSON.stringify(roomRosterAssignments)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+    const hasAnyGroup = Object.values(roomRosterAssignments).some((g) => g.length > 0);
+    if (hasAnyGroup && selectedExamId && examType === "MID") {
+      await handleGenerateRef.current();
+    } else {
+      toast({
+        title: "Room Layout Saved",
+        description: "Room assignments are saved and will auto-load for future exams.",
+        variant: "success",
+      });
+    }
+  };
+
+  const handleResetRoomTemplate = () => {
+    hasEditedRoomRosterRef.current = false;
+    setRoomRosterAssignments({});
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(MID_ROOM_TEMPLATE_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    if (summary && summary.total_students_allocated > 0) {
+      handleReset();
+    } else {
+      toast({
+        title: "Room Assignments Reset",
+        description: "Cleared all MID room-wise assignments.",
+        variant: "info",
+      });
+    }
+  };
 
   useEffect(() => {
     if (!hasEditedRoomRosterRef.current) return;
@@ -726,7 +772,11 @@ function RootAllocationContent() {
   const handleLaunchSession = async () => {
     if (rooms.length === 0) return;
     if (selectedRoomIds.length === 0) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one examination hall before launching the examination session." } }));
+      toast({
+        title: "No Hall Selected",
+        description: "Select at least one examination hall before launching.",
+        variant: "warning",
+      });
       return;
     }
 
@@ -741,7 +791,6 @@ function RootAllocationContent() {
     }
 
     setIsGenerating(true);
-    setGenerationStep(1);
     try {
       const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
@@ -801,7 +850,6 @@ function RootAllocationContent() {
       });
     } finally {
       setIsGenerating(false);
-      setGenerationStep(0);
     }
   };
 
@@ -815,13 +863,30 @@ function RootAllocationContent() {
     try {
       const summaryScope = currentSlot
         ? { examDate: currentSlot.examDate, session: currentSlot.session }
+        : selectedExamId
+        ? { examId: selectedExamId }
         : undefined;
       await api.allocation.reset(summaryScope);
+      hasEditedRoomRosterRef.current = false;
+      setRoomRosterAssignments({});
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.removeItem(MID_ROOM_TEMPLATE_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      setSelectedRoomIds(rooms.map((r) => r.id));
       setCurrentMatrix(null);
+      setSummary(null);
       const [sum, invRes, refreshedExams] = await Promise.all([
         api.allocation.getSummary(
           undefined,
-          currentSlot ? { exam_date: currentSlot.examDate, session: currentSlot.session } : undefined
+          currentSlot
+            ? { exam_date: currentSlot.examDate, session: currentSlot.session }
+            : selectedExamId
+            ? { exam_id: selectedExamId }
+            : undefined
         ),
         api.invigilators
           .list(currentSlot ? { exam_date: currentSlot.examDate, session: currentSlot.session } : undefined)
@@ -844,11 +909,6 @@ function RootAllocationContent() {
     } finally {
       setIsResetting(false);
     }
-  };
-
-  const handleSave = () => {
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
   };
 
   const handleUpdateAttendance = async (allocId: string, isPresent: boolean) => {
@@ -1008,39 +1068,91 @@ function RootAllocationContent() {
     return () => window.clearTimeout(timerId);
   }, [paramPrintAll, selectedExamId, occupiedRoomIdSet, rooms.length, handlePrintAllRooms]);
 
+  const readiness = React.useMemo(() => {
+    const selectedRoomsCapacity = rooms
+      .filter((r) => selectedRoomIds.includes(r.id))
+      .reduce((acc, r) => acc + (isSemMode ? (r.total_benches || 24) : (r.capacity || 48)), 0);
+
+    const activeRunIds = new Set(resolveTargetExamIds());
+    const activeRunExams = currentSlotExams.filter((e) => activeRunIds.has(e.id));
+    const slotEnrolledSum = activeRunExams.reduce(
+      (sum, e) => sum + (e.enrolled_students_count || 0),
+      0
+    );
+
+    const hasDeptBreakdown = Object.keys(deptStudentCounts).length > 0;
+    const selectedStudentsEstimate = hasDeptBreakdown
+      ? selectedBranches.reduce((sum, code) => sum + (deptStudentCounts[code] || 0), 0)
+      : totalRegisteredStudents;
+    const fallbackEstimate =
+      totalRegisteredStudents > Object.values(deptStudentCounts).reduce((a, b) => a + b, 0) &&
+      selectedBranches.length === availableBranches.length
+        ? totalRegisteredStudents
+        : selectedStudentsEstimate;
+    const effectiveCandidateCount =
+      activeRunExams.length > 0 && (slotEnrolledSum > 0 || examSubdivision === "SUPPLEMENTARY")
+        ? slotEnrolledSum
+        : fallbackEstimate;
+
+    const deficit = Math.max(0, effectiveCandidateCount - selectedRoomsCapacity);
+    const topBranchEntry = selectedBranches
+      .map((b) => ({ code: b, count: deptStudentCounts[b] || 0 }))
+      .sort((a, b) => b.count - a.count)[0];
+    const isSingleBranchSkew =
+      strictBranchMixing &&
+      !isSemMode &&
+      effectiveCandidateCount > 0 &&
+      (selectedBranches.length === 1 ||
+        Boolean(topBranchEntry && topBranchEntry.count > effectiveCandidateCount * 0.6));
+
+    const utilizationPct =
+      selectedRoomsCapacity > 0
+        ? Math.min(100, Math.round((effectiveCandidateCount / selectedRoomsCapacity) * 100))
+        : 0;
+
+    return {
+      selectedRoomsCapacity,
+      effectiveCandidateCount,
+      deficit,
+      topBranchEntry,
+      isSingleBranchSkew,
+      utilizationPct,
+    };
+  }, [
+    rooms,
+    selectedRoomIds,
+    isSemMode,
+    resolveTargetExamIds,
+    currentSlotExams,
+    deptStudentCounts,
+    selectedBranches,
+    totalRegisteredStudents,
+    availableBranches.length,
+    examSubdivision,
+    strictBranchMixing,
+  ]);
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 pb-5 print:hidden">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Seating Allocation Engine
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap shrink-0">
-              Multi-Exam Session
-            </span>
-          </div>
-          <p className="text-xs text-slate-600 mt-1">
-            Deterministic branch pairing engine: students writing different exams (CSE, ECE, CIVIL, MECH) sit side-by-side with zero collision.
-          </p>
+        <div className="min-w-0 flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Seating Allocation Engine
+          </h1>
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap shrink-0">
+            Multi-Exam Session
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center xl:justify-end gap-2.5 w-full xl:w-auto shrink-0">
           <button
             onClick={handleReset}
-            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold text-rose-700 hover:text-rose-700 hover:bg-rose-50/80 touch-target w-full sm:w-auto whitespace-nowrap"
+            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold text-rose-700 hover:bg-rose-50/80 touch-target w-full sm:w-auto whitespace-nowrap"
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" />
             <span>Reset Allocation</span>
           </button>
-          <Link
-            href="/root/exams?upload=1"
-            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold border border-emerald-200 text-emerald-700 hover:border-[#86EFAC]/70 touch-target w-full sm:w-auto whitespace-nowrap"
-          >
-            <UploadCloud className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
-            <span>Upload Exam &amp; Auto-Allocate</span>
-          </Link>
           <Link
             href="/root/reports"
             className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto whitespace-nowrap"
@@ -1054,7 +1166,7 @@ function RootAllocationContent() {
             className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-4 rounded-2xl text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed touch-target w-full sm:w-auto whitespace-nowrap"
             title={
               currentMatrix && currentMatrix.allocatedCount > 0
-                ? "Print official 2D Seating Grid for current room"
+                ? "Print 2D Seating Grid for current room"
                 : "No seating allocated yet to print"
             }
           >
@@ -1066,17 +1178,10 @@ function RootAllocationContent() {
             onClick={() => void handlePrintAllRooms()}
             disabled={isPreparingPrintAll || !selectedExamId || occupiedRoomIdSet.size === 0}
             className="apple-btn-primary h-9 flex items-center justify-center gap-1.5 px-4 rounded-2xl text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed touch-target w-full sm:w-auto whitespace-nowrap"
-            title="Print all allocated room grids neatly (1 room per page)"
+            title="Print all allocated room grids (1 room per page)"
           >
             <Printer className="h-3.5 w-3.5 shrink-0" />
             <span>{isPreparingPrintAll ? "Preparing Grids..." : "Print All Room Grids"}</span>
-          </button>
-          <button
-            onClick={handleSave}
-            className="apple-btn-primary h-9 flex items-center justify-center gap-1.5 px-4.5 rounded-2xl text-xs font-semibold touch-target w-full sm:w-auto whitespace-nowrap"
-          >
-            {isSaved ? <Check className="h-3.5 w-3.5 text-emerald-300 shrink-0" /> : <Save className="h-3.5 w-3.5 shrink-0" />}
-            <span>{isSaved ? "Saved & Published" : "Publish Roster"}</span>
           </button>
         </div>
       </div>
@@ -1230,7 +1335,7 @@ function RootAllocationContent() {
               <button
                 onClick={handleLaunchSession}
                 disabled={isGenerating || selectedRoomIds.length === 0}
-                className="h-9 flex items-center justify-center gap-1.5 px-4 rounded-xl font-bold text-xs bg-emerald-50 hover:bg-[#243831] text-emerald-700 border border-emerald-200 transition whitespace-nowrap disabled:opacity-50"
+                className="h-9 flex items-center justify-center gap-1.5 px-4 rounded-xl font-bold text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition whitespace-nowrap disabled:opacity-50"
                 title="Launch session & broadcast mobile notifications"
               >
                 <Rocket className="h-3.5 w-3.5 shrink-0" />
@@ -1239,70 +1344,45 @@ function RootAllocationContent() {
             </div>
           </div>
 
-          {/* Algorithm step progress feedback during execution */}
-          {isGenerating && (
-            <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-[11px] space-y-1.5">
-              <div className="font-semibold text-slate-900">
-                Seating Engine Execution Steps:
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-1">
-                <div className={`flex items-center gap-1.5 ${generationStep >= 1 ? "text-emerald-700 font-medium" : "text-slate-500"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>1. Querying cands</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 2 ? "text-emerald-700 font-medium" : "text-slate-500"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>2. Shuffling roster</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 3 ? "text-emerald-700 font-medium" : "text-slate-500"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>3. Room capacities</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 4 ? "text-emerald-700 font-medium" : "text-slate-500"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>4. Branch pairing</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${generationStep >= 5 ? "text-emerald-700 font-medium" : "text-slate-500"}`}>
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span>5. Zero collisions</span>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* ── MID Room-Wise Branch / Year / Section / Roll Range Assignment ── */}
           {examType === "MID" && rooms.length > 0 && (
-            <div className="pt-4 border-t border-slate-200 space-y-3.5">
+            <div className="pt-4 border-t border-slate-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="flex items-center gap-2">
                   <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <DoorOpen className="h-4 w-4 text-amber-700 shrink-0" />
-                    <span>MID Room-Wise Student Assignment (2 Students / Bench)</span>
+                    <span>MID Room-Wise Assignment (2/Bench)</span>
                   </h3>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
-                    Add 1 or more Branch / Year / Section / Roll-Range groups per room — benches allocate automatically.
-                  </p>
+                  {templateAutoSaved && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
+                      <Check className="h-3 w-3 shrink-0" />
+                      Auto-saved
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
-                  {Object.values(roomRosterAssignments).some((g) => g.length > 0) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hasEditedRoomRosterRef.current = false;
-                        setRoomRosterAssignments({});
-                      }}
-                      className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition"
-                    >
-                      Clear All
-                    </button>
-                  )}
                   <button
                     type="button"
-                    onClick={handleGenerate}
+                    onClick={handleSaveRoomTemplate}
                     disabled={isGenerating}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#D4B483] text-slate-900 text-[11px] font-bold shadow-xs hover:opacity-90 transition disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 transition disabled:opacity-50"
                   >
-                    {isGenerating ? "Allocating..." : "Allocate MID Rooms"}
+                    <Save className="h-3.5 w-3.5 shrink-0" />
+                    <span>Save</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetRoomTemplate}
+                    disabled={isResetting || (!Object.values(roomRosterAssignments).some((g) => g.length > 0) && !(summary && summary.total_students_allocated > 0))}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                    <span>Reset</span>
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 max-h-[420px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-start max-h-[460px] overflow-y-auto pr-1">
                 {rooms.map((rm) => {
                   const groups = roomRosterAssignments[rm.id] || [];
                   const maxSeats = (rm.total_benches || 24) * 2;
@@ -1311,203 +1391,232 @@ function RootAllocationContent() {
                   return (
                     <div
                       key={rm.id}
-                      className={`p-4 rounded-2xl border transition-all space-y-3 shadow-xs ${
+                      className={`p-3 rounded-2xl border transition-all space-y-2.5 shadow-2xs ${
                         groups.length > 0
-                          ? "bg-gradient-to-br from-amber-50/60 to-white border-[#D4B483] ring-1 ring-[#D4B483]/30"
-                          : "bg-white border-slate-200/90 hover:border-slate-300"
+                          ? "bg-amber-50/40 border-[#D4B483] ring-1 ring-[#D4B483]/25"
+                          : "bg-white border-slate-200 hover:border-slate-300"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                      <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-tight">
+                          <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-tight shrink-0">
                             Rm {rm.room_number}
                           </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
-                              {rm.block} · {maxSeats} seats
-                            </span>
-                            {seatedInRoom > 0 && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                                {seatedInRoom}/{maxSeats} seated
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] font-medium text-slate-600 truncate">
+                                {maxSeats} seats
                               </span>
-                            )}
+                              {seatedInRoom > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold shrink-0">
+                                  {seatedInRoom}/{maxSeats}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const defaultBranch = availableBranches[0] || "CSE";
-                            hasEditedRoomRosterRef.current = true;
-                            setRoomRosterAssignments((prev) => ({
-                              ...prev,
-                              [rm.id]: [
-                                ...(prev[rm.id] || []),
-                                {
-                                  id: `${rm.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                                  branch: defaultBranch,
-                                  year: 2,
-                                  section: "A",
-                                  rollFrom: "",
-                                  rollTo: "",
-                                },
-                              ],
-                            }));
-                            if (!selectedRoomIds.includes(rm.id)) {
-                              setSelectedRoomIds((prev) => [...prev, rm.id]);
-                            }
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-800 hover:bg-slate-50 transition whitespace-nowrap shadow-2xs"
-                        >
-                          + Add Section
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {groups.length > 0 && (
+                            <button
+                              type="button"
+                              title="Reset this room"
+                              onClick={() => {
+                                const next = { ...roomRosterAssignments };
+                                delete next[rm.id];
+                                const stillHasAny = Object.values(next).some((g) => g.length > 0);
+                                if (!stillHasAny && (summary?.total_students_allocated ?? 0) > 0) {
+                                  hasEditedRoomRosterRef.current = false;
+                                  setRoomRosterAssignments({});
+                                  void executeResetAllocations();
+                                } else {
+                                  hasEditedRoomRosterRef.current = stillHasAny;
+                                  setRoomRosterAssignments(next);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 transition whitespace-nowrap"
+                            >
+                              Reset
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const defaultBranch = availableBranches[0] || "CSE";
+                              hasEditedRoomRosterRef.current = true;
+                              setRoomRosterAssignments((prev) => ({
+                                ...prev,
+                                [rm.id]: [
+                                  ...(prev[rm.id] || []),
+                                  {
+                                    id: `${rm.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                    branch: defaultBranch,
+                                    year: 2,
+                                    section: "A",
+                                    rollFrom: "",
+                                    rollTo: "",
+                                  },
+                                ],
+                              }));
+                              if (!selectedRoomIds.includes(rm.id)) {
+                                setSelectedRoomIds((prev) => [...prev, rm.id]);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 hover:bg-slate-50 transition whitespace-nowrap"
+                          >
+                            + Assign
+                          </button>
+                        </div>
                       </div>
 
-                      {groups.length === 0 ? (
-                        <div className="py-2 text-center rounded-xl bg-slate-50/70 border border-dashed border-slate-200">
-                          <p className="text-[11px] text-slate-500">
-                            Click <span className="font-semibold text-slate-700">+ Add Section</span> to assign Branch, Year, Section &amp; Roll range.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          {groups.map((grp, gIdx) => (
-                            <div
-                              key={grp.id}
-                              className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80 text-[11px]"
-                            >
-                              <div className="sm:col-span-2 space-y-0.5">
-                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Branch</span>
-                                <select
-                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Branch`}
-                                  value={grp.branch}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    hasEditedRoomRosterRef.current = true;
-                                    setRoomRosterAssignments((prev) => ({
-                                      ...prev,
-                                      [rm.id]: (prev[rm.id] || []).map((item) =>
-                                        item.id === grp.id ? { ...item, branch: val } : item
-                                      ),
-                                    }));
-                                  }}
-                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
-                                >
-                                  {availableBranches.map((b) => (
-                                    <option key={b} value={b}>
-                                      {b}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
+                      {groups.length > 0 && (
+                        <div className="space-y-1.5 pt-2 border-t border-slate-200/70">
+                          {groups.map((grp, gIdx) => {
+                            const showRoll = Boolean(expandedRollRangeIds[grp.id] || grp.rollFrom || grp.rollTo);
+                            return (
+                              <div
+                                key={grp.id}
+                                className="space-y-1.5 bg-white p-2 rounded-xl border border-slate-200/90 text-[11px]"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Branch`}
+                                    value={grp.branch}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      hasEditedRoomRosterRef.current = true;
+                                      setRoomRosterAssignments((prev) => ({
+                                        ...prev,
+                                        [rm.id]: (prev[rm.id] || []).map((item) =>
+                                          item.id === grp.id ? { ...item, branch: val } : item
+                                        ),
+                                      }));
+                                    }}
+                                    className="flex-1 min-w-0 h-8 px-1.5 rounded-lg border border-slate-200 bg-slate-50/70 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                  >
+                                    {availableBranches.map((b) => (
+                                      <option key={b} value={b}>
+                                        {b}
+                                      </option>
+                                    ))}
+                                  </select>
 
-                              <div className="sm:col-span-2 space-y-0.5">
-                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Year</span>
-                                <select
-                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Year`}
-                                  value={grp.year}
-                                  onChange={(e) => {
-                                    const val = Number(e.target.value);
-                                    hasEditedRoomRosterRef.current = true;
-                                    setRoomRosterAssignments((prev) => ({
-                                      ...prev,
-                                      [rm.id]: (prev[rm.id] || []).map((item) =>
-                                        item.id === grp.id ? { ...item, year: val } : item
-                                      ),
-                                    }));
-                                  }}
-                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
-                                >
-                                  <option value={1}>1st Yr</option>
-                                  <option value={2}>2nd Yr</option>
-                                  <option value={3}>3rd Yr</option>
-                                  <option value={4}>4th Yr</option>
-                                </select>
-                              </div>
+                                  <select
+                                    aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Year`}
+                                    value={grp.year}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value);
+                                      hasEditedRoomRosterRef.current = true;
+                                      setRoomRosterAssignments((prev) => ({
+                                        ...prev,
+                                        [rm.id]: (prev[rm.id] || []).map((item) =>
+                                          item.id === grp.id ? { ...item, year: val } : item
+                                        ),
+                                      }));
+                                    }}
+                                    className="w-[70px] shrink-0 h-8 px-1.5 rounded-lg border border-slate-200 bg-slate-50/70 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                  >
+                                    <option value={1}>1st Yr</option>
+                                    <option value={2}>2nd Yr</option>
+                                    <option value={3}>3rd Yr</option>
+                                    <option value={4}>4th Yr</option>
+                                  </select>
 
-                              <div className="sm:col-span-2 space-y-0.5">
-                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Section</span>
-                                <select
-                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Section`}
-                                  value={grp.section}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    hasEditedRoomRosterRef.current = true;
-                                    setRoomRosterAssignments((prev) => ({
-                                      ...prev,
-                                      [rm.id]: (prev[rm.id] || []).map((item) =>
-                                        item.id === grp.id ? { ...item, section: val } : item
-                                      ),
-                                    }));
-                                  }}
-                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
-                                >
-                                  <option value="A">Sec A</option>
-                                  <option value="B">Sec B</option>
-                                  <option value="C">Sec C</option>
-                                  <option value="ALL">All Sec</option>
-                                </select>
-                              </div>
+                                  <select
+                                    aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Section`}
+                                    value={grp.section}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      hasEditedRoomRosterRef.current = true;
+                                      setRoomRosterAssignments((prev) => ({
+                                        ...prev,
+                                        [rm.id]: (prev[rm.id] || []).map((item) =>
+                                          item.id === grp.id ? { ...item, section: val } : item
+                                        ),
+                                      }));
+                                    }}
+                                    className="w-[72px] shrink-0 h-8 px-1.5 rounded-lg border border-slate-200 bg-slate-50/70 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                  >
+                                    <option value="A">Sec A</option>
+                                    <option value="B">Sec B</option>
+                                    <option value="C">Sec C</option>
+                                    <option value="ALL">All</option>
+                                  </select>
 
-                              <div className="sm:col-span-3 space-y-0.5">
-                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">From Roll</span>
-                                <input
-                                  type="text"
-                                  placeholder="e.g. 24F81A0501"
-                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} From Roll`}
-                                  value={grp.rollFrom}
-                                  onChange={(e) => {
-                                    const val = e.target.value.toUpperCase();
-                                    hasEditedRoomRosterRef.current = true;
-                                    setRoomRosterAssignments((prev) => ({
-                                      ...prev,
-                                      [rm.id]: (prev[rm.id] || []).map((item) =>
-                                        item.id === grp.id ? { ...item, rollFrom: val } : item
-                                      ),
-                                    }));
-                                  }}
-                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
-                                />
-                              </div>
+                                  <button
+                                    type="button"
+                                    title="Optional roll number range"
+                                    onClick={() =>
+                                      setExpandedRollRangeIds((prev) => ({
+                                        ...prev,
+                                        [grp.id]: !showRoll,
+                                      }))
+                                    }
+                                    className={`h-8 px-2 shrink-0 rounded-lg border text-[10px] font-semibold transition ${
+                                      showRoll
+                                        ? "border-amber-300 bg-amber-50 text-amber-800"
+                                        : "border-slate-200 bg-white text-slate-500 hover:text-slate-800"
+                                    }`}
+                                  >
+                                    Rolls
+                                  </button>
 
-                              <div className="sm:col-span-2 space-y-0.5">
-                                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">To Roll</span>
-                                <input
-                                  type="text"
-                                  placeholder="e.g. 0530"
-                                  aria-label={`Room ${rm.room_number} Group ${gIdx + 1} To Roll`}
-                                  value={grp.rollTo}
-                                  onChange={(e) => {
-                                    const val = e.target.value.toUpperCase();
-                                    hasEditedRoomRosterRef.current = true;
-                                    setRoomRosterAssignments((prev) => ({
-                                      ...prev,
-                                      [rm.id]: (prev[rm.id] || []).map((item) =>
-                                        item.id === grp.id ? { ...item, rollTo: val } : item
-                                      ),
-                                    }));
-                                  }}
-                                  className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
-                                />
-                              </div>
+                                  <button
+                                    type="button"
+                                    title="Remove section"
+                                    onClick={() => {
+                                      hasEditedRoomRosterRef.current = true;
+                                      setRoomRosterAssignments((prev) => ({
+                                        ...prev,
+                                        [rm.id]: (prev[rm.id] || []).filter((item) => item.id !== grp.id),
+                                      }));
+                                    }}
+                                    className="w-7 h-8 shrink-0 flex items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 font-bold transition"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
 
-                              <div className="sm:col-span-1 flex justify-end">
-                                <button
-                                  type="button"
-                                  title="Remove group"
-                                  onClick={() => {
-                                    hasEditedRoomRosterRef.current = true;
-                                    setRoomRosterAssignments((prev) => ({
-                                      ...prev,
-                                      [rm.id]: (prev[rm.id] || []).filter((item) => item.id !== grp.id),
-                                    }));
-                                  }}
-                                  className="w-full sm:w-8 h-8 flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold transition"
-                                >
-                                  ×
-                                </button>
+                                {showRoll && (
+                                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                                    <input
+                                      type="text"
+                                      placeholder="From roll (optional)"
+                                      aria-label={`Room ${rm.room_number} Group ${gIdx + 1} From Roll`}
+                                      value={grp.rollFrom}
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        hasEditedRoomRosterRef.current = true;
+                                        setRoomRosterAssignments((prev) => ({
+                                          ...prev,
+                                          [rm.id]: (prev[rm.id] || []).map((item) =>
+                                            item.id === grp.id ? { ...item, rollFrom: val } : item
+                                          ),
+                                        }));
+                                      }}
+                                      className="w-full h-7 px-2 rounded-lg border border-slate-200 bg-slate-50/70 font-mono text-[10px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="To roll (optional)"
+                                      aria-label={`Room ${rm.room_number} Group ${gIdx + 1} To Roll`}
+                                      value={grp.rollTo}
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        hasEditedRoomRosterRef.current = true;
+                                        setRoomRosterAssignments((prev) => ({
+                                          ...prev,
+                                          [rm.id]: (prev[rm.id] || []).map((item) =>
+                                            item.id === grp.id ? { ...item, rollTo: val } : item
+                                          ),
+                                        }));
+                                      }}
+                                      className="w-full h-7 px-2 rounded-lg border border-slate-200 bg-slate-50/70 font-mono text-[10px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                    />
+                                  </div>
+                                )}
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -1625,15 +1734,17 @@ function RootAllocationContent() {
                       />
                       <span>Strict Anti-Copying Branch Mixing</span>
                     </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={shuffleStudents}
-                        onChange={(e) => setShuffleStudents(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
-                      />
-                      <span>Randomize Roll Roster Order</span>
-                    </label>
+                    {examType === "SEM" && (
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={shuffleStudents}
+                          onChange={(e) => setShuffleStudents(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                        />
+                        <span>Randomize Roll Roster Order</span>
+                      </label>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1642,84 +1753,39 @@ function RootAllocationContent() {
         </div>
 
         {/* ── Pre-Allocation Capacity & Branch-Skew Readiness Meter ── */}
-        {(() => {
-          const selectedRoomsCapacity = rooms
-            .filter((r) => selectedRoomIds.includes(r.id))
-            .reduce((acc, r) => acc + (isSemMode ? (r.total_benches || 24) : (r.capacity || 48)), 0);
-
-          const activeRunIds = new Set(resolveTargetExamIds());
-          const activeRunExams = currentSlotExams.filter((e) => activeRunIds.has(e.id));
-          const slotEnrolledSum = activeRunExams.reduce(
-            (sum, e) => sum + (e.enrolled_students_count || 0),
-            0
-          );
-
-          const hasDeptBreakdown = Object.keys(deptStudentCounts).length > 0;
-          const selectedStudentsEstimate = hasDeptBreakdown
-            ? selectedBranches.reduce((sum, code) => sum + (deptStudentCounts[code] || 0), 0)
-            : totalRegisteredStudents;
-          const fallbackEstimate =
-            totalRegisteredStudents > Object.values(deptStudentCounts).reduce((a, b) => a + b, 0) &&
-            selectedBranches.length === availableBranches.length
-              ? totalRegisteredStudents
-              : selectedStudentsEstimate;
-          const effectiveCandidateCount =
-            activeRunExams.length > 0 && (slotEnrolledSum > 0 || examSubdivision === "SUPPLEMENTARY")
-              ? slotEnrolledSum
-              : fallbackEstimate;
-
-          const deficit = Math.max(0, effectiveCandidateCount - selectedRoomsCapacity);
-          const topBranchEntry = selectedBranches
-            .map((b) => ({ code: b, count: deptStudentCounts[b] || 0 }))
-            .sort((a, b) => b.count - a.count)[0];
-          const isSingleBranchSkew =
-            strictBranchMixing &&
-            !isSemMode &&
-            effectiveCandidateCount > 0 &&
-            (selectedBranches.length === 1 ||
-              (topBranchEntry && topBranchEntry.count > effectiveCandidateCount * 0.6));
-
-          const utilizationPct =
-            selectedRoomsCapacity > 0
-              ? Math.min(100, Math.round((effectiveCandidateCount / selectedRoomsCapacity) * 100))
-              : 0;
-
-          return (
-            <div
-              className={`p-3.5 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                deficit > 0 || isSingleBranchSkew
-                  ? "bg-amber-50/45 border-amber-200 text-amber-700"
-                  : "bg-emerald-50/35 border-emerald-200 text-emerald-700"
-              }`}
-            >
-              <div className="space-y-1 flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 font-bold">
-                  <span>
-                    Pre-Allocation Readiness: {effectiveCandidateCount} Candidates vs {selectedRoomsCapacity} Selected Seats
-                  </span>
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/70 border border-current/20 whitespace-nowrap shrink-0">
-                    {utilizationPct}% Fill
-                  </span>
-                </div>
-                <p className="text-[11px] opacity-90">
-                  {deficit > 0
-                    ? `⚠️ Capacity deficit of ${deficit} seat(s). Select additional rooms or enable more halls before executing.`
-                    : isSingleBranchSkew
-                    ? `⚠️ Branch skew detected (${selectedBranches.length === 1 ? `only ${selectedBranches[0]} selected` : `${topBranchEntry?.code} is >60% of pool`}). Cross-branch mixing may require same-branch fallbacks.`
-                    : `✓ Sufficient hall capacity (${selectedRoomsCapacity - effectiveCandidateCount} buffer seats) and balanced branch distribution ready.`}
-                </p>
-              </div>
-              <div className="w-full sm:w-44 h-2 rounded-full bg-white border border-slate-200 overflow-hidden shrink-0">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    deficit > 0 ? "bg-[#F87171]" : isSingleBranchSkew ? "bg-[#FCD34D]" : "bg-[#86EFAC]"
-                  }`}
-                  style={{ width: `${utilizationPct}%` }}
-                />
-              </div>
+        <div
+          className={`p-3.5 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            readiness.deficit > 0 || readiness.isSingleBranchSkew
+              ? "bg-amber-50/45 border-amber-200 text-amber-700"
+              : "bg-emerald-50/35 border-emerald-200 text-emerald-700"
+          }`}
+        >
+          <div className="space-y-1 flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 font-bold">
+              <span>
+                Readiness: {readiness.effectiveCandidateCount} Candidates vs {readiness.selectedRoomsCapacity} Seats
+              </span>
+              <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/70 border border-current/20 whitespace-nowrap shrink-0">
+                {readiness.utilizationPct}% Fill
+              </span>
             </div>
-          );
-        })()}
+            <p className="text-[11px] opacity-90">
+              {readiness.deficit > 0
+                ? `Capacity deficit of ${readiness.deficit} seat(s). Select additional halls.`
+                : readiness.isSingleBranchSkew
+                ? `Branch skew (${selectedBranches.length === 1 ? `only ${selectedBranches[0]}` : `${readiness.topBranchEntry?.code} >60%`}). Cross-branch mixing may use fallbacks.`
+                : `${readiness.selectedRoomsCapacity - readiness.effectiveCandidateCount} buffer seats ready.`}
+            </p>
+          </div>
+          <div className="w-full sm:w-44 h-2 rounded-full bg-white border border-slate-200 overflow-hidden shrink-0">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                readiness.deficit > 0 ? "bg-[#F87171]" : readiness.isSingleBranchSkew ? "bg-[#FCD34D]" : "bg-[#86EFAC]"
+              }`}
+              style={{ width: `${readiness.utilizationPct}%` }}
+            />
+          </div>
+        </div>
 
         {/* ── Compact Inline Metrics Strip ── */}
         {(summary?.total_students_allocated ?? 0) > 0 && (
@@ -1765,16 +1831,14 @@ function RootAllocationContent() {
                 <DoorOpen className="h-4 w-4 text-amber-700" />
                 <span>Assigned Examination Rooms ({assignedRoomsList.length})</span>
               </h2>
-              <span className="text-[11px] text-slate-500">
-                Click any room card to view its 2D seating grid
-              </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 items-stretch">
               {assignedRoomsList.map((room) => {
                 const isActive = activeRoomId === room.id;
                 const seatedCount = summary?.room_occupancy?.[room.id] ?? 0;
                 const isSem = currentMatrix?.examType === "SEM" || examType === "SEM";
                 const effectiveCapacity = isSem ? (room.total_benches || 24) : (room.capacity || 48);
+                const occupancyPct = Math.min(100, Math.round((seatedCount / Math.max(1, effectiveCapacity)) * 100));
                 const roomInvig = invigilators.find((inv) =>
                   matchesAssignedRoom(inv.assigned_room, room)
                 );
@@ -1789,28 +1853,38 @@ function RootAllocationContent() {
                         el.scrollIntoView({ behavior: "smooth", block: "start" });
                       }
                     }}
-                    className={`text-left p-4 rounded-2xl border transition-all duration-150 flex flex-col justify-between gap-2.5 active:scale-[0.99] ${
+                    className={`text-left p-4 rounded-2xl border transition-all duration-150 flex flex-col justify-between gap-3 active:scale-[0.99] ${
                       isActive
-                        ? "bg-amber-50/60 border-amber-500 ring-2 ring-amber-500/20 shadow-sm"
+                        ? "bg-amber-50/70 border-amber-500 ring-2 ring-amber-500/20 shadow-sm"
                         : "bg-white border-slate-200 hover:border-amber-400 hover:shadow-md"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2 w-full">
-                      <div>
-                        <div className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                          <DoorOpen className={`h-4 w-4 shrink-0 ${isActive ? "text-amber-700" : "text-slate-600"}`} />
-                          <span>Room {room.room_number}</span>
+                    <div className="space-y-2.5 w-full">
+                      <div className="flex items-start justify-between gap-2 w-full">
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <DoorOpen className={`h-4 w-4 shrink-0 ${isActive ? "text-amber-700" : "text-slate-600"}`} />
+                            <span className="truncate">Room {room.room_number}</span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                            {room.block} · Floor {room.floor}
+                          </p>
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          {room.block} · Floor {room.floor}
-                        </p>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                          {seatedCount}/{effectiveCapacity}
+                        </span>
                       </div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                        {seatedCount}/{effectiveCapacity}
-                      </span>
+                      <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isActive ? "bg-amber-600" : "bg-emerald-500"
+                          }`}
+                          style={{ width: `${occupancyPct}%` }}
+                        />
+                      </div>
                     </div>
                     <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px] w-full">
-                      <span className="text-slate-600 truncate">
+                      <span className="text-slate-600 truncate min-w-0">
                         {roomInvig ? `Invig: ${roomInvig.name}` : "Invigilator: Unassigned"}
                       </span>
                       <span className="font-bold text-amber-700 shrink-0">
@@ -1881,7 +1955,7 @@ function RootAllocationContent() {
               No Examination Hall Selected
             </div>
             <p className="max-w-md mx-auto text-slate-600 leading-relaxed text-xs">
-              Please check one or more halls from <strong>&quot;Target Examination Halls&quot;</strong> in the left parameters panel to view seating layouts, bench allocations, and assign faculty supervisors.
+              Select halls in <strong>Advanced Parameters</strong> above to view seating layouts and assign supervisors.
             </p>
           </div>
         ) : (
@@ -1927,20 +2001,11 @@ function RootAllocationContent() {
 
                 <button
                   onClick={openInvigModal}
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-100 hover:bg-[#2A2F3A] text-amber-700 border border-slate-300 text-xs font-semibold shadow-2xs transition touch-target whitespace-nowrap shrink-0"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-amber-700 border border-slate-300 text-xs font-semibold shadow-2xs transition touch-target whitespace-nowrap shrink-0"
                 >
                   <Users className="h-3.5 w-3.5 shrink-0" />
                   <span>Change Supervisor</span>
                 </button>
-
-                <Link
-                  href="/root/invigilators"
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-100 hover:bg-[#2A2F3A] text-slate-600 hover:text-slate-900 text-xs font-semibold border border-slate-200 shadow-2xs transition touch-target whitespace-nowrap shrink-0"
-                  title="Add new invigilators or delete existing faculty"
-                >
-                  <UserPlus className="h-3.5 w-3.5 text-slate-600 shrink-0" />
-                  <span>Manage / Add Faculty</span>
-                </Link>
 
                 <div className="inline-flex items-center rounded-xl bg-white border border-slate-200 p-0.5 text-xs shrink-0">
                   <button
@@ -1989,10 +2054,10 @@ function RootAllocationContent() {
                   <Grid3X3 className="h-6 w-6" />
                 </div>
                 <div className="text-sm font-bold text-slate-900">
-                  Seating Allotment for Room {activeRoom.room_number} is Currently NULL (Unassigned)
+                  No Candidates Seated in Room {activeRoom.room_number}
                 </div>
                 <p className="max-w-md mx-auto text-slate-600 leading-relaxed">
-                  No candidates are seated yet in Room {activeRoom.room_number}. Click <strong>&quot;Execute Seating Engine&quot;</strong> in the left control panel to automatically allot candidates with 100% cross-department branch mixing.
+                  Click <strong>Execute Seating Engine</strong> above to assign seats.
                 </p>
               </div>
             )}
@@ -2046,7 +2111,7 @@ function RootAllocationContent() {
                     type="button"
                     disabled={isAssigningInvig || Boolean(isFacultyConflicted)}
                     onClick={handleHoldSupervisor}
-                    className="h-8 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-[#3E3425] text-amber-700 font-bold text-[11px] flex items-center gap-1 transition whitespace-nowrap shrink-0 self-start sm:self-center"
+                    className="h-8 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-[11px] flex items-center gap-1 transition whitespace-nowrap shrink-0 self-start sm:self-center"
                     title="Put current supervisor on hold / unassign hall"
                   >
                     <PauseCircle className="h-3.5 w-3.5 shrink-0" />
@@ -2093,7 +2158,7 @@ function RootAllocationContent() {
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <UserPlus className="h-4 w-4 text-amber-700 shrink-0" />
-                    <span className="truncate">+ Quick Register New Faculty (Shortage Solution)</span>
+                    <span className="truncate">+ Quick Register New Faculty</span>
                   </span>
                   <span className="text-amber-700 font-mono text-[11px] whitespace-nowrap shrink-0">
                     {showQuickRegister ? "▲ Hide" : "▼ Expand Form"}
@@ -2142,11 +2207,11 @@ function RootAllocationContent() {
                         onChange={(e) => setQuickInv({ ...quickInv, departmentCode: e.target.value })}
                         className="w-full p-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs"
                       >
-                        <option value="CSE">CSE</option>
-                        <option value="ECE">ECE</option>
-                        <option value="EEE">EEE</option>
-                        <option value="MECH">MECH</option>
-                        <option value="CIVIL">CIVIL</option>
+                        {availableBranches.map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -2241,19 +2306,9 @@ function RootAllocationContent() {
 
             <p className="text-xs text-slate-600">
               {currentSlot
-                ? `Are you sure you want to reset candidate seating allocations for ${currentSlot.examDate} (${currentSlot.session}) back to `
-                : "Are you sure you want to reset all candidate seating allocations back to "}
-              <span className="font-mono text-rose-700">UNALLOCATED</span>?
+                ? `Clear all seating allocations for ${currentSlot.examDate} (${currentSlot.session})?`
+                : "Clear all candidate seating allocations across all halls?"}
             </p>
-
-            <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-rose-700 text-[11px] space-y-1">
-              <p className="font-semibold">This action will immediately:</p>
-              <ul className="list-disc list-inside space-y-0.5 text-rose-700">
-                <li>Clear all seat assignments across all examination halls</li>
-                <li>Reset branch-mixing and partner mappings</li>
-                <li>Retain physical hall and student roster master records</li>
-              </ul>
-            </div>
 
             <div className="pt-2 flex justify-end gap-2 text-xs">
               <button
@@ -2267,7 +2322,7 @@ function RootAllocationContent() {
                 type="button"
                 onClick={executeResetAllocations}
                 disabled={isResetting}
-                className="h-9 px-4 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-[#3D2228] hover:text-rose-600 font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition whitespace-nowrap"
+                className="h-9 px-4 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                 <span>Confirm Reset</span>

@@ -42,11 +42,19 @@ const ROOT_SHORTCUTS: NavShortcut[] = [
     icon: LayoutDashboard,
   },
   {
+    id: "nav-sem-duties",
+    label: "SEM Duties & Info",
+    subtitle: "View SEM invigilator duties, rooms, and schedules",
+    href: "/root/sem-duties",
+    keywords: "sem invigilator duty room schedule",
+    icon: CalendarDays,
+  },
+  {
     id: "nav-exams",
-    label: "Exams & Schedule",
-    subtitle: "Create exams, configure MID/SEM, and launch",
+    label: "SEM Scheduled Exams",
+    subtitle: "View SEM scheduled timetables and auto-allocate",
     href: "/root/exams",
-    keywords: "schedule subject date paper",
+    keywords: "sem schedule subject date paper",
     icon: CalendarDays,
   },
   {

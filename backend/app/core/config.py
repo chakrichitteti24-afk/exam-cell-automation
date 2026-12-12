@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 5
     MAX_IMPORT_ROWS: int = 5000
     LOGIN_RATE_LIMIT_PER_MINUTE: int = 10
+    API_RATE_LIMIT_PER_MINUTE: int = 300
+
+    # High-Traffic Concurrency, Load Balancing & Redis Shared State
+    REDIS_URL: Optional[str] = None
+    TRUST_PROXY_HEADERS: bool = True
+    MAX_CONCURRENT_REQUESTS: int = 250
+    ANYIO_THREADPOOL_TOKENS: int = 100
+    DB_POOL_SIZE: int = 12
+    DB_MAX_OVERFLOW: int = 20
+    DB_POOL_TIMEOUT: int = 30
+    PUSH_MAX_WORKERS: int = 8
 
     # VAPID Push Configuration
     VAPID_PUBLIC_KEY: str = (

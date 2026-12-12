@@ -577,6 +577,30 @@ export const tokenStorage = {
   },
 };
 
+const TRANSIENT_RETRY_STATUSES = new Set([429, 502, 503, 504]);
+const MAX_IDEMPOTENT_RETRIES = 2;
+
+function isIdempotentMethod(method?: string): boolean {
+  const m = (method || "GET").toUpperCase();
+  return m === "GET" || m === "HEAD";
+}
+
+function computeRetryDelayMs(attempt: number, retryAfterHeader: string | null): number {
+  if (retryAfterHeader) {
+    const parsed = Number(retryAfterHeader);
+    if (Number.isFinite(parsed) && parsed > 0 && parsed <= 10) {
+      return parsed * 1000;
+    }
+  }
+  const base = 300 * Math.pow(2, attempt);
+  const jitter = Math.floor(Math.random() * 200);
+  return base + jitter;
+}
+
+async function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<Response> {
   const token = tokenStorage.get();
   const headers: Record<string, string> = {
@@ -592,51 +616,71 @@ async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   const url = `${getApiBaseUrl()}${endpoint}`;
+  const canRetry = isIdempotentMethod(options.method) && !options.signal;
 
-  let markedSlow = false;
-  let slowTimer: ReturnType<typeof setTimeout> | undefined;
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  let controller: AbortController | undefined;
+  let response!: Response;
+  for (let attempt = 0; attempt <= (canRetry ? MAX_IDEMPOTENT_RETRIES : 0); attempt++) {
+    let markedSlow = false;
+    let slowTimer: ReturnType<typeof setTimeout> | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
 
-  if (!options.signal && typeof AbortController !== "undefined") {
-    controller = new AbortController();
-    const isLongOperation =
-      options.body instanceof FormData ||
-      endpoint.includes("/import") ||
-      endpoint.includes("/allocation/");
-    timeoutId = setTimeout(() => controller?.abort(), isLongOperation ? 120000 : 30000);
-  }
+    if (!options.signal && typeof AbortController !== "undefined") {
+      controller = new AbortController();
+      const isLongOperation =
+        options.body instanceof FormData ||
+        endpoint.includes("/import") ||
+        endpoint.includes("/allocation/");
+      timeoutId = setTimeout(() => controller?.abort(), isLongOperation ? 120000 : 30000);
+    }
 
-  if (typeof window !== "undefined") {
-    slowTimer = setTimeout(() => {
-      markedSlow = true;
-      activeSlowRequests += 1;
-      if (activeSlowRequests === 1) {
-        emitServerWaking(true);
+    if (typeof window !== "undefined") {
+      slowTimer = setTimeout(() => {
+        markedSlow = true;
+        activeSlowRequests += 1;
+        if (activeSlowRequests === 1) {
+          emitServerWaking(true);
+        }
+      }, SLOW_REQUEST_THRESHOLD_MS);
+    }
+
+    let fetchErr: unknown = null;
+    try {
+      response = await fetch(url, {
+        ...options,
+        headers,
+        signal: options.signal ?? controller?.signal,
+      });
+    } catch (err) {
+      fetchErr = err;
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
       }
-    }, SLOW_REQUEST_THRESHOLD_MS);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...options,
-      headers,
-      signal: options.signal ?? controller?.signal,
-    });
-  } finally {
-    if (timeoutId !== undefined) {
-      clearTimeout(timeoutId);
-    }
-    if (slowTimer !== undefined) {
-      clearTimeout(slowTimer);
-    }
-    if (markedSlow) {
-      activeSlowRequests = Math.max(0, activeSlowRequests - 1);
-      if (activeSlowRequests === 0) {
-        emitServerWaking(false);
+      if (slowTimer !== undefined) {
+        clearTimeout(slowTimer);
+      }
+      if (markedSlow) {
+        activeSlowRequests = Math.max(0, activeSlowRequests - 1);
+        if (activeSlowRequests === 0) {
+          emitServerWaking(false);
+        }
       }
     }
+
+    if (fetchErr) {
+      if (canRetry && attempt < MAX_IDEMPOTENT_RETRIES && !(fetchErr instanceof DOMException && fetchErr.name === "AbortError")) {
+        await sleepMs(computeRetryDelayMs(attempt, null));
+        continue;
+      }
+      throw fetchErr;
+    }
+
+    if (canRetry && attempt < MAX_IDEMPOTENT_RETRIES && TRANSIENT_RETRY_STATUSES.has(response.status)) {
+      await sleepMs(computeRetryDelayMs(attempt, response.headers.get("retry-after")));
+      continue;
+    }
+    break;
   }
 
   if (!response.ok) {

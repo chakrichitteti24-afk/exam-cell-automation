@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   Calendar,
@@ -47,13 +47,15 @@ const formatFloor = (floor?: number | string | null) => {
 export default function StudentDashboardPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [deskSlip, setDeskSlip] = useState<ApiStudentDeskSlip | null>(null);
   const [allSlips, setAllSlips] = useState<ApiStudentDeskSlip[]>([]);
   const [selectedSlipIdx, setSelectedSlipIdx] = useState<number>(0);
   const [loading, setLoading] = useState(true);
-  const [downloading, setDownloading] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string>("");
+  const [qrState, setQrState] = useState<{ payload: string; url: string }>({ payload: "", url: "" });
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const deskSlip = allSlips[selectedSlipIdx] ?? null;
+  const qrDataUrl =
+    deskSlip?.qr_payload && qrState.payload === deskSlip.qr_payload ? qrState.url : "";
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -61,52 +63,59 @@ export default function StudentDashboardPage() {
   }, []);
 
   useEffect(() => {
+    const payload = deskSlip?.qr_payload;
+    if (!payload) return;
     let active = true;
-    if (deskSlip?.qr_payload) {
-      const payload = deskSlip.qr_payload;
-      import("qrcode")
-        .then((mod) =>
-          mod.default.toDataURL(payload, {
-            width: 180,
-            margin: 1,
-            color: { dark: "#D4B483", light: "#111318" },
-          })
-        )
-        .then((url) => { if (active) setQrDataUrl(url); })
-        .catch((err) => console.error("QR generation failed", err));
-    } else {
-      Promise.resolve().then(() => { if (active) setQrDataUrl(""); });
-    }
-    return () => { active = false; };
+    import("qrcode")
+      .then((mod) =>
+        mod.default.toDataURL(payload, {
+          width: 180,
+          margin: 1,
+          color: { dark: "#0F172A", light: "#FFFFFF" },
+        })
+      )
+      .then((url) => {
+        if (active) setQrState({ payload, url });
+      })
+      .catch((err) => console.error("QR generation failed", err));
+    return () => {
+      active = false;
+    };
   }, [deskSlip?.qr_payload]);
 
   useEffect(() => {
-    async function loadDeskSlip() {
-      setLoading(true);
+    let cancelled = false;
+    async function fetchDeskSlips() {
       try {
         const slips = await api.allocation.getMyDeskSlip();
-        const validSlips = Array.isArray(slips) ? slips : [];
-        setAllSlips(validSlips);
-        setDeskSlip(validSlips.length > 0 ? validSlips[0] : null);
-        setSelectedSlipIdx(0);
+        if (!cancelled) {
+          setAllSlips(Array.isArray(slips) ? slips : []);
+          setSelectedSlipIdx(0);
+        }
       } catch (err) {
-        console.warn("Could not retrieve candidate desk slip:", err);
-        setDeskSlip(null);
-        setAllSlips([]);
+        if (!cancelled) {
+          console.warn("Could not retrieve candidate desk slip:", err);
+          setAllSlips([]);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
-    loadDeskSlip();
+    void fetchDeskSlips();
 
-    const handleNotif = () => { loadDeskSlip(); };
+    const handleNotif = () => {
+      setLoading(true);
+      void fetchDeskSlips();
+    };
     window.addEventListener("gkce-notification-received", handleNotif);
-    return () => { window.removeEventListener("gkce-notification-received", handleNotif); };
+    return () => {
+      cancelled = true;
+      window.removeEventListener("gkce-notification-received", handleNotif);
+    };
   }, []);
 
   const handlePrint = () => {
-    setDownloading(true);
-    setTimeout(() => { setDownloading(false); window.print(); }, 300);
+    window.print();
   };
 
   const handleDownloadIcs = () => {
@@ -122,9 +131,6 @@ export default function StudentDashboardPage() {
     }
     const uid = `${deskSlip.roll_number}-${deskSlip.exam_id}@gkce.edu.in`;
     const seatSide = deskSlip.seat_number === 1 ? "Seat A (Left)" : "Seat B (Right)";
-    const summaryText = `${deskSlip.subject_code}: ${deskSlip.subject_name} (Room ${deskSlip.room_number})`;
-    const locationText = `Room ${deskSlip.room_number}, ${deskSlip.block}, ${formatFloor(deskSlip.floor)}, GKCE`;
-    const descText = `Candidate: ${deskSlip.student_name} (${deskSlip.roll_number}) | Bench ${String(deskSlip.bench_number).padStart(2, "0")} | ${seatSide}`;
     const ics = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -134,9 +140,9 @@ export default function StudentDashboardPage() {
       `DTSTAMP:${formatIcsUtc(new Date())}`,
       `DTSTART:${formatIcsUtc(start)}`,
       `DTEND:${formatIcsUtc(end)}`,
-      `SUMMARY:${summaryText}`,
-      `LOCATION:${locationText}`,
-      `DESCRIPTION:${descText}`,
+      `SUMMARY:${deskSlip.subject_code}: ${deskSlip.subject_name} (Room ${deskSlip.room_number})`,
+      `LOCATION:Room ${deskSlip.room_number}, ${deskSlip.block}, ${formatFloor(deskSlip.floor)}, GKCE`,
+      `DESCRIPTION:Candidate: ${deskSlip.student_name} (${deskSlip.roll_number}) | Bench ${String(deskSlip.bench_number).padStart(2, "0")} | ${seatSide}`,
       "END:VEVENT",
       "END:VCALENDAR",
     ].join("\r\n");
@@ -157,7 +163,7 @@ export default function StudentDashboardPage() {
     });
   };
 
-  const examCountdown = (() => {
+  const examCountdown = useMemo(() => {
     if (!deskSlip) return null;
     const { start, end } = parseExamDateTime(deskSlip.exam_date, deskSlip.time_slot);
     if (!start) return null;
@@ -179,12 +185,12 @@ export default function StudentDashboardPage() {
         tone: "upcoming" as const,
       };
     }
-    const prefix = deskSlip.exam_date === todayStr ? "Exam Day Today • " : "";
+    const prefix = deskSlip.exam_date === todayStr ? "Today • " : "";
     return {
-      label: `${prefix}Starts in ${hours}h ${mins}m • Report to Room ${deskSlip.room_number}`,
+      label: `${prefix}Starts in ${hours}h ${mins}m • Room ${deskSlip.room_number}`,
       tone: "soon" as const,
     };
-  })();
+  }, [deskSlip, nowMs]);
 
   const candidateRoll = deskSlip?.roll_number || user?.metadata?.rollNumber || "N/A";
   const candidateName = deskSlip?.student_name || user?.name || "Student";
@@ -193,79 +199,71 @@ export default function StudentDashboardPage() {
   const totalBenches = deskSlip?.total_benches || 24;
   const totalCols = 4;
   const totalRows = Math.max(1, Math.ceil(totalBenches / totalCols));
-  const hallRows = Array.from({ length: totalRows }, (_, i) => i + 1);
+  const hallRows = useMemo(
+    () => Array.from({ length: totalRows }, (_, i) => i + 1),
+    [totalRows]
+  );
   const myRow = deskSlip?.row_index || Math.floor((myBenchNum - 1) / totalCols) + 1;
   const myCol = deskSlip?.col_index || ((myBenchNum - 1) % totalCols) + 1;
   const isSem = deskSlip?.exam_type === "SEM";
 
-  const cardStyle = { backgroundColor: "#1A1D24", border: "1px solid rgba(255, 255, 255, 0.08)" };
-  const champagneColor = "#D4B483";
-
   return (
     <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6">
-      {/* Top Action & Verification Bar */}
+      {/* Top Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 print:hidden">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              My Exam Hall Pass
-            </h1>
-            {examCountdown && (
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border max-w-full sm:whitespace-nowrap ${
-                  examCountdown.tone === "live"
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : examCountdown.tone === "soon"
-                    ? "bg-amber-50 text-amber-700 border-amber-200"
-                    : examCountdown.tone === "upcoming"
-                    ? "bg-blue-50 text-blue-700 border-[#475569]"
-                    : "bg-slate-100 text-slate-600 border-slate-200"
-                }`}
-              >
-                <Clock className="h-3 w-3 shrink-0" />
-                <span>{examCountdown.label}</span>
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-600 mt-1">
-            Your assigned exam room, bench, and seat location.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto shrink-0">
-          {deskSlip && (
-            <>
-              <button
-                type="button"
-                onClick={handleDownloadIcs}
-                className="apple-btn-secondary flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
-              >
-                <CalendarPlus className="h-4 w-4 text-amber-700 shrink-0" />
-                <span>Add to Calendar</span>
-              </button>
-              <button
-                onClick={handlePrint}
-                disabled={downloading}
-                className="apple-btn-primary flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-bold active:scale-[0.98] transition whitespace-nowrap"
-              >
-                <Printer className="h-4 w-4 shrink-0" />
-                <span>{downloading ? "Preparing..." : "Print Hall Pass"}</span>
-              </button>
-            </>
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            My Exam Hall Pass
+          </h1>
+          {examCountdown && (
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border max-w-full sm:whitespace-nowrap ${
+                examCountdown.tone === "live"
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : examCountdown.tone === "soon"
+                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                  : examCountdown.tone === "upcoming"
+                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                  : "bg-slate-100 text-slate-600 border-slate-200"
+              }`}
+            >
+              <Clock className="h-3 w-3 shrink-0" />
+              <span>{examCountdown.label}</span>
+            </span>
           )}
         </div>
+
+        {deskSlip && (
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadIcs}
+              className="apple-btn-secondary flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
+            >
+              <CalendarPlus className="h-4 w-4 text-amber-700 shrink-0" />
+              <span>Add to Calendar</span>
+            </button>
+            <button
+              onClick={handlePrint}
+              className="apple-btn-primary flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-bold active:scale-[0.98] transition whitespace-nowrap"
+            >
+              <Printer className="h-4 w-4 shrink-0" />
+              <span>Print Hall Pass</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Multi-Exam Switcher */}
       {allSlips.length > 1 && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 sm:p-2 rounded-2xl overflow-x-auto print:hidden" style={cardStyle}>
-          <span className="text-xs font-medium text-slate-600 px-2 shrink-0">Scheduled Exams:</span>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 sm:p-2 rounded-2xl bg-white border border-slate-200 shadow-xs overflow-x-auto print:hidden">
+          <span className="text-xs font-medium text-slate-600 px-2 shrink-0">Exams:</span>
           <div className="apple-segmented-group p-1 w-full sm:w-auto overflow-x-auto no-scrollbar">
             {allSlips.map((s, idx) => (
               <button
                 key={s.exam_id}
-                onClick={() => { setSelectedSlipIdx(idx); setDeskSlip(s); }}
-                className={`px-3 py-2 sm:py-1 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-semibold active:scale-[0.98] transition-all shrink-0 whitespace-nowrap ${
+                onClick={() => setSelectedSlipIdx(idx)}
+                className={`px-3 py-2 sm:py-1 min-h-[40px] sm:min-h-0 rounded-lg text-xs font-semibold active:scale-[0.98] transition-all shrink-0 whitespace-nowrap ${
                   selectedSlipIdx === idx ? "apple-segmented-item-active" : "apple-segmented-item-inactive"
                 }`}
               >
@@ -277,16 +275,16 @@ export default function StudentDashboardPage() {
       )}
 
       {loading ? (
-        <div className="p-16 text-center space-y-3 rounded-2xl" style={cardStyle}>
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-t-transparent mx-auto" style={{ borderColor: champagneColor, borderTopColor: "transparent" }} />
+        <div className="p-16 text-center space-y-3 rounded-2xl bg-white border border-slate-200 shadow-sm">
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#D4B483] border-t-transparent mx-auto" />
           <p className="text-xs text-slate-600">
-            Querying authenticated seating database for Candidate {candidateRoll}...
+            Loading hall pass for {candidateRoll}...
           </p>
         </div>
       ) : deskSlip ? (
         <div className="space-y-4">
           {/* Card 1: Unified Exam & Seat Hall Pass */}
-          <div className="p-4 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
+          <div className="p-4 sm:p-6 rounded-2xl space-y-4 bg-white border border-slate-200 shadow-sm">
             {/* Exam Info Row */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3.5">
               <div className="min-w-0">
@@ -313,8 +311,8 @@ export default function StudentDashboardPage() {
                 </div>
               </div>
 
-              <span className="self-start sm:self-auto text-xs font-mono text-amber-700 shrink-0">
-                Row {myRow} · Column {myCol}
+              <span className="self-start sm:self-auto text-xs font-mono font-semibold text-slate-600 shrink-0">
+                {candidateName} ({candidateRoll})
               </span>
             </div>
 
@@ -329,16 +327,19 @@ export default function StudentDashboardPage() {
                 ].map(({ label, value, sub, isYou }) => (
                   <div
                     key={label}
-                    className="p-3 rounded-xl text-center flex flex-col justify-center"
-                    style={{
-                      backgroundColor: isYou ? "rgba(212, 180, 131, 0.08)" : "#15171C",
-                      border: isYou ? "1px solid #D4B483" : "1px solid rgba(255, 255, 255, 0.08)",
-                    }}
+                    className={`p-3 rounded-xl text-center flex flex-col justify-center border ${
+                      isYou
+                        ? "bg-amber-50/70 border-[#D4B483]"
+                        : "bg-slate-50 border-slate-200"
+                    }`}
                   >
-                    <span className="text-[10px] font-bold uppercase tracking-wider block text-slate-600">{label}</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider block text-slate-500">
+                      {label}
+                    </span>
                     <div
-                      className="text-xl sm:text-2xl font-bold font-mono my-0.5"
-                      style={{ color: isYou ? champagneColor : "#F3F4F6" }}
+                      className={`text-xl sm:text-2xl font-bold font-mono my-0.5 ${
+                        isYou ? "text-amber-700" : "text-slate-900"
+                      }`}
                     >
                       {value}
                     </div>
@@ -348,20 +349,17 @@ export default function StudentDashboardPage() {
               </div>
 
               {qrDataUrl && (
-                <div
-                  className="md:w-28 shrink-0 rounded-xl p-2 flex md:flex-col items-center justify-center gap-2"
-                  style={{ backgroundColor: "#111318", border: "1px solid rgba(255, 255, 255, 0.08)" }}
-                >
+                <div className="md:w-28 shrink-0 rounded-xl p-2 flex md:flex-col items-center justify-center gap-1.5 bg-slate-50 border border-slate-200">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={qrDataUrl} alt={`QR Pass for ${candidateRoll}`} className="h-20 w-20 object-contain rounded" />
-                  <span className="text-[10px] font-mono text-slate-600">Entry QR</span>
+                  <span className="text-[10px] font-mono text-slate-500">Entry QR</span>
                 </div>
               )}
             </div>
           </div>
 
           {/* Card 2: 2D Visual Seating Grid */}
-          <div className="p-4 sm:p-6 rounded-2xl space-y-4" style={cardStyle}>
+          <div className="p-4 sm:p-6 rounded-2xl space-y-4 bg-white border border-slate-200 shadow-sm">
             {/* Floorplan Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -371,29 +369,28 @@ export default function StudentDashboardPage() {
                     Room {deskSlip.room_number} Seat Map ({deskSlip.block})
                   </h3>
                   <p className="text-xs text-slate-600">
-                    Your seat is at <strong className="text-amber-700">Bench {String(deskSlip.bench_number).padStart(2, "0")} ({deskSlip.seat_number === 1 ? "Seat A" : "Seat B"})</strong> · Row {myRow}, Col {myCol}
+                    <strong className="text-amber-700">
+                      Bench {String(deskSlip.bench_number).padStart(2, "0")} ({deskSlip.seat_number === 1 ? "Seat A" : "Seat B"})
+                    </strong>
                   </p>
                 </div>
               </div>
 
               {/* Legend */}
               <div className="flex flex-wrap items-center gap-2 text-[10px]">
-                <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-[#D4B483] text-amber-700 font-bold whitespace-nowrap">
-                  <span className="h-2 w-2 rounded-full bg-[#D4B483] shrink-0" /> Your Seat
+                <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-[#D4B483] text-amber-700 font-bold whitespace-nowrap">
+                  <span className="h-2 w-2 rounded-full bg-amber-600 shrink-0" /> Your Seat
                 </span>
                 {isSem && (
-                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 border border-dashed border-[#22252D] text-slate-500 whitespace-nowrap">
+                  <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 border border-dashed border-slate-300 text-slate-500 whitespace-nowrap">
                     Locked (Sem)
                   </span>
                 )}
-                <span className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-600 whitespace-nowrap">
-                  Other Desks
-                </span>
               </div>
             </div>
 
             {/* Blackboard / Invigilator Podium Front Header */}
-            <div className="rounded-xl border border-slate-200 p-2.5 text-center bg-slate-50">
+            <div className="rounded-xl border border-slate-200 p-2 text-center bg-slate-50">
               <div className="text-[11px] font-mono font-bold tracking-widest text-amber-700 uppercase">
                 ▲ BLACKBOARD / INVIGILATOR DESK (FRONT) ▲
               </div>
@@ -405,10 +402,11 @@ export default function StudentDashboardPage() {
                 <div className="flex items-center gap-2 text-center text-[10px] font-mono text-slate-500">
                   <div className="w-8 shrink-0">ROW</div>
                   <div className="flex-1 grid grid-cols-4 gap-3">
-                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 1</div>
-                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 2</div>
-                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 3</div>
-                    <div className="py-1 rounded bg-slate-50 border border-slate-200">Column 4</div>
+                    {[1, 2, 3, 4].map((c) => (
+                      <div key={c} className="py-1 rounded bg-slate-50 border border-slate-200">
+                        Column {c}
+                      </div>
+                    ))}
                   </div>
                 </div>
 
@@ -424,22 +422,21 @@ export default function StudentDashboardPage() {
                         if (benchNum > totalBenches) {
                           return <div key={`empty-${rowNum}-${colNum}`} className="min-h-[68px]" />;
                         }
-                        const isMyBench = benchNum === (deskSlip?.bench_number ?? -1);
+                        const isMyBench = benchNum === myBenchNum;
                         const isMySeatA = isMyBench && deskSlip?.seat_number === 1;
                         const isMySeatB = isMyBench && deskSlip?.seat_number === 2;
 
                         return (
                           <div
                             key={benchNum}
-                            className="p-2 rounded-xl transition-all relative flex flex-col justify-between min-h-[68px]"
-                            style={{
-                              backgroundColor: isMyBench ? "#1F232B" : "#15171C",
-                              border: isMyBench ? "1.5px solid #D4B483" : "1px solid #2E333D",
-                              boxShadow: isMyBench ? "0 2px 10px rgba(212, 180, 131, 0.15)" : "none",
-                            }}
+                            className={`p-2 rounded-xl transition-all relative flex flex-col justify-between min-h-[68px] border ${
+                              isMyBench
+                                ? "bg-amber-50/70 border-[#D4B483] shadow-sm ring-1 ring-[#D4B483]/40"
+                                : "bg-slate-50 border-slate-200"
+                            }`}
                           >
-                            <div className="flex items-center justify-between text-[9px] font-mono pb-1 border-b border-slate-200/60 text-slate-500">
-                              <span style={{ color: isMyBench ? champagneColor : "#9CA3AF", fontWeight: isMyBench ? 700 : 500 }}>
+                            <div className="flex items-center justify-between text-[9px] font-mono pb-1 border-b border-slate-200 text-slate-500">
+                              <span className={isMyBench ? "text-amber-700 font-bold" : "font-medium"}>
                                 B-{String(benchNum).padStart(2, "0")}
                               </span>
                               <span>R{rowNum}·C{colNum}</span>
@@ -447,14 +444,13 @@ export default function StudentDashboardPage() {
 
                             <div className="grid grid-cols-2 gap-1.5 mt-1">
                               <div
-                                className="p-1 rounded-md text-center flex flex-col items-center justify-center transition-all"
-                                style={
+                                className={`p-1 rounded-md text-center flex flex-col items-center justify-center transition-all ${
                                   isMySeatA
-                                    ? { backgroundColor: "#D4B483", color: "#111318", fontWeight: 700 }
+                                    ? "bg-amber-600 text-white font-bold"
                                     : isMyBench
-                                    ? { backgroundColor: "#1E293B", color: "#93C5FD", border: "1px solid #475569" }
-                                    : { backgroundColor: "#1A1D24", color: "#6B7280", border: "1px solid #2E333D" }
-                                }
+                                    ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                    : "bg-white text-slate-500 border border-slate-200"
+                                }`}
                               >
                                 <span className="text-[8px] uppercase font-mono block">
                                   {isMySeatA ? "YOU (A)" : "Seat A"}
@@ -463,23 +459,22 @@ export default function StudentDashboardPage() {
 
                               {isSem ? (
                                 <div
-                                  className="p-1 rounded-md text-center flex flex-col items-center justify-center border border-dashed border-[#22252D] bg-white"
+                                  className="p-1 rounded-md text-center flex flex-col items-center justify-center border border-dashed border-slate-300 bg-slate-100"
                                   title="Locked in Semester Single-Seater Mode"
                                 >
-                                  <span className="text-[7.5px] uppercase font-mono text-[#4B5563]">
+                                  <span className="text-[7.5px] uppercase font-mono text-slate-400">
                                     LOCKED
                                   </span>
                                 </div>
                               ) : (
                                 <div
-                                  className="p-1 rounded-md text-center flex flex-col items-center justify-center transition-all"
-                                  style={
+                                  className={`p-1 rounded-md text-center flex flex-col items-center justify-center transition-all ${
                                     isMySeatB
-                                      ? { backgroundColor: "#D4B483", color: "#111318", fontWeight: 700 }
+                                      ? "bg-amber-600 text-white font-bold"
                                       : isMyBench
-                                      ? { backgroundColor: "#1C2D27", color: "#86EFAC", border: "1px solid #3B5E52" }
-                                      : { backgroundColor: "#1A1D24", color: "#6B7280", border: "1px solid #2E333D" }
-                                  }
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-white text-slate-500 border border-slate-200"
+                                  }`}
                                 >
                                   <span className="text-[8px] uppercase font-mono block">
                                     {isMySeatB ? "YOU (B)" : "Seat B"}
@@ -499,28 +494,24 @@ export default function StudentDashboardPage() {
         </div>
       ) : (
         /* Locked / Unallocated State */
-        <div className="p-8 sm:p-12 text-center space-y-5 rounded-2xl" style={cardStyle}>
-          <div
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border"
-            style={{ backgroundColor: "#2D1A1E", borderColor: "#7F1D1D" }}
-          >
+        <div className="p-8 sm:p-12 text-center space-y-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border bg-rose-50 border-rose-200">
             <Lock className="h-6 w-6 text-rose-600" />
           </div>
 
           <div className="space-y-2 max-w-md mx-auto">
             <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-50 text-rose-600 border border-rose-200">
-              Seating Allotment Pending
+              Allocation Pending
             </span>
             <h2 className="text-lg font-bold text-slate-900">
-              No Active Examination Seating Allocation
+              No Active Seating Allocation
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Candidate profile verified for <strong className="text-slate-900">{candidateName}</strong> ({candidateRoll}).
-              Seating allocation has not been published yet by the Controller of Examinations.
+              No seating allocation published yet for <strong className="text-slate-900">{candidateName}</strong> ({candidateRoll}).
             </p>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-1">
             <Link
               href="/student/exam"
               className="apple-btn-primary w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold active:scale-[0.98] transition"

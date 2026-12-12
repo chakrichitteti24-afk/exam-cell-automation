@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import delete, func, or_, select
 from app.db.session import get_db
 from app.api.deps import require_role
-from app.core.cache import ttl_get, ttl_set
+from app.core.cache import invalidate_cache, ttl_get, ttl_set
 from app.core.jntua_excel import is_jntua_exam_center_xlsx, parse_jntua_exam_center_xlsx
 from app.core.upload_utils import (
     ImportPreflightResponse,
@@ -30,6 +30,7 @@ from app.models.academic import Department, Invigilator, Student
 from app.models.infrastructure import Room
 from app.models.seating import AttendanceRecord, InvigilatorAllocation, StudentAllocation
 from app.schemas.exam import (
+    DutyRosterItem,
     ExamCreate,
     ExamEnrolledStudentResponse,
     ExamEnrollmentUpdateRequest,
@@ -41,6 +42,55 @@ from app.schemas.exam import (
 )
 
 router = APIRouter()
+
+
+def _fetch_exams_with_counts(
+    db: Session,
+    exam_ids: Optional[List[int]] = None,
+) -> List[Tuple[Exam, int, int]]:
+    enrolled_q = select(ExamStudent.exam_id, func.count(ExamStudent.id).label("enrolled_cnt"))
+    alloc_q = select(StudentAllocation.exam_id, func.count(StudentAllocation.id).label("alloc_cnt"))
+    if exam_ids is not None:
+        enrolled_q = enrolled_q.where(ExamStudent.exam_id.in_(exam_ids))
+        alloc_q = alloc_q.where(StudentAllocation.exam_id.in_(exam_ids))
+    enrolled_subq = enrolled_q.group_by(ExamStudent.exam_id).subquery()
+    alloc_subq = alloc_q.group_by(StudentAllocation.exam_id).subquery()
+
+    stmt = (
+        select(
+            Exam,
+            func.coalesce(enrolled_subq.c.enrolled_cnt, 0),
+            func.coalesce(alloc_subq.c.alloc_cnt, 0),
+        )
+        .outerjoin(enrolled_subq, enrolled_subq.c.exam_id == Exam.id)
+        .outerjoin(alloc_subq, alloc_subq.c.exam_id == Exam.id)
+    )
+    if exam_ids is not None:
+        stmt = stmt.where(Exam.id.in_(exam_ids))
+    else:
+        stmt = stmt.order_by(Exam.exam_date, Exam.id)
+    return list(db.execute(stmt).all())
+
+
+def _to_exam_response(exam: Exam, enrolled_cnt: int, alloc_cnt: int) -> ExamResponse:
+    ex_type = getattr(exam, "exam_type", "MID")
+    return ExamResponse(
+        id=exam.id,
+        subject_code=exam.subject_code,
+        subject_name=exam.subject_name,
+        exam_type=ex_type,
+        exam_subdivision=getattr(exam, "exam_subdivision", "MID_1" if ex_type == "MID" else "REGULAR"),
+        exam_date=exam.exam_date,
+        start_time=exam.start_time,
+        end_time=exam.end_time,
+        session=exam.session,
+        academic_year=exam.academic_year,
+        semester=exam.semester,
+        status=exam.status,
+        enrolled_students_count=int(enrolled_cnt or 0),
+        allocated_students_count=int(alloc_cnt or 0),
+    )
+
 
 @router.get("/", response_model=List[ExamResponse])
 def list_exams(
@@ -55,47 +105,8 @@ def list_exams(
     if hit:
         return cached
 
-    from sqlalchemy import func
-    enrolled_subq = (
-        select(ExamStudent.exam_id, func.count(ExamStudent.id).label("enrolled_cnt"))
-        .group_by(ExamStudent.exam_id)
-        .subquery()
-    )
-    alloc_subq = (
-        select(StudentAllocation.exam_id, func.count(StudentAllocation.id).label("alloc_cnt"))
-        .group_by(StudentAllocation.exam_id)
-        .subquery()
-    )
-    rows = db.execute(
-        select(
-            Exam,
-            func.coalesce(enrolled_subq.c.enrolled_cnt, 0),
-            func.coalesce(alloc_subq.c.alloc_cnt, 0),
-        )
-        .outerjoin(enrolled_subq, enrolled_subq.c.exam_id == Exam.id)
-        .outerjoin(alloc_subq, alloc_subq.c.exam_id == Exam.id)
-        .order_by(Exam.exam_date, Exam.id)
-    ).all()
-
-    result = [
-        ExamResponse(
-            id=exam.id,
-            subject_code=exam.subject_code,
-            subject_name=exam.subject_name,
-            exam_type=getattr(exam, "exam_type", "MID"),
-            exam_subdivision=getattr(exam, "exam_subdivision", "MID_1" if getattr(exam, "exam_type", "MID") == "MID" else "REGULAR"),
-            exam_date=exam.exam_date,
-            start_time=exam.start_time,
-            end_time=exam.end_time,
-            session=exam.session,
-            academic_year=exam.academic_year,
-            semester=exam.semester,
-            status=exam.status,
-            enrolled_students_count=int(enrolled_cnt or 0),
-            allocated_students_count=int(alloc_cnt or 0),
-        )
-        for exam, enrolled_cnt, alloc_cnt in rows
-    ]
+    rows = _fetch_exams_with_counts(db)
+    result = [_to_exam_response(exam, enrolled_cnt, alloc_cnt) for exam, enrolled_cnt, alloc_cnt in rows]
     ttl_set(cache_key, result, ttl_seconds=15.0)
     return result
 
@@ -242,6 +253,7 @@ def _enroll_roll_numbers_on_exam(
         db.add_all([ExamStudent(exam_id=exam_id, student_id=sid) for sid in to_add])
 
     db.commit()
+    invalidate_cache("read:exams:", "read:allocation:")
     total_enrolled = len(existing_ids) + len(to_add)
     return ExamEnrollmentUpdateSummary(
         exam_id=exam_id,
@@ -338,6 +350,7 @@ def create_exam(
 
     db.commit()
     db.refresh(exam)
+    invalidate_cache("read:exams:", "read:allocation:")
 
     return ExamResponse(
         id=exam.id,
@@ -616,26 +629,7 @@ def export_exams(
     Export scheduled examinations, enrollment/allocation counts, and department scoping
     in Excel (.xlsx), CSV, or JSON format. Restricted to ROOT administrators.
     """
-    enrolled_subq = (
-        select(ExamStudent.exam_id, func.count(ExamStudent.id).label("enrolled_cnt"))
-        .group_by(ExamStudent.exam_id)
-        .subquery()
-    )
-    alloc_subq = (
-        select(StudentAllocation.exam_id, func.count(StudentAllocation.id).label("alloc_cnt"))
-        .group_by(StudentAllocation.exam_id)
-        .subquery()
-    )
-    rows = db.execute(
-        select(
-            Exam,
-            func.coalesce(enrolled_subq.c.enrolled_cnt, 0),
-            func.coalesce(alloc_subq.c.alloc_cnt, 0),
-        )
-        .outerjoin(enrolled_subq, enrolled_subq.c.exam_id == Exam.id)
-        .outerjoin(alloc_subq, alloc_subq.c.exam_id == Exam.id)
-        .order_by(Exam.exam_date, Exam.id)
-    ).all()
+    rows = _fetch_exams_with_counts(db)
 
     all_dept_codes = {
         d.code.strip().upper()
@@ -1562,6 +1556,7 @@ def import_exams_from_file(
     else:
         db.commit()
 
+    invalidate_cache("read:exams:", "read:allocation:")
     return ExamImportSummary(
         total_records=total_records,
         imported_count=len(created_responses),
@@ -1589,10 +1584,6 @@ def launch_exam_session(
     Restricted to ROOT administrators.
     """
     from app.algorithms.seating_engine import SeatingEngine
-    from app.models.academic import Invigilator, Department
-    from app.models.infrastructure import Room
-    from app.models.seating import InvigilatorAllocation
-    from app.schemas.exam import DutyRosterItem
 
     # Resolve target exam IDs
     target_exam_ids = []
@@ -1602,11 +1593,14 @@ def launch_exam_session(
         target_exam_ids = [payload.exam_id]
     else:
         # Default: launch SCHEDULED exams of the upcoming session
-        sched = db.execute(select(Exam).where(Exam.status == "SCHEDULED").order_by(Exam.exam_date, Exam.id)).scalars().all()
-        if sched:
-            first_date = sched[0].exam_date
-            first_session = sched[0].session
-            target_exam_ids = [e.id for e in sched if e.exam_date == first_date and e.session == first_session and e.status == "SCHEDULED"]
+        sched_rows = db.execute(
+            select(Exam.id, Exam.exam_date, Exam.session)
+            .where(Exam.status == "SCHEDULED")
+            .order_by(Exam.exam_date, Exam.id)
+        ).all()
+        if sched_rows:
+            first_date, first_session = sched_rows[0][1], sched_rows[0][2]
+            target_exam_ids = [eid for eid, dt, sess in sched_rows if dt == first_date and sess == first_session]
         else:
             target_exam_ids = []
 
@@ -1633,47 +1627,9 @@ def launch_exam_session(
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
 
-    from sqlalchemy import func
-    enrolled_subq = (
-        select(ExamStudent.exam_id, func.count(ExamStudent.id).label("enrolled_cnt"))
-        .where(ExamStudent.exam_id.in_(target_exam_ids))
-        .group_by(ExamStudent.exam_id)
-        .subquery()
-    )
-    alloc_subq = (
-        select(StudentAllocation.exam_id, func.count(StudentAllocation.id).label("alloc_cnt"))
-        .where(StudentAllocation.exam_id.in_(target_exam_ids))
-        .group_by(StudentAllocation.exam_id)
-        .subquery()
-    )
-    exam_rows = db.execute(
-        select(
-            Exam,
-            func.coalesce(enrolled_subq.c.enrolled_cnt, 0),
-            func.coalesce(alloc_subq.c.alloc_cnt, 0),
-        )
-        .outerjoin(enrolled_subq, enrolled_subq.c.exam_id == Exam.id)
-        .outerjoin(alloc_subq, alloc_subq.c.exam_id == Exam.id)
-        .where(Exam.id.in_(target_exam_ids))
-    ).all()
-
+    exam_rows = _fetch_exams_with_counts(db, exam_ids=target_exam_ids)
     launched_exams_res = [
-        ExamResponse(
-            id=ex.id,
-            subject_code=ex.subject_code,
-            subject_name=ex.subject_name,
-            exam_type=ex.exam_type,
-            exam_subdivision=getattr(ex, "exam_subdivision", "MID_1" if ex.exam_type == "MID" else "REGULAR"),
-            exam_date=ex.exam_date,
-            start_time=ex.start_time,
-            end_time=ex.end_time,
-            session=ex.session,
-            academic_year=ex.academic_year,
-            semester=ex.semester,
-            status=ex.status,
-            enrolled_students_count=int(enrolled_cnt or 0),
-            allocated_students_count=int(alloc_cnt or 0),
-        )
+        _to_exam_response(ex, enrolled_cnt, alloc_cnt)
         for ex, enrolled_cnt, alloc_cnt in exam_rows
     ]
 
@@ -1788,6 +1744,7 @@ def launch_exam_session(
     except Exception as e:
         print(f"Failed to schedule notifications: {e}")
 
+    invalidate_cache("read:exams:", "read:allocation:")
     return ExamLaunchResponse(
         message=f"Successfully launched {len(launched_exams_res)} examination(s). {summary.total_students_allocated} candidates allocated across {summary.rooms_utilized} halls with 100% branch-mixing compliance.",
         status="ACTIVE",
@@ -1824,9 +1781,6 @@ def delete_exam(
     Permanently delete an examination, its student enrollments, allocations, and attendance records.
     Restricted to ROOT administrators.
     """
-    from sqlalchemy import delete as sql_delete
-    from app.models.seating import StudentAllocation, InvigilatorAllocation, AttendanceRecord
-
     exam = db.execute(select(Exam).where(Exam.id == exam_id)).scalar_one_or_none()
     if not exam:
         raise HTTPException(status_code=404, detail=f"Examination with ID {exam_id} not found.")
@@ -1834,18 +1788,19 @@ def delete_exam(
     subj_code = exam.subject_code
 
     # 1. Clean up attendance records for this exam
-    db.execute(sql_delete(AttendanceRecord).where(AttendanceRecord.exam_id == exam.id))
+    db.execute(delete(AttendanceRecord).where(AttendanceRecord.exam_id == exam.id))
 
     # 2. Clean up allocations
-    db.execute(sql_delete(StudentAllocation).where(StudentAllocation.exam_id == exam.id))
-    db.execute(sql_delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id == exam.id))
+    db.execute(delete(StudentAllocation).where(StudentAllocation.exam_id == exam.id))
+    db.execute(delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id == exam.id))
 
     # 3. Clean up exam student enrollments
-    db.execute(sql_delete(ExamStudent).where(ExamStudent.exam_id == exam.id))
+    db.execute(delete(ExamStudent).where(ExamStudent.exam_id == exam.id))
 
     # 4. Delete exam
     db.delete(exam)
     db.commit()
+    invalidate_cache("read:exams:", "read:allocation:")
 
     return {"message": f"Examination '{subj_code}' (ID: {exam_id}) and all associated records permanently deleted."}
 
@@ -2026,6 +1981,7 @@ def remove_enrolled_student_from_exam(
     )
     db.delete(existing)
     db.commit()
+    invalidate_cache("read:exams:", "read:allocation:")
     return {"message": "Student removed from examination roster."}
 
 

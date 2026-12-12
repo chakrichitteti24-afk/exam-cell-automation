@@ -17,9 +17,9 @@ if settings.DATABASE_URL.startswith("sqlite"):
 elif "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL:
     # Neon Serverless PgBouncer: larger warm pool avoids TLS+SCRAM cold connects on parallel requests,
     # and idle-age pre-ping skips redundant WAN SELECT 1 round-trips on active connections.
-    engine_kwargs["pool_size"] = 12
-    engine_kwargs["max_overflow"] = 20
-    engine_kwargs["pool_timeout"] = 30
+    engine_kwargs["pool_size"] = max(2, int(settings.DB_POOL_SIZE))
+    engine_kwargs["max_overflow"] = max(0, int(settings.DB_MAX_OVERFLOW))
+    engine_kwargs["pool_timeout"] = max(5, int(settings.DB_POOL_TIMEOUT))
     engine_kwargs["pool_recycle"] = 180
     engine_kwargs["connect_args"] = {
         "connect_timeout": 15,
@@ -31,9 +31,9 @@ elif "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL:
 else:
     # High concurrency pooling for standard PostgreSQL
     engine_kwargs["pool_pre_ping"] = True
-    engine_kwargs["pool_size"] = 15
-    engine_kwargs["max_overflow"] = 30
-    engine_kwargs["pool_timeout"] = 30
+    engine_kwargs["pool_size"] = max(2, int(settings.DB_POOL_SIZE))
+    engine_kwargs["max_overflow"] = max(0, int(settings.DB_MAX_OVERFLOW))
+    engine_kwargs["pool_timeout"] = max(5, int(settings.DB_POOL_TIMEOUT))
     engine_kwargs["pool_recycle"] = 300
     engine_kwargs["connect_args"] = {
         "connect_timeout": 10,

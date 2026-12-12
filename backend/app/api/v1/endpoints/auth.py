@@ -7,7 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import delete as sql_delete, select, or_, func
 from app.db.session import get_db
+from app.core.cache import get_redis_client
 from app.core.config import settings
+from app.core.resilience import get_client_ip
 from app.core.security import (
     verify_password,
     get_password_hash,
@@ -47,7 +49,21 @@ def _prune_window_map(store: dict[str, list[float]], now: float) -> None:
 
 
 def _check_rate_limit(client_ip: str, rate_key: str, now: float) -> Optional[str]:
-    """Check both per-IP and per-IP:identifier sliding windows under lock."""
+    """Check both per-IP and per-IP:identifier sliding windows (Redis-backed when available)."""
+    client = get_redis_client()
+    if client is not None:
+        try:
+            bucket = int(now // _RATE_LIMIT_WINDOW)
+            ip_count = client.get(f"gkce:rl:login_ip:{client_ip}:{bucket}")
+            if ip_count is not None and int(ip_count) >= _IP_RATE_LIMIT_MAX:
+                return "Too many login attempts from this IP address. Please wait 60 seconds before retrying."
+            key_count = client.get(f"gkce:rl:login_id:{rate_key}:{bucket}")
+            if key_count is not None and int(key_count) >= settings.LOGIN_RATE_LIMIT_PER_MINUTE:
+                return "Too many authentication attempts. Please wait 60 seconds before retrying."
+            return None
+        except Exception:
+            pass
+
     with _rate_limit_lock:
         ip_window = [t for t in _ip_attempts.get(client_ip, []) if now - t < _RATE_LIMIT_WINDOW]
         if ip_window:
@@ -69,6 +85,22 @@ def _check_rate_limit(client_ip: str, rate_key: str, now: float) -> Optional[str
 
 def _record_failed_attempt(client_ip: str, rate_key: str, now: float) -> None:
     """Record a failed login attempt for both per-IP and per-IP:identifier windows."""
+    client = get_redis_client()
+    if client is not None:
+        try:
+            bucket = int(now // _RATE_LIMIT_WINDOW)
+            pipe = client.pipeline(transaction=False)
+            ip_k = f"gkce:rl:login_ip:{client_ip}:{bucket}"
+            id_k = f"gkce:rl:login_id:{rate_key}:{bucket}"
+            pipe.incr(ip_k)
+            pipe.expire(ip_k, _RATE_LIMIT_WINDOW + 5)
+            pipe.incr(id_k)
+            pipe.expire(id_k, _RATE_LIMIT_WINDOW + 5)
+            pipe.execute()
+            return
+        except Exception:
+            pass
+
     with _rate_limit_lock:
         if len(_ip_attempts) >= _RATE_LIMIT_MAX_KEYS:
             _prune_window_map(_ip_attempts, now)
@@ -80,6 +112,13 @@ def _record_failed_attempt(client_ip: str, rate_key: str, now: float) -> None:
 
 
 def _clear_login_attempts(rate_key: str) -> None:
+    client = get_redis_client()
+    if client is not None:
+        try:
+            bucket = int(time.time() // _RATE_LIMIT_WINDOW)
+            client.delete(f"gkce:rl:login_id:{rate_key}:{bucket}")
+        except Exception:
+            pass
     with _rate_limit_lock:
         _login_attempts.pop(rate_key, None)
 
@@ -100,7 +139,7 @@ def login_for_access_token(
     if canonical_id.endswith("@gkce.eduin"):
         canonical_id = canonical_id[:-len("@gkce.eduin")] + "@gkce.edu.in"
 
-    client_ip = request.client.host if (request and request.client) else "unknown"
+    client_ip = get_client_ip(request)
     now = time.time()
     rate_key = f"{client_ip}:{canonical_id}"
 

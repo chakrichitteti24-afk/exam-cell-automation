@@ -9,8 +9,8 @@ import {
   Users,
   UserCheck,
   DoorOpen,
-  Calendar,
   Grid3X3,
+  ClipboardCheck,
   FileSpreadsheet,
   UploadCloud,
   Settings,
@@ -47,6 +47,11 @@ const NAV_SECTIONS = [
         href: "/root/reports",
         icon: FileSpreadsheet,
       },
+      {
+        label: "SEM Duties & Info",
+        href: "/root/sem-duties",
+        icon: ClipboardCheck,
+      },
     ],
   },
   {
@@ -66,11 +71,6 @@ const NAV_SECTIONS = [
         label: "Rooms & Benches",
         href: "/root/rooms",
         icon: DoorOpen,
-      },
-      {
-        label: "Exams & Timetable",
-        href: "/root/exams",
-        icon: Calendar,
       },
     ],
   },
@@ -161,6 +161,11 @@ export function RootSidebar({
       void Promise.all([
         api.invigilators.list().catch(() => undefined),
         api.departments.list().catch(() => undefined),
+      ]);
+    } else if (cleanPath === "/root/sem-duties") {
+      void Promise.all([
+        api.exams.list().catch(() => undefined),
+        api.invigilators.list().catch(() => undefined),
       ]);
     } else if (cleanPath === "/root/allocation") {
       void Promise.all([
