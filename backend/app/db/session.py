@@ -11,6 +11,8 @@ engine_kwargs = {
     "echo": False,
 }
 
+_IS_PG8000 = settings.DATABASE_URL.startswith("postgresql+pg8000://")
+
 if settings.DATABASE_URL.startswith("sqlite"):
     engine_kwargs["pool_pre_ping"] = True
     engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15}
@@ -21,13 +23,20 @@ elif "neon.tech" in settings.DATABASE_URL or "pooler" in settings.DATABASE_URL:
     engine_kwargs["max_overflow"] = max(0, int(settings.DB_MAX_OVERFLOW))
     engine_kwargs["pool_timeout"] = max(5, int(settings.DB_POOL_TIMEOUT))
     engine_kwargs["pool_recycle"] = 180
-    engine_kwargs["connect_args"] = {
-        "connect_timeout": 15,
-        "keepalives": 1,
-        "keepalives_idle": 30,
-        "keepalives_interval": 10,
-        "keepalives_count": 5
-    }
+    if _IS_PG8000:
+        import ssl
+        engine_kwargs["connect_args"] = {
+            "timeout": 15,
+            "ssl_context": ssl.create_default_context(),
+        }
+    else:
+        engine_kwargs["connect_args"] = {
+            "connect_timeout": 15,
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5
+        }
 else:
     # High concurrency pooling for standard PostgreSQL
     engine_kwargs["pool_pre_ping"] = True
@@ -35,13 +44,16 @@ else:
     engine_kwargs["max_overflow"] = max(0, int(settings.DB_MAX_OVERFLOW))
     engine_kwargs["pool_timeout"] = max(5, int(settings.DB_POOL_TIMEOUT))
     engine_kwargs["pool_recycle"] = 300
-    engine_kwargs["connect_args"] = {
-        "connect_timeout": 10,
-        "keepalives": 1,
-        "keepalives_idle": 30,
-        "keepalives_interval": 10,
-        "keepalives_count": 5
-    }
+    if _IS_PG8000:
+        engine_kwargs["connect_args"] = {"timeout": 10}
+    else:
+        engine_kwargs["connect_args"] = {
+            "connect_timeout": 10,
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5
+        }
 
 # SQLAlchemy 2.0 Engine
 engine = create_engine(

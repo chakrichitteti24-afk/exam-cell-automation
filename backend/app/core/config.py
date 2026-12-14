@@ -86,11 +86,34 @@ class Settings(BaseSettings):
     @classmethod
     def assemble_db_url(cls, v: str) -> str:
         if isinstance(v, str):
-            # SQLAlchemy 2.1+ defaults bare postgresql:// to psycopg (v3); force psycopg2-binary
+            # SQLAlchemy 2.1+ defaults bare postgresql:// to psycopg (v3); prefer psycopg2-binary,
+            # but fall back to pure-Python pg8000 if psycopg2 DLLs are blocked (e.g. Windows App Control).
             if v.startswith("postgres://"):
-                return v.replace("postgres://", "postgresql+psycopg2://", 1)
-            if v.startswith("postgresql://"):
-                return v.replace("postgresql://", "postgresql+psycopg2://", 1)
+                v = v.replace("postgres://", "postgresql://", 1)
+            if v.startswith("postgresql://") or v.startswith("postgresql+psycopg2://"):
+                use_pg8000 = False
+                try:
+                    import psycopg2  # noqa: F401
+                except ImportError:
+                    try:
+                        import pg8000  # noqa: F401
+                        use_pg8000 = True
+                    except ImportError:
+                        use_pg8000 = False
+                if use_pg8000:
+                    from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+                    base = v.replace("postgresql+psycopg2://", "postgresql+pg8000://", 1).replace(
+                        "postgresql://", "postgresql+pg8000://", 1
+                    )
+                    parsed = urlparse(base)
+                    filtered_qs = [
+                        (k, val)
+                        for k, val in parse_qsl(parsed.query, keep_blank_values=True)
+                        if k.lower() not in {"sslmode", "channel_binding"}
+                    ]
+                    return urlunparse(parsed._replace(query=urlencode(filtered_qs)))
+                if v.startswith("postgresql://"):
+                    return v.replace("postgresql://", "postgresql+psycopg2://", 1)
         return v
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")

@@ -24,6 +24,7 @@ import {
   Save,
   Check,
   Wand2,
+  UploadCloud,
 } from "lucide-react";
 import {
   api,
@@ -1250,6 +1251,13 @@ function RootAllocationContent() {
         </div>
 
         <div className="flex flex-wrap items-center xl:justify-end gap-2.5 w-full xl:w-auto shrink-0">
+          <Link
+            href="/root/exams?upload=1"
+            className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold border-[#D4B483]/50 text-amber-800 hover:border-[#D4B483] touch-target w-full sm:w-auto whitespace-nowrap"
+          >
+            <UploadCloud className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+            <span>Upload &amp; Auto-Allocate</span>
+          </Link>
           <button
             onClick={handleReset}
             className="apple-btn-secondary h-9 flex items-center justify-center gap-1.5 px-3.5 rounded-2xl text-xs font-semibold text-rose-700 hover:bg-rose-50/80 touch-target w-full sm:w-auto whitespace-nowrap"
@@ -2072,73 +2080,6 @@ function RootAllocationContent() {
           </div>
         );
       })()}
-
-      {/* Room-Wise Roll Number Range Report (From -> End Number) */}
-      {roomRangesReport && roomRangesReport.rooms.length > 0 && (
-        <div className="apple-glass-card squircle-2xl p-5 shadow-sm space-y-3 print:border-none print:shadow-none">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-amber-700 shrink-0" />
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Room-Wise Roll Number Report (From → End Number)
-              </h2>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
-                {roomRangesReport.total_rooms} Rooms • {roomRangesReport.total_students} Students
-              </span>
-            </div>
-            <Link
-              href="/root/reports"
-              className="text-xs font-semibold text-amber-700 hover:underline print:hidden"
-            >
-              Open Full Reports →
-            </Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 font-bold">
-                  <th className="py-2 px-3 border border-slate-200">Room</th>
-                  <th className="py-2 px-3 border border-slate-200">Branch &amp; Section</th>
-                  <th className="py-2 px-3 border border-slate-200">From Roll No</th>
-                  <th className="py-2 px-3 border border-slate-200">End Roll No</th>
-                  <th className="py-2 px-3 border border-slate-200 text-right">Count</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {roomRangesReport.rooms.map((rm) =>
-                  rm.groups.map((grp, idx) => (
-                    <tr key={`${rm.room_id}-${grp.branch}-${grp.year}-${grp.section}`} className="hover:bg-slate-50/70">
-                      {idx === 0 && (
-                        <td
-                          rowSpan={rm.groups.length}
-                          className="py-2 px-3 border border-slate-200 font-bold text-slate-900 align-top whitespace-nowrap bg-white"
-                        >
-                          <div>Room {rm.room_number}</div>
-                          <div className="text-[10px] font-normal text-slate-500">
-                            {rm.block} • {rm.total_students} Seated
-                          </div>
-                        </td>
-                      )}
-                      <td className="py-2 px-3 border border-slate-200 font-semibold text-slate-800 whitespace-nowrap">
-                        {grp.branch} • Yr {grp.year} • Sec {grp.section}
-                      </td>
-                      <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-emerald-700 whitespace-nowrap">
-                        {grp.from_roll}
-                      </td>
-                      <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-amber-700 whitespace-nowrap">
-                        {grp.to_roll}
-                      </td>
-                      <td className="py-2 px-3 border border-slate-200 font-mono text-right text-slate-700 whitespace-nowrap">
-                        {grp.count}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* Visual Seating Layout */}
       <div id="room-seating-grid-panel" className={`apple-glass-card squircle-2xl p-5 sm:p-7 shadow-sm space-y-5 print:border-none print:shadow-none print:p-0 print:bg-white print:m-0 ${isPrintingAll ? "print:hidden" : ""}`}>
