@@ -1,5 +1,6 @@
 from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.seating import RoomRosterAssignment
 
 
 class ExamBase(BaseModel):
@@ -62,6 +63,7 @@ class ExamLaunchRequest(BaseModel):
     exam_ids: Optional[List[int]] = None
     room_ids: Optional[List[int]] = None
     department_codes: Optional[List[str]] = None
+    sections: Optional[List[str]] = None
     exam_type: Optional[str] = None # MID or SEM (overrides exam setting if provided)
     exam_subdivision: Optional[str] = None # MID_1, MID_2, REGULAR, SUPPLEMENTARY
     strategy: Optional[str] = "MULTI_BRANCH_MIXING"
@@ -69,6 +71,7 @@ class ExamLaunchRequest(BaseModel):
     auto_assign_invigilators: Optional[bool] = True
     invigilator_id: Optional[int] = None
     shuffle_students: Optional[bool] = False
+    room_assignments: Optional[List[RoomRosterAssignment]] = None
 
 class DutyRosterItem(BaseModel):
     room_id: int

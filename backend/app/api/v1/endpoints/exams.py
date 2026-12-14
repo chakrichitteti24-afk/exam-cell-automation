@@ -1615,13 +1615,15 @@ def launch_exam_session(
             exam_ids=target_exam_ids,
             room_ids=payload.room_ids,
             department_codes=payload.department_codes,
+            sections=payload.sections,
             exam_type=payload.exam_type,
             exam_subdivision=payload.exam_subdivision,
             strategy=payload.strategy or "MULTI_BRANCH_MIXING",
             arrangement_direction=payload.arrangement_direction or "COLUMN_WISE",
             auto_assign_invigilators=payload.auto_assign_invigilators if payload.auto_assign_invigilators is not None else True,
             invigilator_id=payload.invigilator_id,
-            shuffle_students=payload.shuffle_students or False
+            shuffle_students=payload.shuffle_students or False,
+            room_assignments=payload.room_assignments,
         )
     except ValueError as e:
         db.rollback()

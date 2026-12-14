@@ -21,7 +21,10 @@ from app.schemas.seating import (
     SeatStudent,
     StudentDeskSlipResponse,
     DoorNoticeResponse,
-    DoorNoticeStudent
+    DoorNoticeStudent,
+    RoomRollRangeGroup,
+    RoomRollRangeItem,
+    RoomRollRangesReportResponse,
 )
 
 router = APIRouter()
@@ -43,6 +46,7 @@ def generate_seating_allocation(
             exam_ids=payload.exam_ids,
             room_ids=payload.room_ids,
             department_codes=payload.department_codes,
+            sections=payload.sections,
             exam_type=payload.exam_type,
             exam_subdivision=payload.exam_subdivision,
             strategy=payload.strategy,
@@ -283,6 +287,7 @@ def get_my_desk_slip(
     alloc_rows = db.execute(
         select(StudentAllocation, Exam, Room, Bench, Seat)
         .join(Exam, Exam.id == StudentAllocation.exam_id)
+        .select_from(StudentAllocation)
         .join(Room, Room.id == StudentAllocation.room_id)
         .join(Bench, Bench.id == StudentAllocation.bench_id)
         .join(Seat, Seat.id == StudentAllocation.seat_id)
@@ -650,6 +655,122 @@ def get_allocation_global_summary(
     }
     ttl_set(summary_cache_key, summary_payload, ttl_seconds=15.0)
     return summary_payload
+
+
+@router.get("/reports/room-ranges", response_model=RoomRollRangesReportResponse)
+def get_room_roll_ranges_report(
+    exam_id: Optional[int] = None,
+    exam_date: Optional[str] = None,
+    session: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT", "INVIGILATOR"])),
+):
+    """
+    Return a room-wise roll number range report (From Roll Number -> End Roll Number)
+    grouped by room, branch, year, and section for the active/scoped allocations.
+    """
+    scoped_exam_ids: Optional[List[int]] = None
+    if exam_id is not None or exam_date is not None or session is not None:
+        if exam_id is not None and exam_date is None and session is None:
+            base_alias = aliased(Exam)
+            scoped_exam_ids = list(
+                db.execute(
+                    select(Exam.id)
+                    .join(
+                        base_alias,
+                        (Exam.exam_date == base_alias.exam_date) & (Exam.session == base_alias.session),
+                    )
+                    .where(base_alias.id == exam_id)
+                ).scalars().all()
+            ) or [exam_id]
+        else:
+            ex_q = select(Exam.id)
+            if exam_date:
+                ex_q = ex_q.where(Exam.exam_date == exam_date)
+            if session:
+                ex_q = ex_q.where(Exam.session == session)
+            scoped_exam_ids = list(db.execute(ex_q).scalars().all())
+
+    if scoped_exam_ids is not None and not scoped_exam_ids:
+        return RoomRollRangesReportResponse(total_rooms=0, total_students=0, rooms=[])
+
+    stmt = (
+        select(
+            Room.id.label("room_id"),
+            Room.room_number,
+            Room.block,
+            Student.roll_number,
+            Student.section,
+            Student.semester,
+            Department.code.label("dept_code"),
+            Exam.exam_type,
+            Exam.exam_subdivision,
+        )
+        .select_from(StudentAllocation)
+        .join(Room, Room.id == StudentAllocation.room_id)
+        .join(Student, Student.id == StudentAllocation.student_id)
+        .join(Department, Department.id == Student.department_id)
+        .join(Exam, Exam.id == StudentAllocation.exam_id)
+    )
+    if scoped_exam_ids is not None:
+        stmt = stmt.where(StudentAllocation.exam_id.in_(scoped_exam_ids))
+
+    rows = db.execute(stmt.order_by(Room.block, Room.room_number, Student.roll_number)).all()
+
+    if not rows:
+        return RoomRollRangesReportResponse(total_rooms=0, total_students=0, rooms=[])
+
+    exam_type = rows[0].exam_type
+    exam_subdivision = rows[0].exam_subdivision
+
+    room_meta: Dict[int, tuple] = {}
+    room_all_rolls: Dict[int, List[str]] = defaultdict(list)
+    room_group_rolls: Dict[int, Dict[tuple, List[str]]] = defaultdict(lambda: defaultdict(list))
+
+    for r in rows:
+        rid = r.room_id
+        room_meta[rid] = (r.room_number, r.block)
+        roll = (r.roll_number or "").strip()
+        sec = (getattr(r, "section", None) or "A").strip().upper()
+        year = max(1, min(4, ((int(r.semester or 1) - 1) // 2) + 1))
+        room_all_rolls[rid].append(roll)
+        room_group_rolls[rid][(r.dept_code, sec, year)].append(roll)
+
+    room_items: List[RoomRollRangeItem] = []
+    for rid, (r_num, block) in sorted(room_meta.items(), key=lambda kv: (kv[1][1] or "", kv[1][0] or "")):
+        all_rolls = sorted(room_all_rolls[rid], key=lambda x: x.upper())
+        groups: List[RoomRollRangeGroup] = []
+        for (dept_code, sec, year), g_rolls in sorted(room_group_rolls[rid].items(), key=lambda kv: (kv[0][0], kv[0][2], kv[0][1])):
+            g_sorted = sorted(g_rolls, key=lambda x: x.upper())
+            groups.append(
+                RoomRollRangeGroup(
+                    branch=dept_code,
+                    section=sec,
+                    year=year,
+                    from_roll=g_sorted[0],
+                    to_roll=g_sorted[-1],
+                    count=len(g_sorted),
+                )
+            )
+        room_items.append(
+            RoomRollRangeItem(
+                room_id=rid,
+                room_number=r_num,
+                block=block,
+                total_students=len(all_rolls),
+                overall_from_roll=all_rolls[0],
+                overall_to_roll=all_rolls[-1],
+                groups=groups,
+            )
+        )
+
+    return RoomRollRangesReportResponse(
+        exam_type=exam_type,
+        exam_subdivision=exam_subdivision,
+        total_rooms=len(room_items),
+        total_students=sum(item.total_students for item in room_items),
+        rooms=room_items,
+    )
 
 @router.delete("/reset")
 def reset_all_allocations(

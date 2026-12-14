@@ -23,6 +23,7 @@ import {
   ChevronUp,
   Save,
   Check,
+  Wand2,
 } from "lucide-react";
 import {
   api,
@@ -31,6 +32,7 @@ import {
   ApiAllocationSummary,
   ApiInvigilator,
   ApiDepartment,
+  ApiRoomRollRangesReport,
   isAbortError,
   mapApiMatrixToRoomMatrix,
 } from "@/lib/api";
@@ -78,6 +80,9 @@ function RootAllocationContent() {
   const [selectedRoomIds, setSelectedRoomIds] = useState<number[]>([]);
   const availableBranches = departments.length > 0 ? departments.map((d) => d.code) : ["CSE", "ECE", "EEE", "MECH", "CIVIL", "MBA"];
   const [selectedBranches, setSelectedBranches] = useState<string[]>(["CSE", "ECE", "EEE", "MECH", "CIVIL", "MBA"]);
+  const availableSections = ["A", "B", "C", "D"];
+  const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [roomRangesReport, setRoomRangesReport] = useState<ApiRoomRollRangesReport | null>(null);
   const [isInvigModalOpen, setIsInvigModalOpen] = useState(false);
   const [selectedInvigId, setSelectedInvigId] = useState<number>(0);
   const [isAssigningInvig, setIsAssigningInvig] = useState(false);
@@ -273,7 +278,7 @@ function RootAllocationContent() {
     const controller = new AbortController();
     async function refreshSessionScope() {
       try {
-        const [sumRes, invRes] = await Promise.all([
+        const [sumRes, invRes, rangesRes] = await Promise.all([
           api.allocation
             .getSummary(controller.signal, {
               exam_date: currentSlot!.examDate,
@@ -285,6 +290,15 @@ function RootAllocationContent() {
               exam_date: currentSlot!.examDate,
               session: currentSlot!.session,
             })
+            .catch(() => null),
+          api.allocation
+            .getRoomRanges(
+              {
+                exam_date: currentSlot!.examDate,
+                session: currentSlot!.session,
+              },
+              controller.signal
+            )
             .catch(() => null),
         ]);
         if (controller.signal.aborted) return;
@@ -298,6 +312,7 @@ function RootAllocationContent() {
           }
         }
         if (invRes) setInvigilators(invRes);
+        if (rangesRes) setRoomRangesReport(rangesRes);
       } catch (err) {
         if (!isAbortError(err)) console.warn("Failed to refresh session summary:", err);
       }
@@ -441,6 +456,63 @@ function RootAllocationContent() {
     } else {
       setSelectedBranches([...selectedBranches, branchCode]);
     }
+  };
+
+  const toggleSectionSelection = (sec: string) => {
+    setSelectedSections((prev) =>
+      prev.includes(sec) ? prev.filter((s) => s !== sec) : [...prev, sec]
+    );
+  };
+
+  const activeExamYear = React.useMemo(() => {
+    const activeEx =
+      exams.find((e) => e.id === selectedExamId) ||
+      (currentSlot
+        ? exams.find((e) => e.exam_date === currentSlot.examDate && e.session === currentSlot.session)
+        : undefined);
+    const sem = activeEx?.semester ?? 5;
+    return Math.max(1, Math.min(4, Math.ceil(sem / 2)));
+  }, [exams, selectedExamId, currentSlot]);
+
+  const handleAutoDistributeRooms = () => {
+    const targetRooms = rooms.filter((r) => selectedRoomIds.includes(r.id));
+    if (targetRooms.length === 0) {
+      toast({
+        title: "No Rooms Selected",
+        description: "Select at least one examination hall first.",
+        variant: "warning",
+      });
+      return;
+    }
+    const branchesToUse = selectedBranches.length > 0 ? selectedBranches : availableBranches;
+    const secsToUse = selectedSections.length > 0 ? selectedSections : ["ALL"];
+    const combos: Array<{ branch: string; section: string }> = [];
+    for (const b of branchesToUse) {
+      for (const s of secsToUse) {
+        combos.push({ branch: b, section: s });
+      }
+    }
+    const nextMap: RoomRosterAssignmentMap = {};
+    targetRooms.forEach((rm, rIdx) => {
+      const chosen = combos[rIdx % combos.length];
+      nextMap[rm.id] = [
+        {
+          id: `${rm.id}-${Date.now()}-${rIdx}-1`,
+          branch: chosen.branch,
+          year: activeExamYear,
+          section: chosen.section,
+          rollFrom: "",
+          rollTo: "",
+        },
+      ];
+    });
+    hasEditedRoomRosterRef.current = true;
+    setRoomRosterAssignments(nextMap);
+    toast({
+      title: "Rooms Auto-Assigned (1 Branch/Section per Room)",
+      description: `Assigned ${targetRooms.length} room(s) individually. Tweak any room or click Execute.`,
+      variant: "success",
+    });
   };
 
   const handleAssignRoomInvigilator = async () => {
@@ -640,6 +712,7 @@ function RootAllocationContent() {
         exam_ids: targetExamIds.length > 1 ? targetExamIds : undefined,
         room_ids: effectiveRoomIds,
         department_codes: activeRoomAssignments.length > 0 ? undefined : branchCodesToAllocate,
+        sections: activeRoomAssignments.length > 0 ? undefined : (selectedSections.length > 0 ? selectedSections : undefined),
         strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
         arrangement_direction: arrangementDirection,
         exam_type: examType,
@@ -664,18 +737,24 @@ function RootAllocationContent() {
         ? { exam_date: currentSlot.examDate, session: currentSlot.session }
         : undefined;
       if (targetRoomId && displayExamId) {
-        const [updatedApiMatrix, sum, refreshedExams] = await Promise.all([
+        const [updatedApiMatrix, sum, refreshedExams, rangesRes] = await Promise.all([
           api.allocation.getRoomMatrix(targetRoomId, displayExamId),
           api.allocation.getSummary(undefined, summaryScope),
           api.exams.list().catch(() => exams),
+          api.allocation.getRoomRanges(summaryScope).catch(() => null),
         ]);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
         setSummary(sum);
         setExams(refreshedExams);
+        if (rangesRes) setRoomRangesReport(rangesRes);
       } else {
         setCurrentMatrix(null);
-        const sum = await api.allocation.getSummary(undefined, summaryScope);
+        const [sum, rangesRes] = await Promise.all([
+          api.allocation.getSummary(undefined, summaryScope),
+          api.allocation.getRoomRanges(summaryScope).catch(() => null),
+        ]);
         setSummary(sum);
+        if (rangesRes) setRoomRangesReport(rangesRes);
       }
 
       toast({
@@ -795,16 +874,39 @@ function RootAllocationContent() {
       const roomIdsToAllocate = selectedRoomIds;
       const branchCodesToAllocate = selectedBranches.length > 0 ? selectedBranches : undefined;
 
+      const activeRoomAssignments =
+        examType === "MID"
+          ? Object.entries(roomRosterAssignments)
+              .filter(([, groups]) => groups.length > 0)
+              .map(([ridStr, groups]) => ({
+                room_id: Number(ridStr),
+                groups: groups.map((g) => ({
+                  branch: g.branch,
+                  year: g.year,
+                  section: g.section || "ALL",
+                  roll_from: g.rollFrom.trim() || undefined,
+                  roll_to: g.rollTo.trim() || undefined,
+                })),
+              }))
+          : [];
+
+      const effectiveRoomIds =
+        activeRoomAssignments.length > 0
+          ? activeRoomAssignments.map((ra) => ra.room_id)
+          : roomIdsToAllocate;
+
       const res = await api.exams.launch({
         exam_id: targetExamIds.length === 1 ? targetExamIds[0] : undefined,
         exam_ids: targetExamIds.length > 1 ? targetExamIds : undefined,
-        room_ids: roomIdsToAllocate,
-        department_codes: branchCodesToAllocate,
+        room_ids: effectiveRoomIds,
+        department_codes: activeRoomAssignments.length > 0 ? undefined : branchCodesToAllocate,
+        sections: activeRoomAssignments.length > 0 ? undefined : (selectedSections.length > 0 ? selectedSections : undefined),
         strategy: strictBranchMixing ? "MULTI_BRANCH_MIXING" : "STANDARD",
         arrangement_direction: arrangementDirection,
         auto_assign_invigilators: true,
         exam_type: examType,
         exam_subdivision: examSubdivision,
+        room_assignments: activeRoomAssignments.length > 0 ? activeRoomAssignments : undefined,
       });
 
       const targetRoomId = roomIdsToAllocate.includes(activeRoomId || 0)
@@ -821,16 +923,18 @@ function RootAllocationContent() {
         ? { exam_date: currentSlot.examDate, session: currentSlot.session }
         : undefined;
       if (targetRoomId && displayExamId) {
-        const [updatedApiMatrix, sum, invRes, refreshedExams] = await Promise.all([
+        const [updatedApiMatrix, sum, invRes, refreshedExams, rangesRes] = await Promise.all([
           api.allocation.getRoomMatrix(targetRoomId, displayExamId),
           api.allocation.getSummary(undefined, summaryScope),
           api.invigilators.list(summaryScope).catch(() => invigilators),
           api.exams.list().catch(() => exams),
+          api.allocation.getRoomRanges(summaryScope).catch(() => null),
         ]);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
         setSummary(sum);
         setInvigilators(invRes);
         setExams(refreshedExams);
+        if (rangesRes) setRoomRangesReport(rangesRes);
       } else {
         setCurrentMatrix(null);
         const sum = await api.allocation.getSummary(undefined, summaryScope);
@@ -1312,7 +1416,7 @@ function RootAllocationContent() {
                 }`}
               >
                 <Sliders className="h-3.5 w-3.5 shrink-0" />
-                <span>Advanced Parameters</span>
+                <span>Branch / Section / Rooms</span>
                 {showAdvancedSettings ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
               </button>
 
@@ -1361,6 +1465,16 @@ function RootAllocationContent() {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAutoDistributeRooms}
+                    disabled={isGenerating || selectedRoomIds.length === 0}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition disabled:opacity-50"
+                    title="Auto-distribute selected Branches & Sections across selected rooms"
+                  >
+                    <Wand2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>Auto-Assign Rooms</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleSaveRoomTemplate}
@@ -1441,7 +1555,12 @@ function RootAllocationContent() {
                           <button
                             type="button"
                             onClick={() => {
-                              const defaultBranch = availableBranches[0] || "CSE";
+                              const existingBranches = new Set(groups.map((g) => g.branch));
+                              const defaultBranch =
+                                availableBranches.find((b) => !existingBranches.has(b)) ||
+                                availableBranches[0] ||
+                                "CSE";
+                              const defaultSection = selectedSections[0] || "A";
                               hasEditedRoomRosterRef.current = true;
                               setRoomRosterAssignments((prev) => ({
                                 ...prev,
@@ -1450,8 +1569,8 @@ function RootAllocationContent() {
                                   {
                                     id: `${rm.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                                     branch: defaultBranch,
-                                    year: 2,
-                                    section: "A",
+                                    year: activeExamYear,
+                                    section: defaultSection,
                                     rollFrom: "",
                                     rollTo: "",
                                   },
@@ -1539,6 +1658,7 @@ function RootAllocationContent() {
                                     <option value="A">Sec A</option>
                                     <option value="B">Sec B</option>
                                     <option value="C">Sec C</option>
+                                    <option value="D">Sec D</option>
                                     <option value="ALL">All</option>
                                   </select>
 
@@ -1619,6 +1739,27 @@ function RootAllocationContent() {
                           })}
                         </div>
                       )}
+                      {(() => {
+                        const rmRange = roomRangesReport?.rooms.find((r) => r.room_id === rm.id);
+                        if (!rmRange || rmRange.groups.length === 0) return null;
+                        return (
+                          <div className="pt-1.5 border-t border-slate-200/70 space-y-1">
+                            {rmRange.groups.map((rg) => (
+                              <div
+                                key={`${rg.branch}-${rg.year}-${rg.section}`}
+                                className="flex items-center justify-between gap-2 text-[10px] font-mono bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2 py-1 text-emerald-900"
+                              >
+                                <span className="font-sans font-bold">
+                                  {rg.branch}-{rg.section}
+                                </span>
+                                <span>
+                                  {rg.from_roll} → {rg.to_roll} ({rg.count})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -1705,6 +1846,39 @@ function RootAllocationContent() {
                   <p className="text-[10px] text-slate-600">
                     Only candidates belonging to highlighted branches will be seated.
                   </p>
+                  <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[11px] text-slate-900">
+                        Sections ({selectedSections.length === 0 ? "All" : selectedSections.join(", ")})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSections([])}
+                        className="text-[10px] text-amber-700 hover:underline whitespace-nowrap shrink-0"
+                      >
+                        All Sections
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableSections.map((sec) => {
+                        const isSecSelected = selectedSections.includes(sec);
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => toggleSectionSelection(sec)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition whitespace-nowrap ${
+                              isSecSelected
+                                ? "bg-amber-50 text-amber-800 border-amber-300"
+                                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            Sec {sec}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Seating Flow & Security */}
@@ -1898,6 +2072,73 @@ function RootAllocationContent() {
           </div>
         );
       })()}
+
+      {/* Room-Wise Roll Number Range Report (From -> End Number) */}
+      {roomRangesReport && roomRangesReport.rooms.length > 0 && (
+        <div className="apple-glass-card squircle-2xl p-5 shadow-sm space-y-3 print:border-none print:shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-amber-700 shrink-0" />
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                Room-Wise Roll Number Report (From → End Number)
+              </h2>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
+                {roomRangesReport.total_rooms} Rooms • {roomRangesReport.total_students} Students
+              </span>
+            </div>
+            <Link
+              href="/root/reports"
+              className="text-xs font-semibold text-amber-700 hover:underline print:hidden"
+            >
+              Open Full Reports →
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 font-bold">
+                  <th className="py-2 px-3 border border-slate-200">Room</th>
+                  <th className="py-2 px-3 border border-slate-200">Branch &amp; Section</th>
+                  <th className="py-2 px-3 border border-slate-200">From Roll No</th>
+                  <th className="py-2 px-3 border border-slate-200">End Roll No</th>
+                  <th className="py-2 px-3 border border-slate-200 text-right">Count</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {roomRangesReport.rooms.map((rm) =>
+                  rm.groups.map((grp, idx) => (
+                    <tr key={`${rm.room_id}-${grp.branch}-${grp.year}-${grp.section}`} className="hover:bg-slate-50/70">
+                      {idx === 0 && (
+                        <td
+                          rowSpan={rm.groups.length}
+                          className="py-2 px-3 border border-slate-200 font-bold text-slate-900 align-top whitespace-nowrap bg-white"
+                        >
+                          <div>Room {rm.room_number}</div>
+                          <div className="text-[10px] font-normal text-slate-500">
+                            {rm.block} • {rm.total_students} Seated
+                          </div>
+                        </td>
+                      )}
+                      <td className="py-2 px-3 border border-slate-200 font-semibold text-slate-800 whitespace-nowrap">
+                        {grp.branch} • Yr {grp.year} • Sec {grp.section}
+                      </td>
+                      <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-emerald-700 whitespace-nowrap">
+                        {grp.from_roll}
+                      </td>
+                      <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-amber-700 whitespace-nowrap">
+                        {grp.to_roll}
+                      </td>
+                      <td className="py-2 px-3 border border-slate-200 font-mono text-right text-slate-700 whitespace-nowrap">
+                        {grp.count}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Visual Seating Layout */}
       <div id="room-seating-grid-panel" className={`apple-glass-card squircle-2xl p-5 sm:p-7 shadow-sm space-y-5 print:border-none print:shadow-none print:p-0 print:bg-white print:m-0 ${isPrintingAll ? "print:hidden" : ""}`}>

@@ -20,6 +20,7 @@ class AllocationGenerateRequest(BaseModel):
     exam_ids: Optional[List[int]] = None
     room_ids: Optional[List[int]] = None
     department_codes: Optional[List[str]] = None
+    sections: Optional[List[str]] = None
     exam_type: Optional[str] = None # MID (2 per bench) or SEM (1 per bench)
     exam_subdivision: Optional[str] = None # MID_1, MID_2, REGULAR, SUPPLEMENTARY
     strategy: str = "STRICT_ALTERNATE_BRANCH" # STRICT_ALTERNATE_BRANCH
@@ -139,3 +140,30 @@ class DoorNoticeResponse(BaseModel):
     students: List[DoorNoticeStudent]
     chief_superintendent_signature: str = "Controller of Examinations"
     question_paper_breakdown: Optional[Dict[str, int]] = None
+
+
+class RoomRollRangeGroup(BaseModel):
+    branch: str
+    section: str
+    year: int
+    from_roll: str
+    to_roll: str
+    count: int
+
+
+class RoomRollRangeItem(BaseModel):
+    room_id: int
+    room_number: str
+    block: str
+    total_students: int
+    overall_from_roll: str
+    overall_to_roll: str
+    groups: List[RoomRollRangeGroup]
+
+
+class RoomRollRangesReportResponse(BaseModel):
+    exam_type: Optional[str] = None
+    exam_subdivision: Optional[str] = None
+    total_rooms: int
+    total_students: int
+    rooms: List[RoomRollRangeItem]

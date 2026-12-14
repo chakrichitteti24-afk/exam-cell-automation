@@ -80,21 +80,6 @@ def get_cors_origin_regex(environment: Optional[str]) -> Optional[str]:
     return _DEV_LAN_CORS_ORIGIN_REGEX
 
 
-# Set strictly validated CORS enabled origins and explicit allowed headers
-cors_origins = (
-    settings.BACKEND_CORS_ORIGINS
-    if isinstance(settings.BACKEND_CORS_ORIGINS, list)
-    else [settings.BACKEND_CORS_ORIGINS]
-)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_origin_regex=get_cors_origin_regex(settings.ENVIRONMENT),
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-Request-ID"],
-    expose_headers=["X-Request-ID"],
-)
 # Compress JSON responses >= 1KB (Starlette automatically excludes text/event-stream SSE)
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
@@ -215,6 +200,23 @@ async def add_security_headers_and_audit(request: Request, call_next):
         response.headers["Pragma"] = "no-cache"
 
     return response
+
+
+# Register CORSMiddleware last so it wraps all middleware (including 429/503 responses)
+cors_origins = (
+    settings.BACKEND_CORS_ORIGINS
+    if isinstance(settings.BACKEND_CORS_ORIGINS, list)
+    else [settings.BACKEND_CORS_ORIGINS]
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_origin_regex=get_cors_origin_regex(settings.ENVIRONMENT),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
+)
 
 
 app.include_router(api_router, prefix=settings.API_V1_STR)

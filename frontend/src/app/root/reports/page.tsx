@@ -8,6 +8,7 @@ import {
   ApiInvigilator,
   ApiRoom,
   ApiExam,
+  ApiRoomRollRangesReport,
   isAbortError,
   mapApiMatrixToRoomMatrix,
 } from "@/lib/api";
@@ -16,10 +17,11 @@ import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
 import { useToast } from "@/components/ui/ToastProvider";
 import { matchesAssignedRoom } from "@/lib/utils";
 
-type ReportTab = "ROOM" | "GRID" | "INVIGILATOR" | "DESK_SLIPS";
+type ReportTab = "ROOM" | "RANGES" | "GRID" | "INVIGILATOR" | "DESK_SLIPS";
 
 const REPORT_TABS: { id: ReportTab; label: string }[] = [
   { id: "ROOM", label: "Door Notice" },
+  { id: "RANGES", label: "Room Roll Ranges" },
   { id: "GRID", label: "Seating Grid" },
   { id: "INVIGILATOR", label: "Invigilator Roster" },
   { id: "DESK_SLIPS", label: "Desk Slips" },
@@ -152,6 +154,7 @@ export default function RootReportsPage() {
   const [doorNotice, setDoorNotice] = useState<ApiDoorNoticeReport | null>(null);
   const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
   const [gridMatrix, setGridMatrix] = useState<RoomSeatingMatrix | null>(null);
+  const [roomRanges, setRoomRanges] = useState<ApiRoomRollRangesReport | null>(null);
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
   const [batchNotices, setBatchNotices] = useState<ApiDoorNoticeReport[]>([]);
   const [isBatchLoading, setIsBatchLoading] = useState<boolean>(false);
@@ -250,6 +253,22 @@ export default function RootReportsPage() {
     loadGrid();
     return () => controller.abort();
   }, [selectedRoomId, selectedExamId, activeReport, toast]);
+
+  useEffect(() => {
+    if (!selectedExamId || activeReport !== "RANGES") return;
+    const controller = new AbortController();
+    api.allocation
+      .getRoomRanges({ exam_id: selectedExamId }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setRoomRanges(res);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted && !isAbortError(err)) {
+          setRoomRanges(null);
+        }
+      });
+    return () => controller.abort();
+  }, [selectedExamId, activeReport]);
 
   const selectedExam = useMemo(
     () => exams.find((e) => e.id === selectedExamId) ?? null,
@@ -488,6 +507,86 @@ export default function RootReportsPage() {
 
       {/* Printable Sheet Canvas */}
       <div className={`rounded-3xl border border-slate-200 apple-glass-card p-5 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white ${isBatchPrinting ? "print:hidden" : ""}`}>
+        {activeReport === "RANGES" && (
+          <div className="space-y-6">
+            <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">
+              <h2 className="text-lg font-black tracking-wide uppercase text-slate-900">
+                Gokula Krishna College of Engineering
+              </h2>
+              <p className="text-xs font-bold text-slate-600">
+                OFFICE OF THE CONTROLLER OF EXAMINATIONS
+              </p>
+              <h3 className="text-sm font-extrabold text-amber-700 mt-2 uppercase">
+                Room-Wise Roll Number Range Report (From → End Number)
+              </h3>
+              <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-600 pt-2 font-mono">
+                <span><strong>Total Rooms:</strong> {roomRanges?.total_rooms ?? 0}</span>
+                <span><strong>Total Seated:</strong> {roomRanges?.total_students ?? 0}</span>
+              </div>
+            </div>
+
+            {roomRanges && roomRanges.rooms.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b-2 border-slate-200 bg-slate-100 font-bold text-slate-900">
+                      <th className="py-2.5 px-3 border border-slate-200">Room</th>
+                      <th className="py-2.5 px-3 border border-slate-200">Block</th>
+                      <th className="py-2.5 px-3 border border-slate-200">Branch &amp; Section</th>
+                      <th className="py-2.5 px-3 border border-slate-200">From Roll Number</th>
+                      <th className="py-2.5 px-3 border border-slate-200">End Roll Number</th>
+                      <th className="py-2.5 px-3 border border-slate-200 text-right">Students</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {roomRanges.rooms.map((rm) =>
+                      rm.groups.map((grp, idx) => (
+                        <tr key={`${rm.room_id}-${grp.branch}-${grp.year}-${grp.section}`} className="hover:bg-slate-50/80">
+                          {idx === 0 && (
+                            <>
+                              <td
+                                rowSpan={rm.groups.length}
+                                className="py-2 px-3 border border-slate-200 font-bold text-slate-900 align-top whitespace-nowrap bg-white"
+                              >
+                                Room {rm.room_number}
+                                <div className="text-[10px] font-normal text-slate-500">
+                                  Total: {rm.total_students}
+                                </div>
+                              </td>
+                              <td
+                                rowSpan={rm.groups.length}
+                                className="py-2 px-3 border border-slate-200 text-slate-600 align-top whitespace-nowrap bg-white"
+                              >
+                                {formatBlockLabel(rm.block)}
+                              </td>
+                            </>
+                          )}
+                          <td className="py-2 px-3 border border-slate-200 font-semibold text-slate-800 whitespace-nowrap">
+                            {grp.branch} • Year {grp.year} • Sec {grp.section}
+                          </td>
+                          <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-emerald-700 whitespace-nowrap">
+                            {grp.from_roll}
+                          </td>
+                          <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-amber-700 whitespace-nowrap">
+                            {grp.to_roll}
+                          </td>
+                          <td className="py-2 px-3 border border-slate-200 font-mono text-right font-bold text-slate-900 whitespace-nowrap">
+                            {grp.count}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="py-10 text-center text-xs text-slate-500">
+                No seating allocations found for this examination session.
+              </div>
+            )}
+          </div>
+        )}
+
         {activeReport === "ROOM" && (
           <div className="space-y-6">
             {/* Academic Header for Door Notice */}

@@ -984,8 +984,21 @@ export function BulkImportModal({
       }
     }
 
+    // Snapshot file bytes in memory so disk edits/syncing (e.g., Excel/OneDrive)
+    // before clicking Upload don't trigger ERR_UPLOAD_FILE_CHANGED ("Failed to fetch").
+    let uploadSnapshot: File = file;
+    try {
+      const buffer = await file.arrayBuffer();
+      uploadSnapshot = new File([buffer], file.name, {
+        type: file.type,
+        lastModified: file.lastModified,
+      });
+    } catch {
+      uploadSnapshot = file;
+    }
+
     // Step 2: Hold file for explicit user confirmation before uploading
-    setPendingUploadFile(file);
+    setPendingUploadFile(uploadSnapshot);
     setImportStatusType("idle");
     setImportStatus("");
     if (fileInputRef.current) fileInputRef.current.value = "";

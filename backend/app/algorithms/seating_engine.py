@@ -33,6 +33,7 @@ class SeatingEngine:
         exam_ids: Optional[List[int]] = None,
         room_ids: Optional[List[int]] = None,
         department_codes: Optional[List[str]] = None,
+        sections: Optional[List[str]] = None,
         exam_type: Optional[str] = None,
         exam_subdivision: Optional[str] = None,
         strategy: str = "STRICT_ALTERNATE_BRANCH",
@@ -48,6 +49,7 @@ class SeatingEngine:
             exam_ids=exam_ids,
             room_ids=room_ids,
             department_codes=department_codes,
+            sections=sections,
             exam_type=exam_type,
             exam_subdivision=exam_subdivision,
             strategy=strategy,
@@ -66,6 +68,7 @@ class SeatingEngine:
         exam_ids: Optional[List[int]] = None,
         room_ids: Optional[List[int]] = None,
         department_codes: Optional[List[str]] = None,
+        sections: Optional[List[str]] = None,
         exam_type: Optional[str] = None,
         exam_subdivision: Optional[str] = None,
         strategy: str = "STRICT_ALTERNATE_BRANCH",
@@ -79,6 +82,7 @@ class SeatingEngine:
             exam_ids=exam_ids,
             room_ids=room_ids,
             department_codes=department_codes,
+            sections=sections,
             exam_type=exam_type,
             exam_subdivision=exam_subdivision,
             strategy=strategy,
@@ -96,6 +100,7 @@ class SeatingEngine:
         exam_ids: Optional[List[int]] = None,
         room_ids: Optional[List[int]] = None,
         department_codes: Optional[List[str]] = None,
+        sections: Optional[List[str]] = None,
         exam_type: Optional[str] = None,
         exam_subdivision: Optional[str] = None,
         strategy: str = "STRICT_ALTERNATE_BRANCH",
@@ -333,6 +338,12 @@ class SeatingEngine:
                 norm_codes = {c.strip().upper() for c in department_codes if c and c.strip()}
                 if norm_codes:
                     raw_pools = {k: pool for k, pool in raw_pools.items() if k[0].upper() in norm_codes}
+
+            # Filter by selected sections if provided (ignoring "ALL")
+            if sections:
+                norm_secs = {s.strip().upper() for s in sections if s and s.strip() and s.strip().upper() != "ALL"}
+                if norm_secs:
+                    raw_pools = {k: pool for k, pool in raw_pools.items() if k[2].upper() in norm_secs}
 
             # Sort or randomly shuffle candidate rosters per branch/exam/section pool, then convert to O(1) deques
             for k, pool in raw_pools.items():

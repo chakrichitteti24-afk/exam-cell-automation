@@ -245,6 +245,33 @@ export interface ApiExamLaunchResponse {
   launched_exams?: ApiExam[];
 }
 
+export interface ApiRoomRollRangeGroup {
+  branch: string;
+  section: string;
+  year: number;
+  from_roll: string;
+  to_roll: string;
+  count: number;
+}
+
+export interface ApiRoomRollRangeItem {
+  room_id: number;
+  room_number: string;
+  block: string;
+  total_students: number;
+  overall_from_roll: string;
+  overall_to_roll: string;
+  groups: ApiRoomRollRangeGroup[];
+}
+
+export interface ApiRoomRollRangesReport {
+  exam_type?: string | null;
+  exam_subdivision?: string | null;
+  total_rooms: number;
+  total_students: number;
+  rooms: ApiRoomRollRangeItem[];
+}
+
 export interface ApiSeatStudent {
   student_id: number;
   roll_number: string;
@@ -672,6 +699,15 @@ async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<
       if (canRetry && attempt < MAX_IDEMPOTENT_RETRIES && !(fetchErr instanceof DOMException && fetchErr.name === "AbortError")) {
         await sleepMs(computeRetryDelayMs(attempt, null));
         continue;
+      }
+      if (fetchErr instanceof DOMException && fetchErr.name === "AbortError") {
+        throw new Error(`Request timed out while contacting ${url}. Please try again.`);
+      }
+      if (fetchErr instanceof TypeError) {
+        const apiBase = getApiBaseUrl();
+        throw new Error(
+          `Cannot reach the backend server (${apiBase}). Make sure the backend is running and accessible, then try again.`
+        );
       }
       throw fetchErr;
     }
@@ -1126,6 +1162,7 @@ export const api = {
       exam_ids?: number[];
       room_ids?: number[];
       department_codes?: string[];
+      sections?: string[];
       exam_type?: "MID" | "SEM";
       exam_subdivision?: "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY";
       strategy?: string;
@@ -1133,6 +1170,16 @@ export const api = {
       auto_assign_invigilators?: boolean;
       invigilator_id?: number;
       shuffle_students?: boolean;
+      room_assignments?: Array<{
+        room_id: number;
+        groups: Array<{
+          branch: string;
+          year: number;
+          section?: string;
+          roll_from?: string;
+          roll_to?: string;
+        }>;
+      }>;
     }): Promise<ApiExamLaunchResponse> =>
       request<ApiExamLaunchResponse>("/exams/launch", {
         method: "POST",
@@ -1189,6 +1236,7 @@ export const api = {
       exam_ids?: number[];
       room_ids?: number[];
       department_codes?: string[];
+      sections?: string[];
       exam_type?: "MID" | "SEM";
       exam_subdivision?: "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY";
       strategy?: string;
@@ -1245,6 +1293,21 @@ export const api = {
         `/allocation/reports/door-notice/${roomId}/exam/${examId}`,
         { signal }
       ),
+
+    getRoomRanges: (
+      params?: { exam_id?: number; exam_date?: string; session?: string },
+      signal?: AbortSignal
+    ): Promise<ApiRoomRollRangesReport> => {
+      const qs = new URLSearchParams();
+      if (params?.exam_id !== undefined) qs.set("exam_id", String(params.exam_id));
+      if (params?.exam_date) qs.set("exam_date", params.exam_date);
+      if (params?.session) qs.set("session", params.session);
+      const q = qs.toString();
+      return request<ApiRoomRollRangesReport>(
+        `/allocation/reports/room-ranges${q ? `?${q}` : ""}`,
+        { signal }
+      );
+    },
 
     getSummary: (
       signal?: AbortSignal,
