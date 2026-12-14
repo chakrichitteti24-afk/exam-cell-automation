@@ -47,28 +47,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
           }
 
-          // M6: Verify JWT with backend BEFORE hydrating user state to avoid
-          // premature optimistic rendering of protected routes with stale/invalid tokens.
-          const shouldPrefetchDeskSlip =
-            !parsed.metadata?.department && parsed.role === "STUDENT";
-          const [me, prefetchedSlips] = await Promise.all([
-            api.auth.getMe(),
-            shouldPrefetchDeskSlip
-              ? api.allocation.getMyDeskSlip().catch(() => [])
-              : Promise.resolve([]),
-          ]);
+          const me = await api.auth.getMe();
           if (cancelled) return;
 
-          let department = me.department ?? parsed.metadata?.department;
-          if (!department && me.role === "STUDENT") {
-            const slips = shouldPrefetchDeskSlip
-              ? prefetchedSlips
-              : await api.allocation.getMyDeskSlip().catch(() => []);
-            if (Array.isArray(slips) && slips.length > 0 && slips[0].department_code) {
-              department = slips[0].department_code;
-            }
+          if (me.role === "STUDENT") {
+            tokenStorage.clear();
+            localStorage.removeItem(STORAGE_KEY);
+            setUser(null);
+            setIsLoading(false);
+            return;
           }
-          if (cancelled) return;
+
+          const department = me.department ?? parsed.metadata?.department;
 
           const verifiedUser: User = {
             id: String(me.id),
@@ -77,10 +67,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             role: me.role,
             metadata: {
               ...parsed.metadata,
-              rollNumber:
-                me.role === "STUDENT"
-                  ? parsed.metadata?.rollNumber || me.username
-                  : parsed.metadata?.rollNumber,
               employeeId:
                 me.role === "INVIGILATOR"
                   ? parsed.metadata?.employeeId || me.username
@@ -138,15 +124,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res: ApiTokenResponse = await api.auth.login(identifier.trim(), password);
 
+      if (res.role === "STUDENT") {
+        tokenStorage.clear();
+        localStorage.removeItem(STORAGE_KEY);
+        setIsLoading(false);
+        return {
+          success: false,
+          error: "Student portal login is disabled.",
+        };
+      }
+
       tokenStorage.set(res.access_token);
 
-      let department = res.department ?? undefined;
-      if (!department && res.role === "STUDENT") {
-        const slips = await api.allocation.getMyDeskSlip().catch(() => []);
-        if (Array.isArray(slips) && slips.length > 0 && slips[0].department_code) {
-          department = slips[0].department_code;
-        }
-      }
+      const department = res.department ?? undefined;
 
       const authenticatedUser: User = {
         id: String(res.user_id),
@@ -154,7 +144,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: res.email,
         role: res.role,
         metadata: {
-          rollNumber: res.role === "STUDENT" ? res.identifier : undefined,
           employeeId: res.role === "INVIGILATOR" ? res.identifier : undefined,
           designation: res.role === "ROOT" ? "Controller of Examinations" : undefined,
           department,

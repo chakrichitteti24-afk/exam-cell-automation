@@ -24,7 +24,7 @@ export default function HomePage() {
       if (isAuthenticated && role) {
         if (role === "ROOT") router.replace("/root/dashboard");
         else if (role === "INVIGILATOR") router.replace("/invigilator/dashboard");
-        else if (role === "STUDENT") router.replace("/student/dashboard");
+        else router.replace("/login");
       } else {
         router.replace("/login");
       }

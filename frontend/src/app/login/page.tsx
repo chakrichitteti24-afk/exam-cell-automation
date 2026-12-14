@@ -29,13 +29,12 @@ export default function LoginPage() {
     if (isAuthenticated && role) {
       if (role === "ROOT") router.replace("/root/dashboard");
       else if (role === "INVIGILATOR") router.replace("/invigilator/dashboard");
-      else if (role === "STUDENT") router.replace("/student/dashboard");
     }
   }, [isAuthenticated, role, router]);
 
   const handleLogin = async () => {
     if (!identifier.trim()) {
-      setErrorMessage("Please enter your institutional email or Roll Number.");
+      setErrorMessage("Please enter your institutional email or username.");
       return;
     }
     if (!password) {
@@ -56,7 +55,9 @@ export default function LoginPage() {
 
     if (result.role === "ROOT") router.replace("/root/dashboard");
     else if (result.role === "INVIGILATOR") router.replace("/invigilator/dashboard");
-    else if (result.role === "STUDENT") router.replace("/student/dashboard");
+    else {
+      setErrorMessage("Student portal login is disabled.");
+    }
   };
 
   return (
@@ -81,7 +82,7 @@ export default function LoginPage() {
             <div className="pt-0.5">
               <span className="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-100 border border-slate-200 text-amber-700 max-w-full sm:whitespace-nowrap">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                <span>3-Tier Role-Based Access Control</span>
+                <span>Staff &amp; Admin Role-Based Access Control</span>
               </span>
             </div>
           </div>
@@ -108,7 +109,7 @@ export default function LoginPage() {
           >
             <div>
               <label htmlFor="login-identifier" className="font-semibold block mb-1.5 text-slate-600">
-                Institutional Email or Student Roll Number
+                Institutional Email or Username
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
@@ -117,7 +118,7 @@ export default function LoginPage() {
                   type="text"
                   required
                   autoComplete="username"
-                  placeholder="Enter institutional email or Roll Number"
+                  placeholder="Enter institutional email or username"
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
