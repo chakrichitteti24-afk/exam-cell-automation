@@ -1849,7 +1849,7 @@ function RootAllocationContent() {
                       <button type="button" onClick={clearAllRooms} className="text-rose-700 font-semibold hover:underline px-1 whitespace-nowrap">Clear</button>
                     </div>
                   </div>
-                  <div className="max-h-44 overflow-y-auto pr-1 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-4 gap-1.5 text-[11px]">
+                  <div className="max-h-60 overflow-y-auto pr-1 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-4 gap-1.5 text-[11px]">
                     {rooms.map((rm) => {
                       const isChecked = selectedRoomIds.includes(rm.id);
                       return (
@@ -2201,7 +2201,7 @@ function RootAllocationContent() {
       <div id="room-seating-grid-panel" className={`apple-glass-card squircle-2xl p-5 sm:p-7 shadow-sm space-y-5 print:border-none print:shadow-none print:p-0 print:bg-white print:m-0 ${isPrintingAll ? "print:hidden" : ""}`}>
         {/* Room Switcher Tabs (only shown when no rooms are allocated yet) */}
         {occupiedRoomIdSet.size === 0 && (
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-3 overflow-x-auto no-scrollbar print:hidden">
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 max-h-44 overflow-y-auto pr-1 print:hidden">
             {visibleRooms.length === 0 ? (
               <div className="p-2.5 text-xs text-amber-700 bg-amber-50 rounded-2xl border border-amber-200 flex items-center gap-2 w-full">
                 <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />

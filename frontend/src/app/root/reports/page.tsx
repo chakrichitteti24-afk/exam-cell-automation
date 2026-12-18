@@ -171,12 +171,15 @@ export default function RootReportsPage() {
           api.invigilators.list(),
         ]);
         if (cancelled) return;
+        const assignedExams = exList.filter(
+          (ex) => (ex.allocated_students_count ?? 0) > 0 || ex.status === "ACTIVE"
+        );
         setRooms(rmList);
-        setExams(exList);
+        setExams(assignedExams);
         setInvigilators(invList);
 
         if (rmList.length > 0) setSelectedRoomId(rmList[0].id);
-        if (exList.length > 0) setSelectedExamId(exList[0].id);
+        if (assignedExams.length > 0) setSelectedExamId(assignedExams[0].id);
       } catch (err) {
         if (!cancelled) {
           toast({
@@ -507,7 +510,16 @@ export default function RootReportsPage() {
 
       {/* Printable Sheet Canvas */}
       <div className={`min-w-0 overflow-hidden rounded-3xl border border-slate-200 apple-glass-card p-4 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white ${isBatchPrinting ? "print:hidden" : ""}`}>
-        {activeReport === "RANGES" && (
+        {exams.length === 0 ? (
+          <div className="py-16 text-center text-xs text-slate-500 space-y-1.5">
+            <div className="text-sm font-bold text-slate-900">
+              No Assigned Examinations Found
+            </div>
+            <p className="max-w-md mx-auto text-slate-600">
+              Schedule and allocate an examination in Seating Allocation first. Reports, subject details, and printouts will appear here automatically once assigned.
+            </p>
+          </div>
+        ) : activeReport === "RANGES" && (
           <div className="space-y-6">
             <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">
               <h2 className="text-lg font-black tracking-wide uppercase text-slate-900">
@@ -520,6 +532,13 @@ export default function RootReportsPage() {
                 Room-Wise Roll Number Range Report (From → End Number)
               </h3>
               <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-600 pt-2 font-mono">
+                {selectedExam && (
+                  <>
+                    <span><strong>Subject:</strong> {selectedExam.subject_code} - {selectedExam.subject_name}</span>
+                    <span><strong>Date:</strong> {selectedExam.exam_date}</span>
+                    <span><strong>Session:</strong> {selectedExam.session} ({selectedExam.start_time} – {selectedExam.end_time})</span>
+                  </>
+                )}
                 <span><strong>Total Rooms:</strong> {roomRanges?.total_rooms ?? 0}</span>
                 <span><strong>Total Seated:</strong> {roomRanges?.total_students ?? 0}</span>
               </div>
@@ -587,50 +606,61 @@ export default function RootReportsPage() {
           </div>
         )}
 
-        {activeReport === "ROOM" && (
-          <div className="space-y-6">
-            {/* Academic Header for Door Notice */}
-            <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">
-              <h2 className="text-lg font-black tracking-wide uppercase text-slate-900">
-                {doorNotice?.institution_name || "Gokula Krishna College of Engineering"}
-              </h2>
-              <p className="text-xs font-bold text-slate-600">
-                OFFICE OF THE CONTROLLER OF EXAMINATIONS
-              </p>
-              <h3 className="text-sm font-extrabold text-amber-700 mt-2 uppercase">
-                {noticeTitle}
-              </h3>
-              <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-600 pt-2 font-mono">
-                <span><strong>Subject:</strong> {doorNotice?.subject_code} - {doorNotice?.subject_name}</span>
-                <span><strong>Date:</strong> {doorNotice?.exam_date}</span>
-                <span><strong>Session:</strong> {doorNotice?.time_slot}</span>
-                <span><strong>Hall:</strong> Room {doorNotice?.room_number} ({formatBlockLabel(doorNotice?.block)})</span>
+        {exams.length > 0 && activeReport === "ROOM" && (
+          doorNotice && doorNotice.students.length > 0 ? (
+            <div className="space-y-6">
+              {/* Academic Header for Door Notice */}
+              <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">
+                <h2 className="text-lg font-black tracking-wide uppercase text-slate-900">
+                  {doorNotice.institution_name}
+                </h2>
+                <p className="text-xs font-bold text-slate-600">
+                  OFFICE OF THE CONTROLLER OF EXAMINATIONS
+                </p>
+                <h3 className="text-sm font-extrabold text-amber-700 mt-2 uppercase">
+                  {noticeTitle}
+                </h3>
+                <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-600 pt-2 font-mono">
+                  <span><strong>Subject:</strong> {doorNotice.subject_code} - {doorNotice.subject_name}</span>
+                  <span><strong>Date:</strong> {doorNotice.exam_date}</span>
+                  <span><strong>Session:</strong> {doorNotice.time_slot}</span>
+                  <span><strong>Hall:</strong> Room {doorNotice.room_number} ({formatBlockLabel(doorNotice.block)})</span>
+                </div>
               </div>
-            </div>
 
-            <DoorNoticeTable notice={doorNotice} />
+              <DoorNoticeTable notice={doorNotice} />
 
-            {/* Signature Block */}
-            <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 justify-items-center text-xs text-slate-600">
-              <div className="text-center w-48">
-                <div className="h-10" />
-                <div className="font-bold border-t border-slate-400 pt-1">Invigilator Signature</div>
-              </div>
-              <div className="text-center w-48">
-                <div className="h-10" />
-                <div className="font-bold border-t border-slate-400 pt-1">Chief Superintendent</div>
-              </div>
-              <div className="text-center w-48">
-                <div className="h-10" />
-                <div className="font-bold border-t border-slate-400 pt-1">
-                  {doorNotice?.chief_superintendent_signature || "Controller of Examinations"}
+              {/* Signature Block */}
+              <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 justify-items-center text-xs text-slate-600">
+                <div className="text-center w-48">
+                  <div className="h-10" />
+                  <div className="font-bold border-t border-slate-400 pt-1">Invigilator Signature</div>
+                </div>
+                <div className="text-center w-48">
+                  <div className="h-10" />
+                  <div className="font-bold border-t border-slate-400 pt-1">Chief Superintendent</div>
+                </div>
+                <div className="text-center w-48">
+                  <div className="h-10" />
+                  <div className="font-bold border-t border-slate-400 pt-1">
+                    {doorNotice.chief_superintendent_signature || "Controller of Examinations"}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="py-16 text-center text-xs text-slate-500 space-y-1.5">
+              <div className="text-sm font-bold text-slate-900">
+                No Door Notice Available
+              </div>
+              <p className="max-w-md mx-auto text-slate-600">
+                Room {selectedRoom?.room_number || "---"} has no allocated candidates for {selectedExam?.subject_code || "this exam"}.
+              </p>
+            </div>
+          )
         )}
 
-        {activeReport === "GRID" && (
+        {exams.length > 0 && activeReport === "GRID" && (
           <div>
             {isLoadingGrid ? (
               <div className="py-16 text-center text-xs text-slate-600 space-y-2">
@@ -660,7 +690,7 @@ export default function RootReportsPage() {
           </div>
         )}
 
-        {activeReport === "INVIGILATOR" && (
+        {exams.length > 0 && activeReport === "INVIGILATOR" && (
           <div className="space-y-6">
             <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">
               <h2 className="text-lg font-black uppercase text-slate-900">
@@ -671,7 +701,7 @@ export default function RootReportsPage() {
               </h3>
               <p className="text-xs text-slate-600 font-mono">
                 {selectedExam
-                  ? `${selectedExam.subject_code} • ${selectedExam.exam_date} (${selectedExam.exam_type || "MID"})`
+                  ? `${selectedExam.subject_code} - ${selectedExam.subject_name} • ${selectedExam.exam_date} • ${selectedExam.session} (${selectedExam.start_time} – ${selectedExam.end_time}) • ${selectedExam.exam_type || "MID"}`
                   : "Examination Duty Roster"}
               </p>
             </div>
@@ -688,24 +718,34 @@ export default function RootReportsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {invigilators.map((inv) => (
-                    <tr key={inv.id}>
-                      <td className="p-3 font-bold text-slate-900">{inv.name}</td>
-                      <td className="p-3 font-mono whitespace-nowrap">{inv.faculty_id}</td>
-                      <td className="p-3 whitespace-nowrap">{inv.department_code || "---"}</td>
-                      <td className="p-3 font-bold text-amber-700 whitespace-nowrap">
-                        {inv.assigned_room || "---"}
+                  {invigilators.filter((inv) => inv.assigned_room && inv.assigned_room !== "Unassigned").length > 0 ? (
+                    invigilators
+                      .filter((inv) => inv.assigned_room && inv.assigned_room !== "Unassigned")
+                      .map((inv) => (
+                        <tr key={inv.id}>
+                          <td className="p-3 font-bold text-slate-900">{inv.name}</td>
+                          <td className="p-3 font-mono whitespace-nowrap">{inv.faculty_id}</td>
+                          <td className="p-3 whitespace-nowrap">{inv.department_code || "---"}</td>
+                          <td className="p-3 font-bold text-amber-700 whitespace-nowrap">
+                            {inv.assigned_room}
+                          </td>
+                          <td className="p-3 text-slate-500 text-center whitespace-nowrap">___________</td>
+                        </tr>
+                      ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="p-8 text-center text-slate-500">
+                        No invigilator duties assigned for this examination yet.
                       </td>
-                      <td className="p-3 text-slate-500 text-center whitespace-nowrap">___________</td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         )}
 
-        {activeReport === "DESK_SLIPS" && (
+        {exams.length > 0 && activeReport === "DESK_SLIPS" && (
           <div className="space-y-6">
             <div className="text-center pb-2">
               <h3 className="text-sm font-bold text-slate-900">
