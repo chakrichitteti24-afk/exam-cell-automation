@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, or_, func
 from app.db.session import get_db
 from app.api.deps import invalidate_auth_cache, require_role
-from app.core.cache import ttl_get, ttl_set
+from app.core.cache import invalidate_cache, ttl_get, ttl_set
 from app.core.security import get_password_hash, generate_temp_password, validate_password_policy
 from app.core.upload_utils import (
     ImportPreflightResponse,
@@ -35,6 +35,7 @@ from app.schemas.student import (
     StudentCredentialsExportRequest,
     StudentImportSummary,
     StudentResponse,
+    StudentUpdate,
 )
 
 router = APIRouter()
@@ -685,6 +686,112 @@ def import_students_from_file(
         errors=errors[:50],
         total_errors=len(errors),
         credentials=credentials,
+    )
+
+
+@router.put("/{student_id}", response_model=StudentResponse)
+def update_student(
+    student_id: int,
+    payload: StudentUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Update a student's name, roll number, branch/department, section, semester, email, or phone.
+    Syncs linked User account fields if present. Restricted to ROOT administrators.
+    """
+    student = db.execute(select(Student).where(Student.id == student_id)).scalar_one_or_none()
+    if not student:
+        raise HTTPException(status_code=404, detail=f"Student with ID {student_id} not found.")
+
+    if payload.roll_number is not None:
+        new_roll = payload.roll_number.strip().upper()
+        if not new_roll:
+            raise HTTPException(status_code=400, detail="Roll number cannot be empty.")
+        if new_roll != student.roll_number.upper():
+            dup = db.execute(
+                select(Student.id).where(Student.roll_number == new_roll, Student.id != student.id)
+            ).scalar_one_or_none()
+            if dup:
+                raise HTTPException(status_code=409, detail=f"Roll number '{new_roll}' already exists.")
+        student.roll_number = new_roll
+
+    if payload.name is not None:
+        new_name = payload.name.strip()
+        if not new_name:
+            raise HTTPException(status_code=400, detail="Student name cannot be empty.")
+        student.name = new_name
+
+    if payload.department_code is not None:
+        dept_rows = db.execute(select(Department)).scalars().all()
+        dept_map = {d.code.strip().upper(): d.id for d in dept_rows}
+        resolved_id = resolve_department_id(payload.department_code.strip(), dept_map)
+        if not resolved_id:
+            raise HTTPException(status_code=404, detail=f"Department '{payload.department_code}' not found.")
+        student.department_id = resolved_id
+    elif payload.department_id is not None:
+        dept = db.execute(select(Department).where(Department.id == payload.department_id)).scalar_one_or_none()
+        if not dept:
+            raise HTTPException(status_code=404, detail=f"Department ID {payload.department_id} not found.")
+        student.department_id = dept.id
+
+    if payload.semester is not None:
+        student.semester = payload.semester
+
+    if payload.section is not None:
+        sec_clean = payload.section.strip().upper()
+        if not sec_clean:
+            raise HTTPException(status_code=400, detail="Section cannot be empty.")
+        student.section = sec_clean
+
+    if payload.academic_year is not None:
+        ay_clean = payload.academic_year.strip()
+        if ay_clean:
+            student.academic_year = ay_clean
+
+    if payload.email is not None:
+        new_email = payload.email.strip().lower()
+        if not new_email:
+            raise HTTPException(status_code=400, detail="Email cannot be empty.")
+        if new_email != (student.email or "").lower():
+            dup_email = db.execute(
+                select(Student.id).where(Student.email == new_email, Student.id != student.id)
+            ).scalar_one_or_none()
+            if dup_email:
+                raise HTTPException(status_code=409, detail=f"Email '{new_email}' is already in use.")
+        student.email = new_email
+
+    if payload.phone is not None:
+        student.phone = payload.phone.strip()
+
+    if student.user_id:
+        user_obj = db.execute(select(User).where(User.id == student.user_id)).scalar_one_or_none()
+        if user_obj:
+            user_obj.full_name = student.name
+            user_obj.username = student.roll_number
+            user_obj.email = student.email
+
+    try:
+        db.commit()
+        db.refresh(student)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Update conflicted with an existing student or user record.")
+
+    invalidate_cache("read:students:", "read:allocation:", "read:exams:")
+    dept_code = db.execute(select(Department.code).where(Department.id == student.department_id)).scalar_one_or_none()
+    return StudentResponse(
+        id=student.id,
+        roll_number=student.roll_number,
+        name=student.name,
+        department_id=student.department_id,
+        department_code=dept_code,
+        semester=student.semester,
+        section=student.section,
+        academic_year=student.academic_year,
+        email=student.email,
+        phone=student.phone,
+        user_id=student.user_id,
     )
 
 @router.delete("/{student_id}", status_code=status.HTTP_200_OK)

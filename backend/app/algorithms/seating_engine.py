@@ -440,7 +440,6 @@ class SeatingEngine:
                     )
                 )
             )
-            self.db.commit()
 
         # 5. Execute Seating Allocation
         total_registered_students = (
@@ -932,7 +931,6 @@ class SeatingEngine:
         # Commit student allocations using bulk_save_objects for fast batched inserts
         if not dry_run and allocations_to_add:
             self.db.bulk_save_objects(allocations_to_add)
-            self.db.flush()
 
         # 6. Allocate Invigilators to Utilized Rooms (Academic Conflict-of-Interest Prevention)
         if not dry_run and (auto_assign_invigilators or invigilator_id):
@@ -1032,6 +1030,11 @@ class SeatingEngine:
                     ex.exam_subdivision = effective_exam_subdivision
 
             self.db.commit()
+            try:
+                from app.core.analysis_archive import snapshot_allocations_to_analysis
+                snapshot_allocations_to_analysis(self.db, exam_ids=target_exam_ids, reset_reason="ALLOCATED")
+            except Exception:
+                pass
 
         # Calculate Compliance
         compliance = (

@@ -512,6 +512,9 @@ def get_allocation_global_summary(
     Restricted strictly to ROOT administrators.
     """
     from app.models.exam import ExamStudent
+    from app.core.analysis_archive import maybe_auto_reset_expired_sem
+
+    maybe_auto_reset_expired_sem(db)
 
     summary_cache_key = f"read:allocation:summary:{exam_id}:{exam_date}:{session}"
     hit, cached_summary = ttl_get(summary_cache_key)
@@ -669,6 +672,11 @@ def get_room_roll_ranges_report(
     Return a room-wise roll number range report (From Roll Number -> End Roll Number)
     grouped by room, branch, year, and section for the active/scoped allocations.
     """
+    ranges_cache_key = f"read:allocation:ranges:{exam_id}:{exam_date}:{session}"
+    hit, cached_ranges = ttl_get(ranges_cache_key)
+    if hit:
+        return cached_ranges
+
     scoped_exam_ids: Optional[List[int]] = None
     if exam_id is not None or exam_date is not None or session is not None:
         if exam_id is not None and exam_date is None and session is None:
@@ -764,13 +772,15 @@ def get_room_roll_ranges_report(
             )
         )
 
-    return RoomRollRangesReportResponse(
+    report_payload = RoomRollRangesReportResponse(
         exam_type=exam_type,
         exam_subdivision=exam_subdivision,
         total_rooms=len(room_items),
         total_students=sum(item.total_students for item in room_items),
         rooms=room_items,
     )
+    ttl_set(ranges_cache_key, report_payload, ttl_seconds=15.0)
+    return report_payload
 
 @router.delete("/reset")
 def reset_all_allocations(

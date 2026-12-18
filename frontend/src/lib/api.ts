@@ -272,6 +272,29 @@ export interface ApiRoomRollRangesReport {
   rooms: ApiRoomRollRangeItem[];
 }
 
+export interface ApiAnalysisReport {
+  id: number;
+  exam_type: "SEM" | "MID" | string;
+  exam_subdivision: string;
+  exam_id?: number | null;
+  subject_code: string;
+  subject_name: string;
+  exam_date: string;
+  session: string;
+  start_time: string;
+  end_time: string;
+  room_id: number;
+  room_number: string;
+  block: string;
+  student_count: number;
+  invigilator_name: string;
+  invigilator_faculty_id: string;
+  department_breakdown: Record<string, number>;
+  roll_ranges: string[];
+  reset_reason: string;
+  archived_at: string;
+}
+
 export interface ApiSeatStudent {
   student_id: number;
   roll_number: string;
@@ -887,6 +910,28 @@ export const api = {
         return res;
       }),
 
+    update: (
+      id: number,
+      data: {
+        roll_number?: string;
+        name?: string;
+        department_id?: number;
+        department_code?: string;
+        semester?: number;
+        section?: string;
+        academic_year?: string;
+        email?: string;
+        phone?: string;
+      }
+    ): Promise<ApiStudent> =>
+      request<ApiStudent>(`/students/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }).then((res) => {
+        invalidateApiCache("students:", "exams:", "allocation:");
+        return res;
+      }),
+
     importCSV: (file: File): Promise<ApiStudentImportSummary> =>
       api.students.importFile(file),
 
@@ -1300,14 +1345,23 @@ export const api = {
       params?: { exam_id?: number; exam_date?: string; session?: string },
       signal?: AbortSignal
     ): Promise<ApiRoomRollRangesReport> => {
+      if (signal?.aborted) {
+        return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+      }
       const qs = new URLSearchParams();
       if (params?.exam_id !== undefined) qs.set("exam_id", String(params.exam_id));
       if (params?.exam_date) qs.set("exam_date", params.exam_date);
       if (params?.session) qs.set("session", params.session);
       const q = qs.toString();
-      return request<ApiRoomRollRangesReport>(
-        `/allocation/reports/room-ranges${q ? `?${q}` : ""}`,
-        { signal }
+      return cachedGet(
+        `allocation:ranges:${q || "global"}`,
+        () =>
+          request<ApiRoomRollRangesReport>(
+            `/allocation/reports/room-ranges${q ? `?${q}` : ""}`,
+            { signal }
+          ),
+        20_000,
+        120_000
       );
     },
 
@@ -1454,6 +1508,22 @@ export const api = {
       }),
     auditLogs: (limit = 30): Promise<ApiAuditLog[]> =>
       request<ApiAuditLog[]>(`/assistant/audit-logs?limit=${limit}`),
+  },
+
+  analysis: {
+    list: (examType: "SEM" | "MID", signal?: AbortSignal): Promise<ApiAnalysisReport[]> => {
+      if (signal?.aborted) {
+        return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+      }
+      return request<ApiAnalysisReport[]>(`/analysis/?exam_type=${examType}`, { signal });
+    },
+    archiveExpiredSem: (): Promise<{ archived_rooms_count: number; message: string }> =>
+      request<{ archived_rooms_count: number; message: string }>("/analysis/archive-expired-sem", {
+        method: "POST",
+      }).then((res) => {
+        invalidateApiCache("exams:", "allocation:", "invigilators:");
+        return res;
+      }),
   },
 };
 

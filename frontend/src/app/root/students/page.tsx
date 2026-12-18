@@ -8,6 +8,7 @@ import {
   UploadCloud,
   CheckCircle2,
   Trash2,
+  Pencil,
   X,
   ChevronLeft,
   ChevronRight,
@@ -178,6 +179,7 @@ export default function RootStudentsPage() {
   const [formError, setFormError] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [editingStudent, setEditingStudent] = useState<ApiStudent | null>(null);
   const [deleteConfirmStudent, setDeleteConfirmStudent] = useState<ApiStudent | null>(null);
   const [generatedCredential, setGeneratedCredential] = useState<{
     rollNumber: string;
@@ -186,11 +188,12 @@ export default function RootStudentsPage() {
   } | null>(null);
   const itemsPerPage = 12;
 
-  // Form state for Add Student
+  // Form state for Add / Edit Student
   const [formData, setFormData] = useState({
     name: "",
     rollNumber: "",
     email: "",
+    phone: "",
     departmentCode: "CSE",
     semester: 5,
     section: "A",
@@ -307,7 +310,24 @@ export default function RootStudentsPage() {
     );
   }, [filteredStudents, currentPage, itemsPerPage]);
 
-  const handleAddStudent = async (e: React.FormEvent) => {
+  const openEditStudentModal = (student: ApiStudent) => {
+    setFormError("");
+    setEditingStudent(student);
+    setFormData({
+      name: student.name || "",
+      rollNumber: student.roll_number || "",
+      email: student.email || "",
+      phone: student.phone || "",
+      departmentCode: student.department_code || "CSE",
+      semester: student.semester || 5,
+      section: student.section || "A",
+      academicYear: student.academic_year || "2026-2027",
+      password: "",
+    });
+    setIsAddModalOpen(true);
+  };
+
+  const handleSaveStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.rollNumber) return;
 
@@ -318,30 +338,51 @@ export default function RootStudentsPage() {
       const targetDept = departments.find((d) => d.code === formData.departmentCode);
       const deptId = targetDept ? targetDept.id : 1;
 
-      const created = await api.students.create({
-        name: formData.name.trim(),
-        roll_number: formData.rollNumber.trim().toUpperCase(),
-        email: formData.email.trim() || `${formData.rollNumber.trim().toLowerCase()}@gkce.edu.in`,
-        department_id: deptId,
-        semester: Number(formData.semester),
-        section: formData.section,
-        academic_year: formData.academicYear,
-        ...(formData.password.trim() ? { password: formData.password } : {}),
-      });
-
-      if (created.temp_password) {
-        setGeneratedCredential({
-          rollNumber: created.roll_number,
-          email: created.email,
-          tempPassword: created.temp_password,
+      if (editingStudent) {
+        await api.students.update(editingStudent.id, {
+          name: formData.name.trim(),
+          roll_number: formData.rollNumber.trim().toUpperCase(),
+          email: formData.email.trim() || `${formData.rollNumber.trim().toLowerCase()}@gkce.edu.in`,
+          phone: formData.phone.trim(),
+          department_id: deptId,
+          semester: Number(formData.semester),
+          section: formData.section,
+          academic_year: formData.academicYear,
         });
+        toast({
+          title: "Student Updated",
+          description: `Updated ${formData.name.trim()} (${formData.rollNumber.trim().toUpperCase()}).`,
+          variant: "success",
+        });
+      } else {
+        const created = await api.students.create({
+          name: formData.name.trim(),
+          roll_number: formData.rollNumber.trim().toUpperCase(),
+          email: formData.email.trim() || `${formData.rollNumber.trim().toLowerCase()}@gkce.edu.in`,
+          phone: formData.phone.trim(),
+          department_id: deptId,
+          semester: Number(formData.semester),
+          section: formData.section,
+          academic_year: formData.academicYear,
+          ...(formData.password.trim() ? { password: formData.password } : {}),
+        });
+
+        if (created.temp_password) {
+          setGeneratedCredential({
+            rollNumber: created.roll_number,
+            email: created.email,
+            tempPassword: created.temp_password,
+          });
+        }
       }
 
       setIsAddModalOpen(false);
+      setEditingStudent(null);
       setFormData({
         name: "",
         rollNumber: "",
         email: "",
+        phone: "",
         departmentCode: "CSE",
         semester: 5,
         section: "A",
@@ -350,7 +391,7 @@ export default function RootStudentsPage() {
       });
       await loadData();
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to create student record.");
+      setFormError(err instanceof Error ? err.message : "Failed to save student record.");
     } finally {
       setIsSubmitting(false);
     }
@@ -435,6 +476,18 @@ export default function RootStudentsPage() {
           </button>
           <button
             onClick={() => {
+              setEditingStudent(null);
+              setFormData({
+                name: "",
+                rollNumber: "",
+                email: "",
+                phone: "",
+                departmentCode: "CSE",
+                semester: 5,
+                section: "A",
+                academicYear: "2026-2027",
+                password: "",
+              });
               setFormError("");
               setIsAddModalOpen(true);
             }}
@@ -597,7 +650,9 @@ export default function RootStudentsPage() {
                         <div className="font-semibold text-slate-900 truncate">
                           {student.name}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate">{student.email}</div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {student.email}{student.phone ? ` • ${student.phone}` : ""}
+                        </div>
                         <div className="md:hidden text-[10px] text-slate-600 mt-0.5">
                           Sec {student.section || "A"} • Sem {student.semester} • {student.academic_year}
                         </div>
@@ -621,19 +676,30 @@ export default function RootStudentsPage() {
                         </span>
                       </td>
                       <td className="py-3 px-3 sm:px-4 text-right whitespace-nowrap">
-                        <button
-                          onClick={() => handleDeleteStudent(student)}
-                          disabled={deletingId === student.id}
-                          title="Delete student"
-                          aria-label={`Delete ${student.name}`}
-                          className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-[#3D2228] hover:text-rose-600 transition disabled:opacity-40"
-                        >
-                          {deletingId === student.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditStudentModal(student)}
+                            title="Edit student"
+                            aria-label={`Edit ${student.name}`}
+                            className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-amber-700 hover:border-amber-300 transition"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteStudent(student)}
+                            disabled={deletingId === student.id}
+                            title="Delete student"
+                            aria-label={`Delete ${student.name}`}
+                            className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-[#3D2228] hover:text-rose-600 transition disabled:opacity-40"
+                          >
+                            {deletingId === student.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -686,11 +752,14 @@ export default function RootStudentsPage() {
           <div className="apple-glass-card rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
             <div className="px-6 py-4 sm:px-7 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
               <h3 className="text-base font-bold text-slate-900 tracking-tight">
-                Register New Student
+                {editingStudent ? "Edit Student Record" : "Register New Student"}
               </h3>
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={() => {
+                  setIsAddModalOpen(false);
+                  setEditingStudent(null);
+                }}
                 aria-label="Close modal"
                 className="p-1 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
@@ -698,7 +767,7 @@ export default function RootStudentsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleAddStudent} className="flex-1 flex flex-col min-h-0 text-xs">
+            <form onSubmit={handleSaveStudent} className="flex-1 flex flex-col min-h-0 text-xs">
               <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-3.5">
                 {formError && (
                   <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs flex items-center gap-2">
@@ -762,7 +831,25 @@ export default function RootStudentsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1.5">
+                      Section
+                    </label>
+                    <select
+                      value={formData.section}
+                      onChange={(e) =>
+                        setFormData({ ...formData, section: e.target.value })
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    >
+                      {["A", "B", "C", "D"].map((sec) => (
+                        <option key={sec} value={sec}>
+                          Sec {sec}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div>
                     <label className="block font-semibold text-slate-600 mb-1.5">
                       Semester
@@ -793,25 +880,57 @@ export default function RootStudentsPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1.5">
-                    Temporary Password (Optional)
-                  </label>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="Leave blank to auto-generate a secure temporary password"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1.5">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="e.g. 23cs099@gkce.edu.in"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1.5">
+                      Phone Number
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. +91 9876543210"
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    />
+                  </div>
                 </div>
+
+                {!editingStudent && (
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1.5">
+                      Temporary Password (Optional)
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="Leave blank to auto-generate a secure temporary password"
+                      value={formData.password}
+                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white focus:ring-2 text-slate-900 placeholder-[#6B7280] focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="px-6 py-4 sm:px-7 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0 bg-white/60">
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
+                  onClick={() => {
+                    setIsAddModalOpen(false);
+                    setEditingStudent(null);
+                  }}
                   className="apple-btn-secondary px-4 py-2 text-xs font-semibold whitespace-nowrap"
                 >
                   Cancel
@@ -821,7 +940,13 @@ export default function RootStudentsPage() {
                   disabled={isSubmitting}
                   className="apple-btn-primary px-5 py-2 text-xs font-semibold shadow-xs disabled:opacity-50 whitespace-nowrap"
                 >
-                  {isSubmitting ? "Creating..." : "Add to Database"}
+                  {isSubmitting
+                    ? editingStudent
+                      ? "Saving..."
+                      : "Creating..."
+                    : editingStudent
+                    ? "Save Changes"
+                    : "Add to Database"}
                 </button>
               </div>
             </form>

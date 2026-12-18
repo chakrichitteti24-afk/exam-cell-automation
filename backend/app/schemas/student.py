@@ -18,9 +18,13 @@ class StudentCreate(StudentBase):
 
 
 class StudentUpdate(BaseModel):
+    roll_number: Optional[str] = Field(None, min_length=1, max_length=50)
     name: Optional[str] = Field(None, min_length=1, max_length=255)
+    department_id: Optional[int] = Field(None, gt=0)
+    department_code: Optional[str] = Field(None, min_length=1, max_length=50)
     semester: Optional[int] = Field(None, ge=1, le=8)
     section: Optional[str] = Field(None, min_length=1, max_length=10)
+    academic_year: Optional[str] = Field(None, min_length=4, max_length=50)
     email: Optional[str] = Field(None, min_length=3, max_length=255)
     phone: Optional[str] = Field(None, max_length=50)
 
