@@ -106,9 +106,9 @@ function RootAllocationContent() {
   );
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [selectedSlotKey, setSelectedSlotKey] = useState<string>("");
-  const [arrangementDirection, setArrangementDirection] = useState<"COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW">("COLUMN_WISE");
+  const [arrangementDirection, setArrangementDirection] = useState<"COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW" | "ALTERNATING_BENCH">("COLUMN_WISE");
   const [strictBranchMixing, setStrictBranchMixing] = useState(true);
-  const [shuffleStudents, setShuffleStudents] = useState(true);
+  const [shuffleStudents, setShuffleStudents] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -958,6 +958,71 @@ function RootAllocationContent() {
     }
   };
 
+  const handleResetSingleRoom = async (rm: ApiRoom) => {
+    const next = { ...roomRosterAssignments };
+    delete next[rm.id];
+    const stillHasAny = Object.values(next).some((g) => g.length > 0);
+    hasEditedRoomRosterRef.current = stillHasAny;
+    setRoomRosterAssignments(next);
+
+    // Optimistically clear room occupancy & range report for instant UI feedback
+    if (activeRoomId === rm.id) {
+      setCurrentMatrix(null);
+    }
+    setSummary((prev) => {
+      if (!prev) return prev;
+      const removedCnt = prev.room_occupancy?.[rm.id] ?? 0;
+      const nextOcc = { ...prev.room_occupancy };
+      delete nextOcc[rm.id];
+      return {
+        ...prev,
+        total_students_allocated: Math.max(0, prev.total_students_allocated - removedCnt),
+        total_rooms_utilized: Object.keys(nextOcc).length,
+        room_occupancy: nextOcc,
+      };
+    });
+    setRoomRangesReport((prev) => {
+      if (!prev) return prev;
+      const filtered = prev.rooms.filter((r) => r.room_id !== rm.id);
+      return {
+        ...prev,
+        total_rooms: filtered.length,
+        total_students: filtered.reduce((acc, r) => acc + r.total_students, 0),
+        rooms: filtered,
+      };
+    });
+
+    const hasServerAlloc = (summary?.room_occupancy?.[rm.id] ?? 0) > 0;
+    if (!hasServerAlloc) {
+      toast({
+        title: `Room ${rm.room_number} Cleared`,
+        description: `Removed branch/section assignment for Room ${rm.room_number}.`,
+        variant: "info",
+      });
+      return;
+    }
+
+    try {
+      const scope = currentSlot
+        ? { examDate: currentSlot.examDate, session: currentSlot.session }
+        : selectedExamId
+        ? { examId: selectedExamId }
+        : undefined;
+      await api.allocation.resetRoom(rm.id, scope);
+      toast({
+        title: `Room ${rm.room_number} Reset`,
+        description: `Cleared seating allocations for Room ${rm.room_number}.`,
+        variant: "info",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: `Failed to Reset Room ${rm.room_number}`,
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
+    }
+  };
+
   const handleReset = () => {
     setIsResetConfirmOpen(true);
   };
@@ -984,6 +1049,7 @@ function RootAllocationContent() {
       setSelectedRoomIds(rooms.map((r) => r.id));
       setCurrentMatrix(null);
       setSummary(null);
+      setRoomRangesReport(null);
       const [sum, invRes, refreshedExams] = await Promise.all([
         api.allocation.getSummary(
           undefined,
@@ -1305,7 +1371,7 @@ function RootAllocationContent() {
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             {/* Left: Regulation Mode Selector */}
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1 rounded-xl bg-white border border-slate-200">
+              <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-white border border-slate-200 max-w-full">
                 <button
                   type="button"
                   onClick={() => {
@@ -1466,18 +1532,18 @@ function RootAllocationContent() {
                     <span>MID Room-Wise Assignment (2/Bench)</span>
                   </h3>
                   {templateAutoSaved && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700 whitespace-nowrap shrink-0">
                       <Check className="h-3 w-3 shrink-0" />
                       Auto-saved
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={handleAutoDistributeRooms}
                     disabled={isGenerating || selectedRoomIds.length === 0}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition disabled:opacity-50 whitespace-nowrap shrink-0"
                     title="Auto-distribute selected Branches & Sections across selected rooms"
                   >
                     <Wand2 className="h-3.5 w-3.5 shrink-0" />
@@ -1504,7 +1570,7 @@ function RootAllocationContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-start max-h-[460px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start max-h-[640px] overflow-y-auto pr-1">
                 {rooms.map((rm) => {
                   const groups = roomRosterAssignments[rm.id] || [];
                   const maxSeats = (rm.total_benches || 24) * 2;
@@ -1513,20 +1579,20 @@ function RootAllocationContent() {
                   return (
                     <div
                       key={rm.id}
-                      className={`p-3 rounded-2xl border transition-all space-y-2.5 shadow-2xs ${
+                      className={`p-4 rounded-2xl border transition-all space-y-3 shadow-2xs ${
                         groups.length > 0
                           ? "bg-amber-50/40 border-[#D4B483] ring-1 ring-[#D4B483]/25"
                           : "bg-white border-slate-200 hover:border-slate-300"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-tight shrink-0">
                             Rm {rm.room_number}
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[11px] font-medium text-slate-600 truncate">
+                              <span className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
                                 {maxSeats} seats
                               </span>
                               {seatedInRoom > 0 && (
@@ -1538,28 +1604,15 @@ function RootAllocationContent() {
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {groups.length > 0 && (
-                            <button
-                              type="button"
-                              title="Reset this room"
-                              onClick={() => {
-                                const next = { ...roomRosterAssignments };
-                                delete next[rm.id];
-                                const stillHasAny = Object.values(next).some((g) => g.length > 0);
-                                if (!stillHasAny && (summary?.total_students_allocated ?? 0) > 0) {
-                                  hasEditedRoomRosterRef.current = false;
-                                  setRoomRosterAssignments({});
-                                  void executeResetAllocations();
-                                } else {
-                                  hasEditedRoomRosterRef.current = stillHasAny;
-                                  setRoomRosterAssignments(next);
-                                }
-                              }}
-                              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 transition whitespace-nowrap"
-                            >
-                              Reset
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            title="Reset this room"
+                            disabled={isResetting || (groups.length === 0 && seatedInRoom === 0)}
+                            onClick={() => void handleResetSingleRoom(rm)}
+                            className="px-2.5 py-1 rounded-lg border border-rose-200 bg-white text-[11px] font-semibold text-rose-600 hover:bg-rose-50 transition whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            Reset
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -1604,7 +1657,7 @@ function RootAllocationContent() {
                                 key={grp.id}
                                 className="space-y-1.5 bg-white p-2 rounded-xl border border-slate-200/90 text-[11px]"
                               >
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <select
                                     aria-label={`Room ${rm.room_number} Group ${gIdx + 1} Branch`}
                                     value={grp.branch}
@@ -1618,7 +1671,7 @@ function RootAllocationContent() {
                                         ),
                                       }));
                                     }}
-                                    className="flex-1 min-w-0 h-8 px-1.5 rounded-lg border border-slate-200 bg-slate-50/70 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
+                                    className="flex-1 min-w-[84px] h-8 px-1.5 rounded-lg border border-slate-200 bg-slate-50/70 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/40"
                                   >
                                     {availableBranches.map((b) => (
                                       <option key={b} value={b}>
@@ -1778,7 +1831,7 @@ function RootAllocationContent() {
           {/* ── Collapsible Advanced Parameters Panel ── */}
           {showAdvancedSettings && (
             <div className="pt-4 border-t border-slate-200 space-y-4 animate-in fade-in-50 duration-200">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 {/* Halls Selection & Presets */}
                 <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3 min-w-0 flex flex-col">
                   <div className="flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
@@ -1897,13 +1950,14 @@ function RootAllocationContent() {
                   <div>
                     <select
                       value={arrangementDirection}
-                      onChange={(e) => setArrangementDirection(e.target.value as "COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW")}
+                      onChange={(e) => setArrangementDirection(e.target.value as "COLUMN_WISE" | "ROW_WISE" | "SNAKE_COLUMN" | "SNAKE_ROW" | "ALTERNATING_BENCH")}
                       className="w-full p-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none"
                     >
                       <option value="COLUMN_WISE">Columns Fully (Col 1 → Col 2 → Col 3 → Col 4)</option>
                       <option value="ROW_WISE">Rows Fully (Row 1 → Row 2 → Row 3 → Row 4)</option>
                       <option value="SNAKE_COLUMN">Snake Column-Wise (Alternating Down / Up)</option>
                       <option value="SNAKE_ROW">Snake Row-Wise (Alternating Left / Right)</option>
+                      <option value="ALTERNATING_BENCH">Roll-Wise Alternating (1→B1, 2→B2, 3→B1, 4→B2)</option>
                     </select>
                   </div>
                   <div className="space-y-1.5 pt-1 text-xs text-slate-600">
@@ -1986,20 +2040,6 @@ function RootAllocationContent() {
             </span>
           </div>
         )}
-
-        {/* Allocation Warnings & Notices Banner */}
-        {warnings.length > 0 && (
-          <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200 shadow-2xs space-y-1.5">
-            <div className="font-bold text-xs text-amber-700 flex items-center gap-2">
-              <span>Algorithm Allocation Notices</span>
-            </div>
-            <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-700">
-              {warnings.map((w, idx) => (
-                <li key={idx}>{w}</li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
 
       {/* Assigned Rooms Cards (Click any card to open its Room Grid) */}
@@ -2013,8 +2053,17 @@ function RootAllocationContent() {
                 <DoorOpen className="h-4 w-4 text-amber-700" />
                 <span>Assigned Examination Rooms ({assignedRoomsList.length})</span>
               </h2>
+              <button
+                type="button"
+                onClick={() => void handlePrintAllRooms()}
+                disabled={isPreparingPrintAll || !selectedExamId}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition disabled:opacity-50"
+              >
+                <Printer className="h-3.5 w-3.5 shrink-0" />
+                <span>{isPreparingPrintAll ? "Preparing..." : "Print All Rooms"}</span>
+              </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 items-stretch">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
               {assignedRoomsList.map((room) => {
                 const isActive = activeRoomId === room.id;
                 const seatedCount = summary?.room_occupancy?.[room.id] ?? 0;
@@ -2035,7 +2084,7 @@ function RootAllocationContent() {
                         el.scrollIntoView({ behavior: "smooth", block: "start" });
                       }
                     }}
-                    className={`text-left p-4 rounded-2xl border transition-all duration-150 flex flex-col justify-between gap-3 active:scale-[0.99] ${
+                    className={`text-left p-5 rounded-2xl border transition-all duration-150 flex flex-col justify-between gap-3.5 active:scale-[0.99] ${
                       isActive
                         ? "bg-amber-50/70 border-amber-500 ring-2 ring-amber-500/20 shadow-sm"
                         : "bg-white border-slate-200 hover:border-amber-400 hover:shadow-md"
@@ -2080,6 +2129,73 @@ function RootAllocationContent() {
           </div>
         );
       })()}
+
+      {/* Room-Wise Roll Number Report (From -> End Number) */}
+      {roomRangesReport && roomRangesReport.rooms.length > 0 && (
+        <div className="apple-glass-card squircle-2xl p-5 shadow-sm space-y-3 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-amber-700 shrink-0" />
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                Room-Wise Roll Number Report (From → End Number)
+              </h2>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
+                {roomRangesReport.total_rooms} Rooms • {roomRangesReport.total_students} Students
+              </span>
+            </div>
+            <Link
+              href="/root/reports"
+              className="text-xs font-semibold text-amber-700 hover:underline whitespace-nowrap"
+            >
+              Open Full Reports →
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 font-bold">
+                  <th className="py-2 px-3 border border-slate-200">Room</th>
+                  <th className="py-2 px-3 border border-slate-200">Branch &amp; Section</th>
+                  <th className="py-2 px-3 border border-slate-200">From Roll No</th>
+                  <th className="py-2 px-3 border border-slate-200">End Roll No</th>
+                  <th className="py-2 px-3 border border-slate-200 text-right">Count</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {roomRangesReport.rooms.map((rm) =>
+                  rm.groups.map((grp, idx) => (
+                    <tr key={`${rm.room_id}-${grp.branch}-${grp.year}-${grp.section}`} className="hover:bg-slate-50/70">
+                      {idx === 0 && (
+                        <td
+                          rowSpan={rm.groups.length}
+                          className="py-2 px-3 border border-slate-200 font-bold text-slate-900 align-top whitespace-nowrap bg-white"
+                        >
+                          <div>Room {rm.room_number}</div>
+                          <div className="text-[10px] font-normal text-slate-500">
+                            {rm.block} • {rm.total_students} Seated
+                          </div>
+                        </td>
+                      )}
+                      <td className="py-2 px-3 border border-slate-200 font-semibold text-slate-800 whitespace-nowrap">
+                        {grp.branch} • Yr {grp.year} • Sec {grp.section}
+                      </td>
+                      <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-emerald-700 whitespace-nowrap">
+                        {grp.from_roll}
+                      </td>
+                      <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-amber-700 whitespace-nowrap">
+                        {grp.to_roll}
+                      </td>
+                      <td className="py-2 px-3 border border-slate-200 font-mono text-right text-slate-700 whitespace-nowrap">
+                        {grp.count}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Visual Seating Layout */}
       <div id="room-seating-grid-panel" className={`apple-glass-card squircle-2xl p-5 sm:p-7 shadow-sm space-y-5 print:border-none print:shadow-none print:p-0 print:bg-white print:m-0 ${isPrintingAll ? "print:hidden" : ""}`}>

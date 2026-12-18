@@ -394,12 +394,12 @@ export default function RootReportsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
-        <h1 className="text-2xl font-black tracking-tight text-slate-900">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+        <h1 className="text-2xl font-black tracking-tight text-slate-900 whitespace-nowrap">
           Reports &amp; Printouts
         </h1>
 
-        <div className="flex flex-wrap items-center md:justify-end gap-2.5 w-full md:w-auto shrink-0">
+        <div className="flex flex-wrap items-center sm:justify-end gap-2.5 w-full sm:w-auto shrink-0">
           {(activeReport === "ROOM" || activeReport === "DESK_SLIPS") && (
             <button
               type="button"
@@ -434,7 +434,7 @@ export default function RootReportsPage() {
           <select
             value={selectedExamId || ""}
             onChange={(e) => setSelectedExamId(Number(e.target.value))}
-            className="w-full h-9 px-3.5 rounded-2xl border border-slate-200 bg-white backdrop-blur-md text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
+            className="w-full h-9 px-3.5 rounded-2xl border border-slate-200 bg-white backdrop-blur-md text-xs font-semibold text-slate-900 truncate focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
           >
             {exams.map((ex) => (
               <option key={ex.id} value={ex.id}>
@@ -463,7 +463,7 @@ export default function RootReportsPage() {
               <select
                 value={selectedRoomId || ""}
                 onChange={(e) => setSelectedRoomId(Number(e.target.value))}
-                className="w-full md:w-auto h-9 px-3.5 rounded-2xl border border-slate-200 bg-white backdrop-blur-md text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition min-w-0"
+                className="flex-1 md:flex-none min-w-[160px] max-w-full md:max-w-[260px] h-9 px-3.5 rounded-2xl border border-slate-200 bg-white backdrop-blur-md text-xs font-semibold text-slate-900 truncate focus:outline-none focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] shadow-2xs transition"
               >
                 {rooms.map((rm) => (
                   <option key={rm.id} value={rm.id}>
@@ -487,13 +487,13 @@ export default function RootReportsPage() {
       </div>
 
       {/* Report Selection Segmented Control */}
-      <div className="flex items-center overflow-x-auto no-scrollbar print:hidden py-1">
-        <div className="apple-segmented-group p-1 rounded-2xl border border-slate-200 bg-slate-100">
+      <div className="print:hidden py-1">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl border border-slate-200 bg-slate-100 w-full sm:w-fit">
           {REPORT_TABS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveReport(tab.id)}
-              className={`h-9 flex items-center px-4 rounded-xl text-xs transition-all whitespace-nowrap shrink-0 ${
+              className={`h-9 flex items-center px-3.5 rounded-xl text-xs transition-all whitespace-nowrap ${
                 activeReport === tab.id
                   ? "apple-segmented-item-active"
                   : "apple-segmented-item-inactive"
@@ -506,7 +506,7 @@ export default function RootReportsPage() {
       </div>
 
       {/* Printable Sheet Canvas */}
-      <div className={`rounded-3xl border border-slate-200 apple-glass-card p-5 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white ${isBatchPrinting ? "print:hidden" : ""}`}>
+      <div className={`min-w-0 overflow-hidden rounded-3xl border border-slate-200 apple-glass-card p-4 sm:p-8 shadow-sm print:border-none print:shadow-none print:p-0 print:bg-white ${isBatchPrinting ? "print:hidden" : ""}`}>
         {activeReport === "RANGES" && (
           <div className="space-y-6">
             <div className="text-center border-b-2 border-[#D4B483] pb-4 space-y-1">

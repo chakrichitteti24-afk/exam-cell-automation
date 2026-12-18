@@ -206,20 +206,20 @@ export function RootSidebar({
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
         />
       )}
 
       {/* Sidebar Container */}
       <aside
         className={cn(
-          "fixed top-0 md:top-16 bottom-0 left-0 z-50 md:z-40 flex flex-col bg-white/95 backdrop-blur-xl backdrop-saturate-150 border-r border-slate-200 md:bg-white md:backdrop-blur-none md:backdrop-saturate-100 md:border-slate-200 transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-2xl md:shadow-none print:hidden",
-          collapsed ? "w-64 md:w-20" : "w-72 md:w-64",
-          isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+          "fixed top-0 lg:top-16 bottom-0 left-0 z-50 lg:z-40 flex flex-col bg-white/95 backdrop-blur-xl backdrop-saturate-150 border-r border-slate-200 lg:bg-white lg:backdrop-blur-none lg:backdrop-saturate-100 lg:border-slate-200 transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-2xl lg:shadow-none print:hidden",
+          collapsed ? "w-64 lg:w-20" : "w-72 lg:w-64",
+          isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
       >
         {/* Mobile Drawer Header */}
-        <div className="flex md:hidden items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 bg-slate-50">
+        <div className="flex lg:hidden items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 bg-slate-50">
           <div className="flex items-center gap-2.5 font-bold text-xs text-slate-900 uppercase tracking-wide min-w-0">
             <div className="h-8 w-8 shrink-0 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-xs font-black shadow-xs">
               GK
@@ -238,7 +238,7 @@ export function RootSidebar({
         {/* Desktop Header / Collapse Toggle */}
         <div
           className={cn(
-            "hidden md:flex items-center py-3 border-b border-slate-200",
+            "hidden lg:flex items-center py-3 border-b border-slate-200",
             collapsed ? "justify-center px-2" : "justify-between px-4"
           )}
         >
@@ -278,7 +278,7 @@ export function RootSidebar({
                 const isUploadItem = item.href === "/root/exams?upload=1";
                 const isExamsItem = item.href === "/root/exams";
                 const isActive = isUploadItem
-                  ? isUploadMode
+                  ? pathname === "/root/exams" || pathname.startsWith("/root/exams/") || isUploadMode
                   : isExamsItem
                   ? (pathname === "/root/exams" || pathname.startsWith("/root/exams/")) && !isUploadMode
                   : pathname === item.href || pathname.startsWith(item.href + "/");

@@ -56,7 +56,7 @@ export default function RootLayout({
   }, []);
 
   const handleToggleSidebar = () => {
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
       setMobileSidebarOpen((prev) => !prev);
     } else {
       setSidebarCollapsed(!sidebarCollapsed);
@@ -80,7 +80,7 @@ export default function RootLayout({
           />
           <div
             className={`flex-1 min-w-0 transition-[margin-left] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col print:ml-0 print:p-0 ${
-              sidebarCollapsed ? "md:ml-20" : "md:ml-64"
+              sidebarCollapsed ? "lg:ml-20" : "lg:ml-64"
             }`}
           >
             <main id="main-content" className="p-4 sm:p-6 lg:p-8 pb-24 max-w-7xl w-full mx-auto flex-1 print:p-0 print:pb-0 print:max-w-none">

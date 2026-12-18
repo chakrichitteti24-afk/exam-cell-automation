@@ -1170,6 +1170,7 @@ export const api = {
       auto_assign_invigilators?: boolean;
       invigilator_id?: number;
       shuffle_students?: boolean;
+      copy_seating_from_exam_ids?: number[];
       room_assignments?: Array<{
         room_id: number;
         groups: Array<{
@@ -1242,6 +1243,7 @@ export const api = {
       strategy?: string;
       arrangement_direction?: string;
       shuffle_students?: boolean;
+      copy_seating_from_exam_ids?: number[];
       room_assignments?: Array<{
         room_id: number;
         groups: Array<{
@@ -1343,6 +1345,30 @@ export const api = {
       const qStr = qs.toString();
       return request<{ message: string }>(
         `/allocation/reset${qStr ? `?${qStr}` : ""}`,
+        {
+          method: "DELETE",
+        }
+      ).then((res) => {
+        invalidateApiCache("exams:", "invigilators:", "allocation:");
+        return res;
+      });
+    },
+
+    resetRoom: (
+      roomId: number,
+      params?: number | { examId?: number; examDate?: string; session?: string }
+    ): Promise<{ message: string; room_id: number }> => {
+      const qs = new URLSearchParams();
+      if (typeof params === "number") {
+        qs.set("exam_id", String(params));
+      } else if (params) {
+        if (params.examId) qs.set("exam_id", String(params.examId));
+        if (params.examDate) qs.set("exam_date", params.examDate);
+        if (params.session) qs.set("session", params.session);
+      }
+      const qStr = qs.toString();
+      return request<{ message: string; room_id: number }>(
+        `/allocation/reset/room/${roomId}${qStr ? `?${qStr}` : ""}`,
         {
           method: "DELETE",
         }

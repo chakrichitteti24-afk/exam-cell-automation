@@ -72,6 +72,7 @@ class ExamLaunchRequest(BaseModel):
     invigilator_id: Optional[int] = None
     shuffle_students: Optional[bool] = False
     room_assignments: Optional[List[RoomRosterAssignment]] = None
+    copy_seating_from_exam_ids: Optional[List[int]] = None
 
 class DutyRosterItem(BaseModel):
     room_id: int

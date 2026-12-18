@@ -59,28 +59,28 @@ const VARIANT_STYLES: Record<
   }
 > = {
   success: {
-    container: "bg-[#15221D]/95 border-emerald-200 text-slate-900",
+    container: "bg-emerald-50/95 border-emerald-200 text-slate-900",
     iconClass: "text-emerald-700",
     actionBtn:
-      "bg-emerald-50 hover:bg-[#243B33] text-emerald-700 border-emerald-200",
+      "bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300",
     Icon: CheckCircle2,
   },
   error: {
-    container: "bg-[#26161A]/95 border-rose-200 text-slate-900",
+    container: "bg-rose-50/95 border-rose-200 text-slate-900",
     iconClass: "text-rose-600",
     actionBtn:
-      "bg-[#381D22] hover:bg-[#49252B] text-[#FCA5A5] border-rose-200",
+      "bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300",
     Icon: AlertCircle,
   },
   warning: {
-    container: "bg-[#261F15]/95 border-amber-200 text-slate-900",
+    container: "bg-amber-50/95 border-amber-200 text-slate-900",
     iconClass: "text-amber-700",
     actionBtn:
-      "bg-[#33291B] hover:bg-[#423523] text-amber-700 border-amber-200",
+      "bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300",
     Icon: AlertTriangle,
   },
   info: {
-    container: "bg-white/95 border-slate-300 text-slate-900",
+    container: "bg-white/95 border-slate-200 text-slate-900",
     iconClass: "text-amber-700",
     actionBtn:
       "bg-slate-100 hover:bg-slate-200 text-amber-700 border-slate-300",
@@ -183,11 +183,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Fixed Top-Right Toast Stack */}
+      {/* Fixed Bottom-Right Toast Stack (above AI button, never overlaps top-right header buttons) */}
       {toasts.length > 0 && (
         <div
           aria-label="Notifications"
-          className="fixed top-20 right-4 z-[70] max-w-sm w-[calc(100vw-2rem)] sm:w-full flex flex-col gap-2.5 pointer-events-none print:hidden"
+          className="fixed bottom-20 right-4 z-[70] max-w-sm w-[calc(100vw-2rem)] sm:w-full flex flex-col gap-2.5 pointer-events-none print:hidden"
         >
           {toasts.map((item) => {
             const style = VARIANT_STYLES[item.variant];

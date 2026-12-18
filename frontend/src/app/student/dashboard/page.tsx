@@ -254,23 +254,80 @@ export default function StudentDashboardPage() {
         )}
       </div>
 
-      {/* Multi-Exam Switcher */}
+      {/* Multi-Exam Switcher & Mid Timetable Summary */}
       {allSlips.length > 1 && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 sm:p-2 rounded-2xl bg-white border border-slate-200 shadow-xs overflow-x-auto print:hidden">
-          <span className="text-xs font-medium text-slate-600 px-2 shrink-0">Exams:</span>
-          <div className="apple-segmented-group p-1 w-full sm:w-auto overflow-x-auto no-scrollbar">
-            {allSlips.map((s, idx) => (
-              <button
-                key={s.exam_id}
-                onClick={() => setSelectedSlipIdx(idx)}
-                className={`px-3 py-2 sm:py-1 min-h-[40px] sm:min-h-0 rounded-lg text-xs font-semibold active:scale-[0.98] transition-all shrink-0 whitespace-nowrap ${
-                  selectedSlipIdx === idx ? "apple-segmented-item-active" : "apple-segmented-item-inactive"
-                }`}
-              >
-                {s.subject_code} ({s.exam_date})
-              </button>
-            ))}
+        <div className="space-y-3 print:hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-2.5 sm:p-2 rounded-2xl bg-white border border-slate-200 shadow-xs overflow-x-auto">
+            <span className="text-xs font-medium text-slate-600 px-2 shrink-0">Exams:</span>
+            <div className="apple-segmented-group p-1 w-full sm:w-auto overflow-x-auto no-scrollbar">
+              {allSlips.map((s, idx) => (
+                <button
+                  key={s.exam_id}
+                  onClick={() => setSelectedSlipIdx(idx)}
+                  className={`px-3 py-2 sm:py-1 min-h-[40px] sm:min-h-0 rounded-lg text-xs font-semibold active:scale-[0.98] transition-all shrink-0 whitespace-nowrap ${
+                    selectedSlipIdx === idx ? "apple-segmented-item-active" : "apple-segmented-item-inactive"
+                  }`}
+                >
+                  {s.subject_code} ({s.exam_date})
+                </button>
+              ))}
+            </div>
           </div>
+
+          {allSlips.some((s) => s.exam_type === "MID") && (
+            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900">
+                  Mid Exam Timetable &amp; Seat Summary
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Tap any row to view its Digital Desk Slip
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-[11px] text-slate-500 border-b border-slate-100 bg-white">
+                    <tr>
+                      <th className="px-4 py-2 font-semibold">Date &amp; Time</th>
+                      <th className="px-4 py-2 font-semibold">Subject</th>
+                      <th className="px-4 py-2 font-semibold">Room</th>
+                      <th className="px-4 py-2 font-semibold">Bench / Seat</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {allSlips.map((s, idx) => (
+                      <tr
+                        key={s.exam_id}
+                        onClick={() => setSelectedSlipIdx(idx)}
+                        className={`cursor-pointer transition ${
+                          selectedSlipIdx === idx
+                            ? "bg-amber-50/60 font-semibold"
+                            : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <td className="px-4 py-2 whitespace-nowrap text-slate-700">
+                          <span className="font-mono font-semibold">{s.exam_date}</span>
+                          <span className="text-slate-500 ml-1.5 text-[11px]">{s.time_slot}</span>
+                        </td>
+                        <td className="px-4 py-2">
+                          <span className="font-mono font-bold text-amber-700 mr-1.5">
+                            {s.subject_code}
+                          </span>
+                          <span className="text-slate-700">{s.subject_name}</span>
+                        </td>
+                        <td className="px-4 py-2 whitespace-nowrap font-mono text-slate-900">
+                          Room {s.room_number} ({s.block})
+                        </td>
+                        <td className="px-4 py-2 whitespace-nowrap font-mono text-slate-900">
+                          Bench {s.bench_number} • Seat {s.seat_number}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

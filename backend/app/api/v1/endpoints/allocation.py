@@ -826,6 +826,47 @@ def reset_all_allocations(
     return {"message": "All seating allocations and invigilator duty assignments cleared successfully. Seats and duties are now unassigned (NULL)."}
 
 
+@router.delete("/reset/room/{room_id}")
+def reset_room_allocation(
+    room_id: int,
+    exam_id: Optional[int] = None,
+    exam_date: Optional[str] = None,
+    session: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Clear student seating and invigilator duty allocations for a single room.
+    Optionally scoped by exam_id or (exam_date, session).
+    """
+    att_stmt = delete(AttendanceRecord).where(AttendanceRecord.room_id == room_id)
+    stmt = delete(StudentAllocation).where(StudentAllocation.room_id == room_id)
+    inv_stmt = delete(InvigilatorAllocation).where(InvigilatorAllocation.room_id == room_id)
+
+    if exam_id:
+        att_stmt = att_stmt.where(AttendanceRecord.exam_id == exam_id)
+        stmt = stmt.where(StudentAllocation.exam_id == exam_id)
+        inv_stmt = inv_stmt.where(InvigilatorAllocation.exam_id == exam_id)
+    elif exam_date or session:
+        ex_q = select(Exam.id)
+        if exam_date:
+            ex_q = ex_q.where(Exam.exam_date == exam_date)
+        if session:
+            ex_q = ex_q.where(Exam.session == session)
+        target_ids = list(db.execute(ex_q).scalars().all())
+        if target_ids:
+            att_stmt = att_stmt.where(AttendanceRecord.exam_id.in_(target_ids))
+            stmt = stmt.where(StudentAllocation.exam_id.in_(target_ids))
+            inv_stmt = inv_stmt.where(InvigilatorAllocation.exam_id.in_(target_ids))
+
+    db.execute(att_stmt)
+    res = db.execute(stmt)
+    db.execute(inv_stmt)
+    db.commit()
+    invalidate_cache("read:exams:", "read:allocation:")
+    return {"message": f"Cleared {res.rowcount or 0} seating allocation(s) for room {room_id}.", "room_id": room_id}
+
+
 
 
 class SeatSwapRequest(BaseModel):

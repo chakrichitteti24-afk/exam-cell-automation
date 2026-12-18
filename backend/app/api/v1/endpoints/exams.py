@@ -1624,6 +1624,7 @@ def launch_exam_session(
             invigilator_id=payload.invigilator_id,
             shuffle_students=payload.shuffle_students or False,
             room_assignments=payload.room_assignments,
+            copy_seating_from_exam_ids=payload.copy_seating_from_exam_ids,
         )
     except ValueError as e:
         db.rollback()

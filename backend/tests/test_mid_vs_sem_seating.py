@@ -397,3 +397,244 @@ def test_mid_combined_cse_years_and_sections_separate_from_ece():
             db.execute(delete(Student).where(Student.id.in_(created_student_ids)))
         db.commit()
         db.close()
+
+
+def test_mid_copy_seating_from_previous_exam():
+    """
+    Verify that launching a subsequent MID exam with copy_seating_from_exam_ids
+    places every student into the exact same (room_id, bench_id, seat_id) as Day 1.
+    """
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete
+    from app.main import app
+    from app.models.exam import ExamStudent
+    from app.models.seating import InvigilatorAllocation, AttendanceRecord
+
+    client = TestClient(app)
+    login_res = client.post("/api/v1/auth/login", json={"identifier": "root@gkce.edu.in", "password": "gkce@1234"})
+    assert login_res.status_code == 200, login_res.text
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    db = SessionLocal()
+    created_exam_ids = []
+    try:
+        room_101 = db.execute(select(Room).where(Room.room_number == "101")).scalars().first()
+        room_102 = db.execute(select(Room).where(Room.room_number == "102")).scalars().first()
+        assert room_101 is not None and room_102 is not None
+
+        ex1_res = client.post(
+            "/api/v1/exams/",
+            headers=headers,
+            json={
+                "subject_code": "TEST-COPY-MID1-D1",
+                "subject_name": "Mid Day 1",
+                "exam_date": "2026-12-21",
+                "start_time": "09:30 AM",
+                "end_time": "11:00 AM",
+                "session": "Morning (FN)",
+                "semester": 5,
+                "academic_year": "2026-2027",
+                "status": "SCHEDULED",
+                "exam_type": "MID",
+                "exam_subdivision": "MID_1",
+                "department_codes": ["CSE", "ECE"],
+            },
+        )
+        assert ex1_res.status_code == 201, ex1_res.text
+        ex1_id = ex1_res.json()["id"]
+        created_exam_ids.append(ex1_id)
+
+        ex2_res = client.post(
+            "/api/v1/exams/",
+            headers=headers,
+            json={
+                "subject_code": "TEST-COPY-MID1-D2",
+                "subject_name": "Mid Day 2",
+                "exam_date": "2026-12-22",
+                "start_time": "09:30 AM",
+                "end_time": "11:00 AM",
+                "session": "Morning (FN)",
+                "semester": 5,
+                "academic_year": "2026-2027",
+                "status": "SCHEDULED",
+                "exam_type": "MID",
+                "exam_subdivision": "MID_1",
+                "department_codes": ["CSE", "ECE"],
+            },
+        )
+        assert ex2_res.status_code == 201, ex2_res.text
+        ex2_id = ex2_res.json()["id"]
+        created_exam_ids.append(ex2_id)
+
+        launch1 = client.post(
+            "/api/v1/exams/launch",
+            headers=headers,
+            json={
+                "exam_id": ex1_id,
+                "room_ids": [room_101.id, room_102.id],
+                "exam_type": "MID",
+                "exam_subdivision": "MID_1",
+                "auto_assign_invigilators": True,
+            },
+        )
+        assert launch1.status_code == 200, launch1.text
+
+        launch2 = client.post(
+            "/api/v1/exams/launch",
+            headers=headers,
+            json={
+                "exam_id": ex2_id,
+                "exam_type": "MID",
+                "exam_subdivision": "MID_1",
+                "auto_assign_invigilators": True,
+                "copy_seating_from_exam_ids": [ex1_id],
+            },
+        )
+        assert launch2.status_code == 200, launch2.text
+        assert launch2.json()["total_students_allocated"] == launch1.json()["total_students_allocated"]
+
+        alloc1 = {
+            a.student_id: (a.room_id, a.bench_id, a.seat_id)
+            for a in db.execute(select(StudentAllocation).where(StudentAllocation.exam_id == ex1_id)).scalars().all()
+        }
+        alloc2 = {
+            a.student_id: (a.room_id, a.bench_id, a.seat_id)
+            for a in db.execute(select(StudentAllocation).where(StudentAllocation.exam_id == ex2_id)).scalars().all()
+        }
+        assert len(alloc1) > 0
+        assert alloc1 == alloc2
+    finally:
+        if created_exam_ids:
+            db.execute(delete(AttendanceRecord).where(AttendanceRecord.exam_id.in_(created_exam_ids)))
+            db.execute(delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(StudentAllocation).where(StudentAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(ExamStudent).where(ExamStudent.exam_id.in_(created_exam_ids)))
+            db.execute(delete(Exam).where(Exam.id.in_(created_exam_ids)))
+        db.commit()
+        db.close()
+
+
+def test_mid_and_sem_strict_roll_number_order_across_sections():
+    """
+    Both MID and SEM (when shuffle_students=False) must allocate students
+    in strict ascending roll-number order within each branch across sections (Sec A -> Sec B).
+    """
+    from sqlalchemy import delete
+    from app.models.exam import ExamStudent
+    from app.models.seating import InvigilatorAllocation, AttendanceRecord
+
+    db = SessionLocal()
+    created_student_ids = []
+    created_exam_ids = []
+    try:
+        cse_dept = db.execute(select(Department).where(Department.code == "CSE")).scalar_one()
+        ece_dept = db.execute(select(Department).where(Department.code == "ECE")).scalar_one()
+        rooms = db.execute(select(Room).order_by(Room.block, Room.room_number)).scalars().all()[:2]
+        assert len(rooms) == 2
+
+        students_to_create = []
+        for idx in range(1, 17):
+            sec = "A" if idx <= 8 else "B"
+            roll_cse = f"R26CS{idx:03d}"
+            students_to_create.append(
+                Student(
+                    roll_number=roll_cse,
+                    name=f"CSE {idx}",
+                    department_id=cse_dept.id,
+                    semester=1,
+                    section=sec,
+                    academic_year="2026-2027",
+                    email=f"{roll_cse.lower()}@gkce.edu.in",
+                    phone="",
+                )
+            )
+            roll_ece = f"R26EC{idx:03d}"
+            students_to_create.append(
+                Student(
+                    roll_number=roll_ece,
+                    name=f"ECE {idx}",
+                    department_id=ece_dept.id,
+                    semester=1,
+                    section=sec,
+                    academic_year="2026-2027",
+                    email=f"{roll_ece.lower()}@gkce.edu.in",
+                    phone="",
+                )
+            )
+        db.add_all(students_to_create)
+        db.flush()
+        created_student_ids = [s.id for s in students_to_create]
+
+        ex_mid = Exam(
+            subject_code="R26-MID",
+            subject_name="Roll Order MID",
+            exam_type="MID",
+            exam_subdivision="MID_1",
+            exam_date="2026-12-22",
+            start_time="10:00 AM",
+            end_time="12:00 PM",
+            session="Morning (FN)",
+            academic_year="2026-2027",
+            semester=1,
+            status="SCHEDULED",
+        )
+        ex_sem = Exam(
+            subject_code="R26-SEM",
+            subject_name="Roll Order SEM",
+            exam_type="SEM",
+            exam_subdivision="REGULAR",
+            exam_date="2026-12-23",
+            start_time="10:00 AM",
+            end_time="01:00 PM",
+            session="Morning (FN)",
+            academic_year="2026-2027",
+            semester=1,
+            status="SCHEDULED",
+        )
+        db.add_all([ex_mid, ex_sem])
+        db.flush()
+        created_exam_ids = [ex_mid.id, ex_sem.id]
+
+        db.add_all([ExamStudent(exam_id=ex_mid.id, student_id=s.id) for s in students_to_create])
+        db.add_all([ExamStudent(exam_id=ex_sem.id, student_id=s.id) for s in students_to_create])
+        db.commit()
+
+        engine = SeatingEngine(db)
+
+        for ex_obj, ex_type in [(ex_mid, "MID"), (ex_sem, "SEM")]:
+            engine.run_allocation(
+                exam_id=ex_obj.id,
+                room_ids=[r.id for r in rooms],
+                exam_type=ex_type,
+                arrangement_direction="COLUMN_WISE",
+                shuffle_students=False,
+                auto_assign_invigilators=False,
+            )
+
+            rows = db.execute(
+                select(Student.roll_number, Student.department_id)
+                .join(StudentAllocation, StudentAllocation.student_id == Student.id)
+                .join(Bench, Bench.id == StudentAllocation.bench_id)
+                .join(Room, Room.id == StudentAllocation.room_id)
+                .join(Seat, Seat.id == StudentAllocation.seat_id)
+                .where(StudentAllocation.exam_id == ex_obj.id)
+                .order_by(Room.block, Room.room_number, Bench.col_index, Bench.row_index, Seat.seat_number)
+            ).all()
+
+            cse_rolls = [r for r, d in rows if d == cse_dept.id]
+            ece_rolls = [r for r, d in rows if d == ece_dept.id]
+            assert len(cse_rolls) == 16
+            assert len(ece_rolls) == 16
+            assert cse_rolls == sorted(cse_rolls), f"{ex_type} CSE not roll-number-wise: {cse_rolls}"
+            assert ece_rolls == sorted(ece_rolls), f"{ex_type} ECE not roll-number-wise: {ece_rolls}"
+    finally:
+        if created_exam_ids:
+            db.execute(delete(AttendanceRecord).where(AttendanceRecord.exam_id.in_(created_exam_ids)))
+            db.execute(delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(StudentAllocation).where(StudentAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(ExamStudent).where(ExamStudent.exam_id.in_(created_exam_ids)))
+            db.execute(delete(Exam).where(Exam.id.in_(created_exam_ids)))
+        if created_student_ids:
+            db.execute(delete(Student).where(Student.id.in_(created_student_ids)))
+        db.commit()
+        db.close()

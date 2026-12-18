@@ -420,6 +420,28 @@ export default function RootExamsPage() {
   const [wizardRoomMode, setWizardRoomMode] = useState<"auto" | "specific">("auto");
   const [wizardSelectedRoomIds, setWizardSelectedRoomIds] = useState<number[]>([]);
   const [wizardAutoAssignInvig, setWizardAutoAssignInvig] = useState(true);
+  const [wizardMode, setWizardMode] = useState<"single" | "mid_week">("single");
+  const [wizardMidTiming, setWizardMidTiming] = useState<"mid_1_5h" | "std_3h">("mid_1_5h");
+  const [wizardCopyFromExamId, setWizardCopyFromExamId] = useState<number | "">("");
+  const [midWeekDays, setMidWeekDays] = useState<number>(3);
+  const [midWeekReuseSeating, setMidWeekReuseSeating] = useState<boolean>(true);
+  const [midWeekSlots, setMidWeekSlots] = useState<
+    Array<{
+      id: string;
+      date: string;
+      session: "Morning (FN)" | "Afternoon (AN)";
+      enabled: boolean;
+      subjectCode: string;
+      subjectName: string;
+    }>
+  >([]);
+  const [midWeekResults, setMidWeekResults] = useState<Array<{
+    label: string;
+    subjectCode: string;
+    seated: number;
+    rooms: number;
+    reusedSeating: boolean;
+  }> | null>(null);
   const [wizardSlotOccupancy, setWizardSlotOccupancy] = useState<Record<number, number>>({});
   const [wizardSlotLoading, setWizardSlotLoading] = useState(false);
   const [wizardSubmitting, setWizardSubmitting] = useState(false);
@@ -913,6 +935,35 @@ export default function RootExamsPage() {
     }
   };
 
+  const buildMidWeekSlots = (startDateStr: string, days: number) => {
+    const base = startDateStr ? new Date(`${startDateStr}T00:00:00`) : new Date();
+    const safeDays = Math.min(6, Math.max(1, days));
+    const rows: Array<{
+      id: string;
+      date: string;
+      session: "Morning (FN)" | "Afternoon (AN)";
+      enabled: boolean;
+      subjectCode: string;
+      subjectName: string;
+    }> = [];
+    for (let i = 0; i < safeDays; i++) {
+      const d = new Date(base);
+      d.setDate(base.getDate() + i);
+      const iso = d.toISOString().slice(0, 10);
+      for (const sess of ["Morning (FN)", "Afternoon (AN)"] as const) {
+        rows.push({
+          id: `${iso}-${sess}`,
+          date: iso,
+          session: sess,
+          enabled: true,
+          subjectCode: "",
+          subjectName: "",
+        });
+      }
+    }
+    return rows;
+  };
+
   const openWizardModal = async () => {
     const initialDate = new Date().toISOString().slice(0, 10);
     const initialBranches = [...availableBranches];
@@ -923,6 +974,13 @@ export default function RootExamsPage() {
     setWizardDate(initialDate);
     setWizardSession("Morning (FN)");
     setWizardSubdivision("MID_1");
+    setWizardMode("single");
+    setWizardMidTiming("mid_1_5h");
+    setWizardCopyFromExamId("");
+    setMidWeekDays(3);
+    setMidWeekReuseSeating(true);
+    setMidWeekSlots(buildMidWeekSlots(initialDate, 3));
+    setMidWeekResults(null);
     setWizardSemester(5);
     setWizardBranches(initialBranches);
     setWizardPaperMode("single");
@@ -964,10 +1022,161 @@ export default function RootExamsPage() {
     e.preventDefault();
     setWizardError("");
 
+    const useMidTiming =
+      wizardMode === "mid_week"
+        ? wizardMidTiming === "mid_1_5h"
+        : wizardSubdivision !== "REGULAR" &&
+          wizardSubdivision !== "SUPPLEMENTARY" &&
+          wizardMidTiming === "mid_1_5h";
+
+    if (wizardMode === "mid_week") {
+      if (wizardBranches.length === 0) {
+        setWizardError("Please select at least one branch for the Mid Week schedule.");
+        return;
+      }
+      const activeSlots = midWeekSlots.filter((s) => s.enabled);
+      if (activeSlots.length === 0) {
+        setWizardError("Enable at least one FN/AN slot in the Mid Week timetable.");
+        return;
+      }
+      for (const sl of activeSlots) {
+        if (!sl.subjectCode.trim() || !sl.subjectName.trim()) {
+          setWizardError(
+            `Enter both Subject Code and Subject Name for ${sl.date} (${sl.session === "Morning (FN)" ? "FN" : "AN"}).`
+          );
+          return;
+        }
+      }
+      if (wizardRoomMode === "specific" && wizardSelectedRoomIds.length === 0) {
+        setWizardError("Please select at least one examination hall.");
+        return;
+      }
+      if (wizardRoomMode === "auto" && rooms.length === 0) {
+        setWizardError("No rooms are configured in the system. Add rooms first.");
+        return;
+      }
+
+      setWizardSubmitting(true);
+      try {
+        const seriesSubdiv: "MID_1" | "MID_2" =
+          wizardSubdivision === "MID_2" ? "MID_2" : "MID_1";
+        let anchorExamIds: number[] | undefined = undefined;
+        const summaryRows: Array<{
+          label: string;
+          subjectCode: string;
+          seated: number;
+          rooms: number;
+          reusedSeating: boolean;
+        }> = [];
+
+        for (let idx = 0; idx < activeSlots.length; idx++) {
+          const sl = activeSlots[idx];
+          const sTime =
+            sl.session === "Morning (FN)"
+              ? useMidTiming
+                ? "09:30 AM"
+                : "10:00 AM"
+              : "02:00 PM";
+          const eTime =
+            sl.session === "Morning (FN)"
+              ? useMidTiming
+                ? "11:00 AM"
+                : "01:00 PM"
+              : useMidTiming
+                ? "03:30 PM"
+                : "05:00 PM";
+
+          const created = await api.exams.create({
+            subject_code: sl.subjectCode.trim().toUpperCase(),
+            subject_name: sl.subjectName.trim(),
+            exam_date: sl.date,
+            start_time: sTime,
+            end_time: eTime,
+            session: sl.session,
+            semester: Number(wizardSemester),
+            academic_year: "2026-2027",
+            status: "SCHEDULED",
+            exam_type: "MID",
+            exam_subdivision: seriesSubdiv,
+            department_codes: wizardBranches,
+          });
+
+          const shouldReuse = Boolean(midWeekReuseSeating && anchorExamIds && anchorExamIds.length > 0);
+          let roomIdsToUse: number[] | undefined = undefined;
+          if (!shouldReuse) {
+            if (wizardRoomMode === "specific") {
+              roomIdsToUse = wizardSelectedRoomIds;
+            } else {
+              let slotOcc: Record<number, number> = {};
+              try {
+                const summary = await api.allocation.getSummary(undefined, {
+                  exam_date: sl.date,
+                  session: sl.session,
+                });
+                slotOcc = summary.room_occupancy || {};
+              } catch {
+                slotOcc = {};
+              }
+              roomIdsToUse = computeAutoPickedRoomIds(
+                rooms,
+                slotOcc,
+                "MID",
+                created.enrolled_students_count || 0
+              );
+            }
+          }
+
+          const launchRes = await api.exams.launch({
+            exam_id: created.id,
+            department_codes: wizardBranches,
+            room_ids: roomIdsToUse,
+            exam_type: "MID",
+            exam_subdivision: seriesSubdiv,
+            auto_assign_invigilators: wizardAutoAssignInvig,
+            copy_seating_from_exam_ids: shouldReuse ? anchorExamIds : undefined,
+          });
+
+          if (idx === 0) {
+            anchorExamIds = [created.id];
+          }
+          summaryRows.push({
+            label: `${sl.date} (${sl.session === "Morning (FN)" ? "FN" : "AN"})`,
+            subjectCode: created.subject_code,
+            seated: launchRes.total_students_allocated,
+            rooms: launchRes.rooms_utilized,
+            reusedSeating: shouldReuse,
+          });
+        }
+
+        setMidWeekResults(summaryRows);
+        await loadExams();
+      } catch (err: unknown) {
+        await loadExams();
+        setWizardError(
+          err instanceof Error ? err.message : "Mid Week batch scheduling failed."
+        );
+      } finally {
+        setWizardSubmitting(false);
+      }
+      return;
+    }
+
     const wizardExamType: "MID" | "SEM" =
       wizardSubdivision === "REGULAR" || wizardSubdivision === "SUPPLEMENTARY" ? "SEM" : "MID";
-    const startTime = wizardSession === "Morning (FN)" ? "10:00 AM" : "02:00 PM";
-    const endTime = wizardSession === "Morning (FN)" ? "01:00 PM" : "05:00 PM";
+    const startTime =
+      wizardSession === "Morning (FN)"
+        ? useMidTiming
+          ? "09:30 AM"
+          : "10:00 AM"
+        : "02:00 PM";
+    const endTime =
+      wizardSession === "Morning (FN)"
+        ? useMidTiming
+          ? "11:00 AM"
+          : "01:00 PM"
+        : useMidTiming
+          ? "03:30 PM"
+          : "05:00 PM";
     const parsedSupplyRolls =
       wizardSubdivision === "SUPPLEMENTARY" ? expandRollTokens(wizardSupplyRollsText) : [];
 
@@ -1050,12 +1259,20 @@ export default function RootExamsPage() {
         }
       }
 
+      const copySourceIds =
+        wizardExamType === "MID" && wizardCopyFromExamId
+          ? [Number(wizardCopyFromExamId)]
+          : undefined;
+
       const totalEnrolled = createdExams.reduce(
         (sum, ex) => sum + (ex.enrolled_students_count || 0),
         0
       );
-      const roomIdsToUse =
-        wizardRoomMode === "specific"
+      const roomIdsToUse = copySourceIds
+        ? wizardRoomMode === "specific"
+          ? wizardSelectedRoomIds
+          : undefined
+        : wizardRoomMode === "specific"
           ? wizardSelectedRoomIds
           : computeAutoPickedRoomIds(rooms, wizardSlotOccupancy, wizardExamType, totalEnrolled);
 
@@ -1068,6 +1285,7 @@ export default function RootExamsPage() {
               exam_type: wizardExamType,
               exam_subdivision: wizardSubdivision,
               auto_assign_invigilators: wizardAutoAssignInvig,
+              copy_seating_from_exam_ids: copySourceIds,
             }
           : {
               exam_ids: createdExams.map((ex) => ex.id),
@@ -1075,6 +1293,7 @@ export default function RootExamsPage() {
               exam_type: wizardExamType,
               exam_subdivision: wizardSubdivision,
               auto_assign_invigilators: wizardAutoAssignInvig,
+              copy_seating_from_exam_ids: copySourceIds,
             }
       );
 
@@ -1341,7 +1560,7 @@ export default function RootExamsPage() {
                     <span>Launch &amp; Allocate</span>
                   </button>
                 )}
-                <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 flex-wrap w-full sm:w-auto">
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto min-w-0">
                   <button
                     type="button"
                     onClick={() => void openRosterModal(exam)}
@@ -2626,6 +2845,7 @@ export default function RootExamsPage() {
                   onClick={() => {
                     setIsWizardOpen(false);
                     setWizardResult(null);
+                    setMidWeekResults(null);
                   }}
                   aria-label="Close modal"
                   className="p-1 rounded-xl text-slate-500 hover:text-slate-600 hover:bg-slate-100 shrink-0"
@@ -2634,7 +2854,114 @@ export default function RootExamsPage() {
                 </button>
               </div>
 
-              {wizardResult ? (
+              {!wizardResult && !midWeekResults && (
+                <div className="px-6 pt-3 sm:px-7 shrink-0">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWizardMode("single");
+                        setWizardError("");
+                      }}
+                      className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg font-semibold transition whitespace-nowrap ${
+                        wizardMode === "single"
+                          ? "bg-white text-slate-900 shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      Single Slot
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWizardMode("mid_week");
+                        if (wizardSubdivision === "REGULAR" || wizardSubdivision === "SUPPLEMENTARY") {
+                          setWizardSubdivision("MID_1");
+                        }
+                        if (midWeekSlots.length === 0) {
+                          setMidWeekSlots(buildMidWeekSlots(wizardDate, midWeekDays));
+                        }
+                        setWizardError("");
+                      }}
+                      className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg font-semibold transition whitespace-nowrap ${
+                        wizardMode === "mid_week"
+                          ? "bg-white text-amber-700 shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      Mid Week Planner (1-Click)
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {midWeekResults ? (
+                <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-4">
+                  <div className="p-5 rounded-2xl bg-emerald-50/35 border border-emerald-200 space-y-4 animate-in fade-in">
+                    <div className="flex items-start gap-3">
+                      <div className="h-10 w-10 rounded-2xl bg-emerald-50 flex items-center justify-center text-emerald-700 shrink-0">
+                        <CheckCircle2 className="h-6 w-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-emerald-700 text-sm">
+                          Mid Week Scheduled &amp; Allocated ({midWeekResults.length} Slots)!
+                        </h4>
+                        <p className="text-xs text-emerald-700/90 mt-0.5">
+                          All enabled Mid exam slots have been created, seated, and assigned invigilators.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-white border border-emerald-200 divide-y divide-slate-100 text-xs">
+                      {midWeekResults.map((row, i) => (
+                        <div key={i} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-mono font-bold text-amber-700 mr-2">{row.subjectCode}</span>
+                            <span className="text-slate-600">{row.label}</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 text-[11px]">
+                            {row.reusedSeating && (
+                              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">
+                                Same Seats
+                              </span>
+                            )}
+                            <span className="font-mono font-semibold text-slate-900">
+                              {row.seated} seated · {row.rooms} hall(s)
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href="/root/allocation"
+                          className="apple-btn-secondary px-3 py-2 text-xs font-semibold whitespace-nowrap"
+                        >
+                          Seating Matrix →
+                        </Link>
+                        <Link
+                          href="/root/reports"
+                          className="apple-btn-secondary px-3 py-2 text-xs font-semibold whitespace-nowrap"
+                        >
+                          Reports &amp; Slips →
+                        </Link>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsWizardOpen(false);
+                          setMidWeekResults(null);
+                        }}
+                        className="apple-btn-primary px-5 py-2 text-xs font-semibold whitespace-nowrap"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : wizardResult ? (
                 <div className="flex-1 overflow-y-auto px-6 py-4 sm:px-7 space-y-4">
                   {wizardError && (
                     <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
@@ -2768,86 +3095,249 @@ export default function RootExamsPage() {
                       </div>
                     )}
 
-                    {/* Date, Session, Subdivision, Semester */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1.5">Exam Date</label>
-                        <input
-                          type="date"
-                          required
-                          value={wizardDate}
-                          onChange={(e) => {
-                            const nextDate = e.target.value;
-                            setWizardDate(nextDate);
-                            void refreshWizardSlotOccupancy(nextDate, wizardSession);
-                          }}
-                          className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1.5">Session</label>
-                        <div className="grid grid-cols-2 gap-1.5 h-10">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setWizardSession("Morning (FN)");
-                              void refreshWizardSlotOccupancy(wizardDate, "Morning (FN)");
-                            }}
-                            className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
-                              wizardSession === "Morning (FN)"
-                                ? "bg-slate-100 text-amber-700 border-slate-300"
-                                : "bg-white text-slate-600 border-slate-200"
-                            }`}
-                          >
-                            <Sun className="h-3 w-3 shrink-0" />
-                            <span>FN</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setWizardSession("Afternoon (AN)");
-                              void refreshWizardSlotOccupancy(wizardDate, "Afternoon (AN)");
-                            }}
-                            className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
-                              wizardSession === "Afternoon (AN)"
-                                ? "bg-violet-50 text-violet-700 border-violet-200"
-                                : "bg-white text-slate-600 border-slate-200"
-                            }`}
-                          >
-                            <Sunset className="h-3 w-3 shrink-0" />
-                            <span>AN</span>
-                          </button>
+                    {wizardMode === "mid_week" ? (
+                      <>
+                        {/* Mid Series, Semester, Start Date, Days, Timing */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Mid Series</label>
+                            <select
+                              value={wizardSubdivision === "MID_2" ? "MID_2" : "MID_1"}
+                              onChange={(e) => setWizardSubdivision(e.target.value as "MID_1" | "MID_2")}
+                              className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#D4B483]"
+                            >
+                              <option value="MID_1">MID_1 (48/room)</option>
+                              <option value="MID_2">MID_2 (48/room)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Semester</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={8}
+                              value={wizardSemester}
+                              onChange={(e) => setWizardSemester(Number(e.target.value))}
+                              className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#D4B483]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Start Date</label>
+                            <input
+                              type="date"
+                              required
+                              value={wizardDate}
+                              onChange={(e) => {
+                                const nextDate = e.target.value;
+                                setWizardDate(nextDate);
+                                setMidWeekSlots(buildMidWeekSlots(nextDate, midWeekDays));
+                              }}
+                              className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#D4B483]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Exam Days</label>
+                            <select
+                              value={midWeekDays}
+                              onChange={(e) => {
+                                const d = Number(e.target.value);
+                                setMidWeekDays(d);
+                                setMidWeekSlots(buildMidWeekSlots(wizardDate, d));
+                              }}
+                              className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#D4B483]"
+                            >
+                              {[1, 2, 3, 4, 5, 6].map((d) => (
+                                <option key={d} value={d}>
+                                  {d} Day{d > 1 ? "s" : ""} ({d * 2} slots)
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1.5">Exam Subdivision</label>
-                        <select
-                          value={wizardSubdivision}
-                          onChange={(e) =>
-                            setWizardSubdivision(
-                              e.target.value as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY"
-                            )
-                          }
-                          className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#D4B483]"
-                        >
-                          <option value="MID_1">MID_1 (48/room)</option>
-                          <option value="MID_2">MID_2 (48/room)</option>
-                          <option value="REGULAR">REGULAR (24/room)</option>
-                          <option value="SUPPLEMENTARY">SUPPLEMENTARY (24/room)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-600 mb-1.5">Semester</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={8}
-                          value={wizardSemester}
-                          onChange={(e) => setWizardSemester(Number(e.target.value))}
-                          className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
-                        />
-                      </div>
-                    </div>
+
+                        {/* Mid Timing & Sticky Seating Options */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="p-3 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-700">Slot Timing</span>
+                            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setWizardMidTiming("mid_1_5h")}
+                                className={`px-2.5 py-1 rounded-lg font-semibold ${
+                                  wizardMidTiming === "mid_1_5h"
+                                    ? "bg-white text-amber-700 shadow-xs"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                1.5h Mid
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setWizardMidTiming("std_3h")}
+                                className={`px-2.5 py-1 rounded-lg font-semibold ${
+                                  wizardMidTiming === "std_3h"
+                                    ? "bg-white text-slate-900 shadow-xs"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                3h Standard
+                              </button>
+                            </div>
+                          </div>
+                          <label className="p-3 rounded-2xl bg-amber-50/50 border border-amber-200 flex items-center justify-between gap-2 cursor-pointer">
+                            <div className="min-w-0">
+                              <span className="font-bold text-slate-900 block">Keep Same Seats All Week</span>
+                              <span className="text-[11px] text-slate-600">
+                                Reuse Day 1 room &amp; bench layout for all slots
+                              </span>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={midWeekReuseSeating}
+                              onChange={(e) => setMidWeekReuseSeating(e.target.checked)}
+                              className="h-4 w-4 rounded border-slate-300 shrink-0"
+                            />
+                          </label>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {/* Date, Session, Subdivision, Semester */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Exam Date</label>
+                            <input
+                              type="date"
+                              required
+                              value={wizardDate}
+                              onChange={(e) => {
+                                const nextDate = e.target.value;
+                                setWizardDate(nextDate);
+                                void refreshWizardSlotOccupancy(nextDate, wizardSession);
+                              }}
+                              className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Session</label>
+                            <div className="grid grid-cols-2 gap-1.5 h-10">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setWizardSession("Morning (FN)");
+                                  void refreshWizardSlotOccupancy(wizardDate, "Morning (FN)");
+                                }}
+                                className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                                  wizardSession === "Morning (FN)"
+                                    ? "bg-slate-100 text-amber-700 border-slate-300"
+                                    : "bg-white text-slate-600 border-slate-200"
+                                }`}
+                              >
+                                <Sun className="h-3 w-3 shrink-0" />
+                                <span>FN</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setWizardSession("Afternoon (AN)");
+                                  void refreshWizardSlotOccupancy(wizardDate, "Afternoon (AN)");
+                                }}
+                                className={`h-full px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                                  wizardSession === "Afternoon (AN)"
+                                    ? "bg-violet-50 text-violet-700 border-violet-200"
+                                    : "bg-white text-slate-600 border-slate-200"
+                                }`}
+                              >
+                                <Sunset className="h-3 w-3 shrink-0" />
+                                <span>AN</span>
+                              </button>
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Exam Subdivision</label>
+                            <select
+                              value={wizardSubdivision}
+                              onChange={(e) =>
+                                setWizardSubdivision(
+                                  e.target.value as "MID_1" | "MID_2" | "REGULAR" | "SUPPLEMENTARY"
+                                )
+                              }
+                              className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#D4B483]"
+                            >
+                              <option value="MID_1">MID_1 (48/room)</option>
+                              <option value="MID_2">MID_2 (48/room)</option>
+                              <option value="REGULAR">REGULAR (24/room)</option>
+                              <option value="SUPPLEMENTARY">SUPPLEMENTARY (24/room)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-600 mb-1.5">Semester</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={8}
+                              value={wizardSemester}
+                              onChange={(e) => setWizardSemester(Number(e.target.value))}
+                              className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {wizardExamType === "MID" && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="p-3 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-700">Mid Timing</span>
+                              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setWizardMidTiming("mid_1_5h")}
+                                  className={`px-2.5 py-1 rounded-lg font-semibold ${
+                                    wizardMidTiming === "mid_1_5h"
+                                      ? "bg-white text-amber-700 shadow-xs"
+                                      : "text-slate-600"
+                                  }`}
+                                >
+                                  1.5h (09:30 / 02:00)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setWizardMidTiming("std_3h")}
+                                  className={`px-2.5 py-1 rounded-lg font-semibold ${
+                                    wizardMidTiming === "std_3h"
+                                      ? "bg-white text-slate-900 shadow-xs"
+                                      : "text-slate-600"
+                                  }`}
+                                >
+                                  3h Standard
+                                </button>
+                              </div>
+                            </div>
+                            <div className="p-3 rounded-2xl bg-white border border-slate-200 space-y-1">
+                              <label className="block font-semibold text-slate-700">
+                                Reuse Seating From (Optional)
+                              </label>
+                              <select
+                                value={wizardCopyFromExamId}
+                                onChange={(e) =>
+                                  setWizardCopyFromExamId(e.target.value ? Number(e.target.value) : "")
+                                }
+                                className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-900 focus:outline-none focus:border-[#D4B483]"
+                              >
+                                <option value="">Fresh auto seating (default)</option>
+                                {exams
+                                  .filter((ex) => ex.status === "ACTIVE" && ex.exam_type === "MID")
+                                  .slice(0, 20)
+                                  .map((ex) => (
+                                    <option key={ex.id} value={ex.id}>
+                                      {ex.subject_code} · {ex.exam_date} ({ex.session === "Afternoon (AN)" ? "AN" : "FN"})
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
 
                     {/* Branches Multi-Select Checkboxes */}
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2">
@@ -2896,8 +3386,83 @@ export default function RootExamsPage() {
                       </div>
                     </div>
 
-                    {/* Subject Entry (Single Exam or Branch-Mapped Papers) */}
-                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-3">
+                    {wizardMode === "mid_week" ? (
+                      <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900">Mid Week Timetable Slots</span>
+                          <span className="text-[11px] text-slate-500">
+                            {midWeekSlots.filter((s) => s.enabled).length} of {midWeekSlots.length} enabled
+                          </span>
+                        </div>
+                        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                          {midWeekSlots.map((sl) => (
+                            <div
+                              key={sl.id}
+                              className={`grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded-xl border ${
+                                sl.enabled ? "bg-white border-slate-200" : "bg-slate-50 border-slate-100 opacity-60"
+                              }`}
+                            >
+                              <label className="sm:col-span-4 flex items-center gap-2 cursor-pointer min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={sl.enabled}
+                                  onChange={(e) =>
+                                    setMidWeekSlots((prev) =>
+                                      prev.map((row) =>
+                                        row.id === sl.id ? { ...row, enabled: e.target.checked } : row
+                                      )
+                                    )
+                                  }
+                                  className="rounded border-slate-300 shrink-0"
+                                />
+                                <span className="font-mono text-[11px] font-semibold text-slate-800 truncate">
+                                  {sl.date}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                    sl.session === "Morning (FN)"
+                                      ? "bg-amber-50 text-amber-700"
+                                      : "bg-violet-50 text-violet-700"
+                                  }`}
+                                >
+                                  {sl.session === "Morning (FN)" ? "FN" : "AN"}
+                                </span>
+                              </label>
+                              <input
+                                type="text"
+                                disabled={!sl.enabled}
+                                placeholder="Code (e.g. CS501)"
+                                value={sl.subjectCode}
+                                onChange={(e) =>
+                                  setMidWeekSlots((prev) =>
+                                    prev.map((row) =>
+                                      row.id === sl.id ? { ...row, subjectCode: e.target.value } : row
+                                    )
+                                  )
+                                }
+                                className="sm:col-span-3 h-8 px-2 rounded-lg border border-slate-200 bg-white uppercase text-[11px] focus:outline-none focus:border-[#D4B483]"
+                              />
+                              <input
+                                type="text"
+                                disabled={!sl.enabled}
+                                placeholder="Subject Name"
+                                value={sl.subjectName}
+                                onChange={(e) =>
+                                  setMidWeekSlots((prev) =>
+                                    prev.map((row) =>
+                                      row.id === sl.id ? { ...row, subjectName: e.target.value } : row
+                                    )
+                                  )
+                                }
+                                className="sm:col-span-5 h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px] focus:outline-none focus:border-[#D4B483]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      /* Subject Entry (Single Exam or Branch-Mapped Papers) */
+                      <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-bold text-slate-900">Subject Details</span>
                         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-[11px]">
@@ -3020,6 +3585,7 @@ export default function RootExamsPage() {
                         </div>
                       )}
                     </div>
+                    )}
 
                     {/* Room Mode */}
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5">
