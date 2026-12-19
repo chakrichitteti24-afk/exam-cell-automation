@@ -200,7 +200,7 @@ function SeatSlot({
         onClick={() => onSeatClick(bench, seatPos)}
         onKeyDown={(e) => onKeyDown(e, bench, seatPos)}
         className={cn(
-          "p-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[9px] text-slate-500 font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1.5 print:text-[8px]",
+          "p-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[9px] text-slate-500 font-mono min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] print:bg-white print:border-slate-300 print:text-slate-400 print:min-h-0 print:py-1 print:text-[7.5px]",
           allowManualOverride && swapHasSource && "cursor-pointer hover:border-[#D4B483] hover:text-amber-700",
           isRecentlyUpdated && "ring-2 ring-[#86EFAC] border-[#86EFAC] print:ring-0"
         )}
@@ -220,7 +220,7 @@ function SeatSlot({
       onClick={() => onSeatClick(bench, seatPos, student, partner)}
       onKeyDown={(e) => onKeyDown(e, bench, seatPos, student, partner)}
       className={cn(
-        "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-white print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:p-1 print:scale-100",
+        "p-1.5 rounded-lg border transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02] hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[64px] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B483] focus-visible:ring-offset-1 focus-visible:ring-offset-white print:bg-white print:border-slate-400 print:text-slate-900 print:shadow-none print:min-h-0 print:px-1 print:py-0.5 print:leading-tight print:scale-100",
         theme.bg,
         theme.border,
         isHighlighted && "ring-2 ring-[#D4B483] bg-amber-50 print:ring-0 print:bg-white",
@@ -231,18 +231,18 @@ function SeatSlot({
       title={`${student.studentName} (${student.studentRoll}) - ${student.departmentCode}`}
     >
       <div className="flex items-center justify-between gap-1">
-        <span className="text-[9px] font-mono text-slate-600 shrink-0 print:text-slate-700 print:font-bold">
+        <span className="text-[9px] font-mono text-slate-600 shrink-0 print:text-slate-700 print:font-bold print:text-[7.5px]">
           Seat {seatPos}
         </span>
-        <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300", theme.badge)}>
+        <span className={cn("text-[8px] font-bold px-1 rounded shrink-0 whitespace-nowrap print:bg-slate-100 print:text-slate-900 print:border print:border-slate-300 print:text-[7px] print:px-0.5", theme.badge)}>
           {student.departmentCode}
         </span>
       </div>
-      <div className="font-mono font-bold text-[11px] truncate text-slate-900 mt-0.5 print:text-slate-900 print:font-black print:text-[10px]">
+      <div className="font-mono font-bold text-[11px] truncate text-slate-900 mt-0.5 print:text-slate-900 print:font-black print:text-[9px] print:mt-0 print:leading-tight">
         {student.studentRoll}
       </div>
-      <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
-        <span className="truncate text-slate-600 flex-1 print:text-slate-700 print:font-semibold print:text-[8px]" title={student.studentName}>
+      <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5 print:mt-0">
+        <span className="truncate text-slate-600 flex-1 print:text-slate-700 print:font-semibold print:text-[7px] print:leading-tight" title={student.studentName}>
           {student.studentName.split(" ")[0]}
         </span>
         <button
@@ -305,7 +305,7 @@ const BenchRow = React.memo(function BenchRow({
     <div className="relative cv-auto">
       {/* Row Grid Container */}
       <div
-        className="grid grid-cols-1 sm:grid-cols-2 md:[grid-template-columns:repeat(var(--bench-cols),minmax(0,1fr))] print:[grid-template-columns:repeat(var(--bench-cols),minmax(0,1fr))] gap-3 md:gap-4 print:gap-1.5"
+        className="grid grid-cols-1 sm:grid-cols-2 md:[grid-template-columns:repeat(var(--bench-cols),minmax(0,1fr))] print:[grid-template-columns:repeat(var(--bench-cols),minmax(0,1fr))] gap-3 md:gap-4 print:gap-1"
         style={{ "--bench-cols": gridCols } as React.CSSProperties}
       >
         {items.map(({ bench, filter }) => {
@@ -316,17 +316,17 @@ const BenchRow = React.memo(function BenchRow({
             <div
               key={bench.benchNumber}
               className={cn(
-                "rounded-2xl md:rounded-xl bg-white/90 md:bg-white border border-slate-200 p-3 md:p-2 shadow-xs md:shadow-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-slate-300 flex flex-col justify-between min-h-[96px] md:min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded-md print:break-inside-avoid",
+                "rounded-2xl md:rounded-xl bg-white/90 md:bg-white border border-slate-200 p-3 md:p-2 shadow-xs md:shadow-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-slate-300 flex flex-col justify-between min-h-[96px] md:min-h-[92px] print:bg-white print:border-slate-400 print:p-1 print:min-h-0 print:shadow-none print:rounded print:break-inside-avoid",
                 (filter.isSeat1Highlight || filter.isSeat2Highlight) &&
                   "border-[#D4B483] ring-1 ring-[#D4B483]/60 print:ring-0 print:border-slate-400"
               )}
             >
               {/* Bench Header */}
-              <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 text-[10px] print:border-slate-300 print:pb-0.5">
+              <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 text-[10px] print:border-slate-300 print:pb-0.5 print:text-[8.5px] print:leading-none">
                 <span className="font-mono font-bold text-slate-600 print:text-slate-900">
                   Bench {bench.benchNumber}
                 </span>
-                <span className="text-[9px] text-slate-500 print:text-slate-600 font-semibold">
+                <span className="text-[9px] text-slate-500 print:text-slate-600 font-semibold print:text-[7.5px]">
                   Row {rowNumber}
                 </span>
               </div>
@@ -353,12 +353,12 @@ const BenchRow = React.memo(function BenchRow({
                 {bench.isSemSingleSeater || isSemExam ? (
                   <div
                     aria-label={`Bench ${bench.benchNumber} Seat B - Buffer Locked`}
-                    className="p-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1.5"
+                    className="p-1.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center min-h-[64px] print:bg-slate-50 print:border-slate-300 print:text-slate-500 print:min-h-0 print:py-1 print:px-0.5 print:leading-tight"
                   >
-                    <span className="text-[9px] font-mono font-semibold text-slate-500 print:text-slate-600 print:text-[8px]">
+                    <span className="text-[9px] font-mono font-semibold text-slate-500 print:text-slate-600 print:text-[7.5px]">
                       Seat B
                     </span>
-                    <span className="text-[8px] text-slate-500 print:text-slate-400 print:text-[7.5px]">
+                    <span className="text-[8px] text-slate-500 print:text-slate-400 print:text-[7px]">
                       Buffer Locked
                     </span>
                   </div>
@@ -841,52 +841,52 @@ function RoomSeatingGridInner({
   return (
     <div
       className={cn(
-        "space-y-5 text-slate-900",
+        "space-y-5 text-slate-900 print-room-sheet print:space-y-1.5",
         isFullscreen && "fixed inset-0 z-50 bg-white p-4 sm:p-8 overflow-y-auto"
       )}
     >
       {/* ── Official Print Header ── */}
-      <div className="hidden print:block pb-3 mb-4 border-b-2 border-slate-900 text-center text-slate-900 space-y-1">
-        <div className="flex items-center justify-between pb-1 border-b border-slate-300 text-[10px] font-mono text-slate-600">
+      <div className="hidden print:block pb-1.5 mb-1.5 border-b-2 border-slate-900 text-center text-slate-900 space-y-0.5">
+        <div className="flex items-center justify-between pb-0.5 border-b border-slate-300 text-[8.5px] font-mono text-slate-600">
           <span>GKCE EXAM CELL • 2D BENCH ALLOCATION DISPATCH</span>
           <span>DATE GENERATED: {new Date().toLocaleDateString("en-GB")}</span>
         </div>
-        <h1 className="text-xl font-black uppercase tracking-wide text-slate-900 pt-1">
+        <h1 className="text-base font-black uppercase tracking-wide text-slate-900 leading-tight pt-0.5">
           Gokula Krishna College of Engineering
         </h1>
-        <p className="text-[11px] font-semibold text-slate-700">
-          (Approved by AICTE, New Delhi &amp; Affiliated to JNTUA, Ananthapuramu)
+        <p className="text-[9.5px] font-semibold text-slate-700 leading-tight">
+          (Approved by AICTE, New Delhi &amp; Affiliated to JNTUA, Ananthapuramu) · OFFICE OF THE CONTROLLER OF EXAMINATIONS
         </p>
-        <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-          OFFICE OF THE CONTROLLER OF EXAMINATIONS
-        </p>
-        <div className="inline-block px-3 py-0.5 bg-slate-100 border border-slate-400 rounded text-xs font-extrabold uppercase text-slate-900 mt-1">
+        <div className="inline-block px-2.5 py-0.5 bg-slate-100 border border-slate-400 rounded text-[9.5px] font-extrabold uppercase text-slate-900">
           {isSemExam
             ? `Semester Examination 2D Seating Chart (${matrix.examSubdivision || "REGULAR"} • Single-Seater Policy)`
             : `Mid-Term Examination 2D Seating Chart (${matrix.examSubdivision || "MID_2"} • Dual-Seater Cross-Branch Pairing)`}
         </div>
-        <div className="grid grid-cols-4 gap-2 text-[11px] text-slate-800 pt-2 font-mono border-t border-slate-200 mt-2 text-left">
+        <div className="grid grid-cols-4 gap-2 text-[9.5px] text-slate-800 pt-1 font-mono border-t border-slate-200 mt-1 text-left">
           <div>
-            <span className="font-bold text-slate-600 block text-[9.5px]">EXAM HALL:</span>
+            <span className="font-bold text-slate-600 block text-[8px]">EXAM HALL:</span>
             <strong>Room {matrix.roomNumber} ({matrix.block && matrix.block.length <= 2 ? `Block ${matrix.block}` : matrix.block})</strong>
           </div>
           <div>
-            <span className="font-bold text-slate-600 block text-[9.5px]">ALLOCATION:</span>
-            <strong>{matrix.allocatedCount} / {maxCapacity} Seated</strong>
+            <span className="font-bold text-slate-600 block text-[8px]">ALLOCATION:</span>
+            <strong>
+              {totalOccupied} / {maxCapacity} Seated
+              {isSemExam ? ` (+${totalBenches} Buffer)` : ""}
+            </strong>
           </div>
           <div>
-            <span className="font-bold text-slate-600 block text-[9.5px]">HALL SUPERVISOR:</span>
+            <span className="font-bold text-slate-600 block text-[8px]">HALL SUPERVISOR:</span>
             <strong>{invigilatorName || "Faculty Invigilator"}</strong>
           </div>
           <div className="text-right">
-            <span className="font-bold text-slate-600 block text-[9.5px]">HALL STRUCTURE:</span>
+            <span className="font-bold text-slate-600 block text-[8px]">HALL STRUCTURE:</span>
             <strong>{totalBenches} Benches · {gridCols}×{gridRowCount} Grid</strong>
           </div>
         </div>
-        {(subjectCode || subjectName || examDate) && (
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-700 pt-1 border-t border-slate-200">
-            {subjectCode && <span><strong>Subject:</strong> {subjectCode} {subjectName ? `- ${subjectName}` : ""}</span>}
-            {examDate && <span><strong>Exam Date:</strong> {examDate} {sessionTime ? `(${sessionTime})` : ""}</span>}
+        {(subjectCode || subjectName || examDate || sessionTime) && (
+          <div className="flex items-center justify-between text-[9px] font-mono text-slate-700 pt-0.5 border-t border-slate-200">
+            <span>{subjectCode ? <><strong>Subject:</strong> {subjectCode}{subjectName ? ` - ${subjectName}` : ""}</> : ""}</span>
+            <span>{examDate || sessionTime ? <><strong>Exam:</strong> {examDate || ""}{sessionTime ? ` (${sessionTime})` : ""}</> : ""}</span>
           </div>
         )}
       </div>
@@ -1092,30 +1092,30 @@ function RoomSeatingGridInner({
       </div>
 
       {/* ── 2D Visual Seating Grid (BookMyShow Style) ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 shadow-lg space-y-6 print:bg-white print:border-none print:p-0 print:space-y-2.5 print:shadow-none">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 shadow-lg space-y-6 print:bg-white print:border-none print:p-0 print:space-y-1.5 print:shadow-none">
         {/* Front Blackboard / Invigilator Supervision Desk Header */}
-        <div className="relative py-3 px-6 rounded-xl bg-slate-100 border border-slate-300 text-center shadow-2xs print:bg-slate-100 print:border-slate-400 print:py-2 print:shadow-none">
+        <div className="relative py-3 px-6 rounded-xl bg-slate-100 border border-slate-300 text-center shadow-2xs print:bg-slate-100 print:border-slate-400 print:py-1 print:px-3 print:rounded print:shadow-none">
           <div className="flex items-center justify-center gap-3">
             <div className="h-0.5 w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#D4B483]/60 print:hidden" />
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-[#D4B483] print:hidden" />
-              <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-700 print:text-slate-900">
+              <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-700 print:text-slate-900 print:text-[10px]">
                 FRONT • BLACKBOARD &amp; INVIGILATOR DESK
               </span>
             </div>
             <div className="h-0.5 w-12 sm:w-20 bg-gradient-to-l from-transparent to-[#D4B483]/60 print:hidden" />
           </div>
-          <p className="text-[10px] text-slate-600 mt-0.5 print:text-slate-600">
+          <p className="text-[10px] text-slate-600 mt-0.5 print:text-slate-600 print:text-[8.5px] print:mt-0">
             Benches 1–{totalBenches} · {gridCols} Cols × {gridRowCount} Rows
           </p>
         </div>
 
         {/* Dynamic Columns × Rows Grid Container */}
         <div className="overflow-x-auto pb-2 print:overflow-visible print:pb-0">
-          <div className="md:min-w-[800px] space-y-3 print:min-w-0 print:w-full print:space-y-1.5">
+          <div className="md:min-w-[800px] space-y-3 print:min-w-0 print:w-full print:space-y-1">
             {/* Column Labels */}
             <div
-              className="hidden md:grid print:grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-slate-600 uppercase tracking-wider print:text-slate-800 print:gap-1.5 print:text-[9.5px]"
+              className="hidden md:grid print:grid gap-4 px-2 text-center text-[11px] font-mono font-bold text-slate-600 uppercase tracking-wider print:text-slate-800 print:gap-1 print:text-[8.5px] print:leading-none"
               style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
             >
               {Array.from({ length: gridCols }, (_, idx) => (
@@ -1159,20 +1159,20 @@ function RoomSeatingGridInner({
         </div>
 
         {/* ── Legend Bar ── */}
-        <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 print:border-slate-300 print:text-slate-800 print:pt-2">
+        <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 print:border-slate-300 print:text-slate-800 print:pt-1 print:gap-2 print:text-[8.5px]">
           <div className="flex flex-wrap items-center gap-3 print:gap-2">
             <span className="font-semibold text-slate-900 print:text-slate-900">Legend:</span>
             {Object.entries(BRANCH_THEMES)
               .filter(([code]) => ["CSE", "ECE", "EEE", "MECH", "CIVIL", "MBA"].includes(code))
               .map(([code, t]) => (
                 <div key={code} className="flex items-center gap-1.5">
-                  <span className={cn("h-2.5 w-2.5 rounded-xs", t.bg, "border", t.border, "print:bg-slate-100 print:border-slate-400")} />
-                  <span className="font-mono text-[11px] text-slate-900 print:text-slate-900">{code}</span>
+                  <span className={cn("h-2.5 w-2.5 rounded-xs", t.bg, "border", t.border, "print:bg-slate-100 print:border-slate-400 print:h-2 print:w-2")} />
+                  <span className="font-mono text-[11px] text-slate-900 print:text-slate-900 print:text-[8.5px]">{code}</span>
                 </div>
               ))}
             <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-slate-50 border border-dashed border-slate-300 print:bg-white print:border-slate-300" />
-              <span className="text-[11px] print:text-slate-700">Empty / Sem Buffer</span>
+              <span className="h-2.5 w-2.5 rounded-xs bg-slate-50 border border-dashed border-slate-300 print:bg-white print:border-slate-300 print:h-2 print:w-2" />
+              <span className="text-[11px] print:text-slate-700 print:text-[8.5px]">Empty / Sem Buffer</span>
             </div>
             <div className="flex items-center gap-1.5 print:hidden">
               <span className="h-2.5 w-2.5 rounded-xs bg-amber-50 border border-[#D4B483]" />
@@ -1180,7 +1180,7 @@ function RoomSeatingGridInner({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[11px] print:text-slate-800">
+          <div className="flex items-center gap-2 font-mono text-[11px] print:text-slate-800 print:text-[8.5px]">
             <span>Total: <strong>{totalOccupied}</strong></span>
             <span>·</span>
             <span className="text-emerald-700 print:text-slate-800">Present: <strong>{presentCount}</strong></span>
@@ -1190,19 +1190,23 @@ function RoomSeatingGridInner({
         </div>
 
         {/* ── Official Print Verification & Signatures Block ── */}
-        <div className="hidden print:block pt-3 border-t-2 border-slate-900 text-slate-900 space-y-3">
-          <div className="grid grid-cols-3 gap-3 text-xs font-mono">
-            <div className="p-2 border border-slate-300 rounded bg-slate-50">
-              <span className="font-bold block text-[10px] text-slate-600 uppercase">Room Allocation Summary</span>
-              <div className="mt-1 space-y-0.5 text-[10.5px]">
+        <div className="hidden print:block pt-1.5 border-t-2 border-slate-900 text-slate-900 space-y-1.5">
+          <div className="grid grid-cols-3 gap-2 text-[8.5px] font-mono">
+            <div className="p-1.5 border border-slate-300 rounded bg-slate-50">
+              <span className="font-bold block text-[8px] text-slate-600 uppercase">Room Allocation Summary</span>
+              <div className="mt-0.5 space-y-0.5 text-[8.5px] leading-tight">
                 <div>Total Benches: <strong>{totalBenches} Benches ({gridCols}×{gridRowCount})</strong></div>
                 <div>Allocated Candidates: <strong>{totalOccupied} / {maxCapacity}</strong></div>
-                <div>Vacant / Buffer Desks: <strong>{maxCapacity - totalOccupied}</strong></div>
+                {isSemExam ? (
+                  <div>Vacant Seat A: <strong>{Math.max(0, maxCapacity - totalOccupied)}</strong> · Buffer (B): <strong>{totalBenches}</strong></div>
+                ) : (
+                  <div>Vacant Desks: <strong>{Math.max(0, maxCapacity - totalOccupied)}</strong></div>
+                )}
               </div>
             </div>
-            <div className="p-2 border border-slate-300 rounded bg-slate-50">
-              <span className="font-bold block text-[10px] text-slate-600 uppercase">Branch Distribution</span>
-              <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10.5px]">
+            <div className="p-1.5 border border-slate-300 rounded bg-slate-50">
+              <span className="font-bold block text-[8px] text-slate-600 uppercase">Branch Distribution</span>
+              <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[8.5px] leading-tight">
                 {Object.entries(departmentCounts).map(([dept, count]) => (
                   <span key={dept} className="font-semibold">
                     {dept}: {count}
@@ -1210,9 +1214,9 @@ function RoomSeatingGridInner({
                 ))}
               </div>
             </div>
-            <div className="p-2 border border-slate-300 rounded bg-slate-50">
-              <span className="font-bold block text-[10px] text-slate-600 uppercase">Invigilation Verification</span>
-              <div className="mt-1 space-y-0.5 text-[10.5px]">
+            <div className="p-1.5 border border-slate-300 rounded bg-slate-50">
+              <span className="font-bold block text-[8px] text-slate-600 uppercase">Invigilation Verification</span>
+              <div className="mt-0.5 space-y-0.5 text-[8.5px] leading-tight">
                 <div>Present Verified: <strong>_____</strong></div>
                 <div>Absent Verified: <strong>_____</strong></div>
                 <div>Malpractice / Unfair Means: <strong>NIL / _____</strong></div>
@@ -1220,22 +1224,22 @@ function RoomSeatingGridInner({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-6 pt-6 text-center text-xs font-sans">
-            <div className="border-t border-slate-500 pt-1.5">
+          <div className="grid grid-cols-3 gap-6 pt-3.5 text-center text-[9px] font-sans">
+            <div className="border-t border-slate-500 pt-1">
               <p className="font-bold text-slate-900">Hall Invigilator</p>
-              <p className="text-[10px] text-slate-600">Name: {invigilatorName || "____________________"}</p>
+              <p className="text-[8px] text-slate-600">Name: {invigilatorName || "____________________"}</p>
             </div>
-            <div className="border-t border-slate-500 pt-1.5">
+            <div className="border-t border-slate-500 pt-1">
               <p className="font-bold text-slate-900">Reliever / Squad Officer</p>
-              <p className="text-[10px] text-slate-600">Name: ____________________</p>
+              <p className="text-[8px] text-slate-600">Name: ____________________</p>
             </div>
-            <div className="border-t border-slate-500 pt-1.5">
+            <div className="border-t border-slate-500 pt-1">
               <p className="font-bold text-slate-900">Chief Superintendent / CE</p>
-              <p className="text-[10px] text-slate-600">GKCE Examination Center</p>
+              <p className="text-[8px] text-slate-600">GKCE Examination Center</p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-[9px] font-mono text-slate-500 pt-1 border-t border-slate-200">
+          <div className="flex items-center justify-between text-[7.5px] font-mono text-slate-500 pt-0.5 border-t border-slate-200">
             <span>* Official 2D Seating Chart: To be affixed on Room {matrix.roomNumber} Entrance &amp; retained in Exam Cell Records.</span>
             <span>GKCE EXAM CELL • CONFIDENTIAL</span>
           </div>

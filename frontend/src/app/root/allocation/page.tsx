@@ -1304,7 +1304,7 @@ function RootAllocationContent() {
   ]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 print:space-y-0">
       {/* Page Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 pb-5 print:hidden">
         <div className="min-w-0 flex flex-wrap items-center gap-2">
@@ -1539,16 +1539,6 @@ function RootAllocationContent() {
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleAutoDistributeRooms}
-                    disabled={isGenerating || selectedRoomIds.length === 0}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition disabled:opacity-50 whitespace-nowrap shrink-0"
-                    title="Auto-distribute selected Branches & Sections across selected rooms"
-                  >
-                    <Wand2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>Auto-Assign Rooms</span>
-                  </button>
                   <button
                     type="button"
                     onClick={handleSaveRoomTemplate}
@@ -2342,7 +2332,11 @@ function RootAllocationContent() {
                 onSwapSeats={handleSwapSeats}
                 invigilatorName={activeRoomInvigilator ? `${activeRoomInvigilator.name} (${activeRoomInvigilator.department_code || "Faculty"})` : undefined}
                 examDate={activeExamObj?.exam_date}
-                sessionTime={activeExamObj ? `${activeExamObj.start_time} - ${activeExamObj.end_time}` : undefined}
+                sessionTime={
+                  activeExamObj
+                    ? `${activeExamObj.session ? `${activeExamObj.session} · ` : ""}${activeExamObj.start_time} - ${activeExamObj.end_time}`
+                    : undefined
+                }
                 subjectCode={activeExamObj?.subject_code}
                 subjectName={activeExamObj?.subject_name}
               />
@@ -2630,47 +2624,24 @@ function RootAllocationContent() {
         </div>
       )}
 
-      {/* Dedicated Multi-Room Print Container (1 Room per Page, Crisp Landscape Alignment) */}
+      {/* Dedicated Multi-Room Print Container (1 Complete Room per Page, Landscape A4) */}
       {isPrintingAll && printAllItems.length > 0 && (
-        <div id="print-all-rooms-container" className="hidden print:block space-y-0">
-          {printAllItems.map(({ room, matrix, invigilator }, idx) => (
+        <div id="print-all-rooms-container" className="hidden print:block space-y-0 print:m-0 print:p-0">
+          {printAllItems.map(({ room, matrix, invigilator }) => (
             <div
               key={room.id}
-              className={`bg-white text-slate-900 ${
-                idx < printAllItems.length - 1 ? "print:break-after-page" : ""
-              }`}
+              className="bg-white text-slate-900 print-room-page-break"
             >
-              <div className="border-b-2 border-slate-800 pb-2 mb-3 flex items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
-                    Gokula Krishna College of Engineering — Examination Seating Grid
-                  </h2>
-                  <p className="text-[11px] font-medium text-slate-700 mt-0.5">
-                    {activeExamObj?.subject_code ? `${activeExamObj.subject_code} · ` : ""}
-                    {activeExamObj?.subject_name || "Examination Session"}
-                    {activeExamObj?.exam_date ? ` · ${activeExamObj.exam_date}` : ""}
-                    {activeExamObj?.session ? ` (${activeExamObj.session})` : ""}
-                    {activeExamObj?.exam_type ? ` · ${activeExamObj.exam_type}` : ""}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-sm font-black font-mono text-slate-900">
-                    ROOM {room.room_number} ({room.block})
-                  </div>
-                  <div className="text-[10.5px] font-semibold text-slate-700">
-                    Allocated: {matrix.allocatedCount} /{" "}
-                    {matrix.examType === "SEM" ? room.total_benches || 24 : room.capacity || 48}
-                    {invigilator ? ` · Invigilator: ${invigilator.name}` : ""}
-                  </div>
-                </div>
-              </div>
-
               <RoomSeatingGrid
                 matrix={matrix}
                 interactive={false}
                 invigilatorName={invigilator ? `${invigilator.name} (${invigilator.department_code || "Faculty"})` : undefined}
                 examDate={activeExamObj?.exam_date}
-                sessionTime={activeExamObj ? `${activeExamObj.start_time} - ${activeExamObj.end_time}` : undefined}
+                sessionTime={
+                  activeExamObj
+                    ? `${activeExamObj.session ? `${activeExamObj.session} · ` : ""}${activeExamObj.start_time} - ${activeExamObj.end_time}`
+                    : undefined
+                }
                 subjectCode={activeExamObj?.subject_code}
                 subjectName={activeExamObj?.subject_name}
               />

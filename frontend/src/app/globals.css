@@ -573,14 +573,16 @@ input, select, textarea {
 /* ─── Academic Print Engine ───────────────────────────────────────────────── */
 
 @media print {
-  @page { size: A4 landscape; margin: 7mm 8mm; }
+  @page { size: A4 landscape; margin: 5mm 7mm; }
 
   *, *::before, *::after {
     box-shadow: none !important;
     text-shadow: none !important;
   }
 
-  body {
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif !important;
@@ -599,6 +601,43 @@ input, select, textarea {
     padding: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
+  }
+
+  .cv-auto {
+    content-visibility: visible !important;
+    contain-intrinsic-size: none !important;
+  }
+
+  .apple-glass-card {
+    contain: none !important;
+  }
+
+  #print-all-rooms-container {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-room-sheet {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    overflow: hidden !important;
+    width: 100% !important;
+    max-height: 196mm !important;
+    box-sizing: border-box !important;
+  }
+
+  .print-room-page-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-room-page-break:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
   }
 
   table { border-collapse: collapse !important; width: 100% !important; }

@@ -263,3 +263,123 @@ def test_jntua_sem_end_to_end_flow():
     finally:
         for eid in created_exam_ids:
             client.delete(f"/api/v1/exams/{eid}", headers=headers)
+
+
+def test_jntua_exact_workbook_parser_regressions():
+    """Regression test for exact JNTUA ExamCenterReference format, same-row metadata, AIDS mapping, and error handling."""
+    import pytest
+    from app.core.jntua_excel import (
+        _map_branch_to_code,
+        is_jntua_exam_center_xlsx,
+        parse_jntua_exam_center_xlsx,
+    )
+
+    xlsx_bytes = _build_jntua_sem_xlsx()
+    assert is_jntua_exam_center_xlsx(xlsx_bytes) is True
+
+    df, dept_full_names = parse_jntua_exam_center_xlsx(xlsx_bytes)
+    assert len(df) == 4
+    assert set(dept_full_names.keys()) == {"EEE", "ECE", "MECH", "CSE"}
+
+    expected_blocks = [
+        (
+            "EEE",
+            "Switchgear and Protection",
+            ["24F85A0202", "24F85A0203", "24F85A0208", "24F85A0217", "24F85A0220"],
+        ),
+        (
+            "ECE",
+            "Embedded systems & IOT",
+            ["23F81A0414", "24F85A0405", "24F85A0410", "24F85A0412", "24F85A0420"],
+        ),
+        (
+            "MECH",
+            "Smart Materials",
+            [
+                "23F81A0302",
+                "24F85A0302",
+                "24F85A0304",
+                "24F85A0307",
+                "24F85A0317",
+                "24F85A0323",
+                "24F85A0326",
+                "24F85A0336",
+            ],
+        ),
+        (
+            "CSE",
+            "Software Testing Methodologies",
+            [
+                "23F81A0533",
+                "23F81A0539",
+                "23F81A0544",
+                "23F81A0550",
+                "24F85A0504",
+                "24F85A0513",
+                "24F85A0519",
+            ],
+        ),
+    ]
+
+    total_rolls = 0
+    for idx, (dept, subj, rolls) in enumerate(expected_blocks):
+        row = df.iloc[idx]
+        assert row["department"] == dept
+        assert row["subject_name"] == subj
+        assert row["exam_type"] == "SEM"
+        assert row["exam_subdivision"] == "SUPPLEMENTARY"
+        assert int(row["semester"]) == 6
+        assert row["exam_date"] == "2026-12-09"
+        assert row["session"] == "Morning (FN)"
+        assert row["start_time"] == "10:00 AM"
+        assert row["end_time"] == "01:00 PM"
+        parsed_rolls = row["roll_numbers"].split(",")
+        assert parsed_rolls == sorted(rolls)
+        total_rolls += len(parsed_rolls)
+    assert total_rolls == 25
+
+    # AIDS must not be shadowed by "DATA SCIENCE" -> "CSD"
+    assert _map_branch_to_code("ARTIFICIAL INTELLIGENCE & DATA SCIENCE") == "AIDS"
+    assert _map_branch_to_code("Artificial Intelligence and Data Science") == "AIDS"
+    assert _map_branch_to_code("CSE (DS)") == "CSD"
+
+    # Detection must accept optional whitespace before colon (no space before ':')
+    wb_nospace = openpyxl.Workbook()
+    ws_ns = wb_nospace.active
+    ws_ns.title = "Sheet1"
+    ws_ns.append(["Branch: CSE", "Subject: Software Testing Methodologies"])
+    ws_ns.append(["Exam Date & Time: 09.12.2026 10:00 AM", "Total Students: 1"])
+    ws_ns.append(["23F81A0533"])
+    buf_ns = io.BytesIO()
+    wb_nospace.save(buf_ns)
+    ns_bytes = buf_ns.getvalue()
+    assert is_jntua_exam_center_xlsx(ns_bytes) is True
+    df_ns, _ = parse_jntua_exam_center_xlsx(ns_bytes)
+    assert len(df_ns) == 1
+    assert df_ns.iloc[0]["department"] == "CSE"
+    assert df_ns.iloc[0]["subject_name"] == "Software Testing Methodologies"
+
+    # Same-row Total Students mismatch must raise ValueError
+    wb_mismatch = openpyxl.Workbook()
+    ws_mm = wb_mismatch.active
+    ws_mm.title = "ExamCenterReference"
+    ws_mm.append(["Branch : ELECTRICAL & ELECTRONICS ENGINEERING"])
+    ws_mm.append(["Subject : Switchgear and Protection"])
+    ws_mm.append(["Exam Date & Time : 09.12.2026 10:00 AM", "Total Students: 9"])
+    ws_mm.append(["24F85A0202", "24F85A0203"])
+    buf_mm = io.BytesIO()
+    wb_mismatch.save(buf_mm)
+    with pytest.raises(ValueError, match="Roll count mismatch"):
+        parse_jntua_exam_center_xlsx(buf_mm.getvalue())
+
+    # Missing Exam Date & Time must raise ValueError instead of silently dropping block
+    wb_nodate = openpyxl.Workbook()
+    ws_nd = wb_nodate.active
+    ws_nd.title = "ExamCenterReference"
+    ws_nd.append(["Branch : CSE"])
+    ws_nd.append(["Subject : Software Testing Methodologies"])
+    ws_nd.append(["23F81A0533"])
+    buf_nd = io.BytesIO()
+    wb_nodate.save(buf_nd)
+    with pytest.raises(ValueError, match="Missing 'Exam Date & Time'"):
+        parse_jntua_exam_center_xlsx(buf_nd.getvalue())

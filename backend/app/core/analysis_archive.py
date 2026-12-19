@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import time
 from typing import Dict, List, Optional, Tuple
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.cache import invalidate_cache
@@ -108,16 +108,17 @@ def snapshot_allocations_to_analysis(
         sec = (getattr(r, "section", None) or "A").strip().upper()
         grouped_rolls[key][(r.dept_code, sec)].append((r.roll_number or "").strip())
 
-    # Replace existing snapshot rows for these (exam_id, room_id) pairs to avoid duplicates
-    target_eids = list({k[0] for k in grouped_meta.keys()})
-    target_rids = list({k[1] for k in grouped_meta.keys()})
-    if target_eids and target_rids:
-        db.execute(
-            delete(AnalysisReport).where(
-                AnalysisReport.exam_id.in_(target_eids),
-                AnalysisReport.room_id.in_(target_rids),
+    # Replace existing snapshot rows for these exact (exam_id, room_id) pairs to avoid duplicates
+    target_pairs = list(grouped_meta.keys())
+    if target_pairs:
+        chunk_size = 400
+        for i in range(0, len(target_pairs), chunk_size):
+            pair_chunk = target_pairs[i : i + chunk_size]
+            db.execute(
+                delete(AnalysisReport).where(
+                    tuple_(AnalysisReport.exam_id, AnalysisReport.room_id).in_(pair_chunk)
+                )
             )
-        )
 
     now_utc = datetime.now(timezone.utc)
     to_insert: List[AnalysisReport] = []

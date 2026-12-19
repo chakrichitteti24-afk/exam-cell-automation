@@ -31,10 +31,10 @@ _BRANCH_CODE_MAP: List[Tuple[str, str]] = [
     ("CSE (AI", "CSM"),
     ("ARTIFICIAL INTELLIGENCE & MACHINE LEARNING", "CSM"),
     ("ARTIFICIAL INTELLIGENCE AND MACHINE LEARNING", "CSM"),
-    ("CSE (DS", "CSD"),
-    ("DATA SCIENCE", "CSD"),
     ("ARTIFICIAL INTELLIGENCE & DATA SCIENCE", "AIDS"),
     ("ARTIFICIAL INTELLIGENCE AND DATA SCIENCE", "AIDS"),
+    ("CSE (DS", "CSD"),
+    ("DATA SCIENCE", "CSD"),
     ("ELECTRICAL & ELECTRONICS", "EEE"),
     ("ELECTRICAL AND ELECTRONICS", "EEE"),
     ("ELECTRONICS & COMMUNICATION", "ECE"),
@@ -198,9 +198,9 @@ def is_jntua_exam_center_xlsx(content: bytes) -> bool:
                     low = val.strip().lower()
                     if "examcenter enrollment" in low:
                         return True
-                    if low.startswith("branch :"):
+                    if _BRANCH_PREFIX_RE.match(val):
                         has_branch = True
-                    elif low.startswith("subject :"):
+                    elif _SUBJECT_PREFIX_RE.match(val):
                         has_subject = True
                     if has_branch and has_subject:
                         return True
@@ -263,7 +263,7 @@ def parse_jntua_exam_center_xlsx(content: bytes) -> Tuple[pd.DataFrame, Dict[str
                         "roll_numbers": [],
                     }
                     matched_meta = True
-                    break
+                    continue
 
                 sm = _SUBJECT_PREFIX_RE.match(cell)
                 if sm:
@@ -281,7 +281,7 @@ def parse_jntua_exam_center_xlsx(content: bytes) -> Tuple[pd.DataFrame, Dict[str
                         }
                     current["subject_name"] = sm.group(1).strip()
                     matched_meta = True
-                    break
+                    continue
 
                 dm = _DATETIME_PREFIX_RE.match(cell)
                 if dm and current is not None:
@@ -295,7 +295,12 @@ def parse_jntua_exam_center_xlsx(content: bytes) -> Tuple[pd.DataFrame, Dict[str
                     if tot_m:
                         current["expected_total"] = int(tot_m.group(1))
                     matched_meta = True
-                    break
+                    continue
+
+                tot_cell_m = _TOTAL_STUDENTS_RE.search(cell)
+                if tot_cell_m and current is not None:
+                    current["expected_total"] = int(tot_cell_m.group(1))
+                    matched_meta = True
 
             if matched_meta or current is None:
                 continue
@@ -320,7 +325,9 @@ def parse_jntua_exam_center_xlsx(content: bytes) -> Tuple[pd.DataFrame, Dict[str
         for blk in blocks:
             exam_date = blk["exam_date"]
             if not exam_date:
-                continue
+                raise ValueError(
+                    f"Missing 'Exam Date & Time' for {blk['department']} ({blk['subject_name']})."
+                )
             yr_num = int(exam_date[:4])
             academic_year = f"{yr_num}-{yr_num + 1}"
             subj_code, subj_name = _clean_subject_and_code(

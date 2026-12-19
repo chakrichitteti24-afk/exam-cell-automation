@@ -1387,15 +1387,6 @@ export default function RootExamsPage() {
           </button>
 
           <button
-            type="button"
-            onClick={() => void openWizardModal()}
-            className="apple-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 touch-target w-full sm:w-auto border-emerald-200 text-emerald-700 hover:bg-emerald-50/50"
-          >
-            <Wand2 className="h-4 w-4 text-emerald-700 shrink-0" />
-            <span>Quick Allocate Wizard</span>
-          </button>
-
-          <button
             onClick={openAddModal}
             className="apple-btn-primary inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition touch-target w-full sm:w-auto"
           >
