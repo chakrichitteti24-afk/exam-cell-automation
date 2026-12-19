@@ -169,13 +169,16 @@ def archive_and_reset_expired_sem_allocations(
     max_age_hours: float = 24.0,
 ) -> int:
     """
-    Archive and reset SEM exam room allocations that are at least `max_age_hours` (default 24h / 1 day) old.
+    Archive and reset SEM exam room allocations that are at least `max_age_hours` (default 24h / 1 day) old
+    AND whose exam_date has already passed (so future SEM exams allocated early are never wiped).
     Stores the room-wise analysis in `analysis_reports` under exam_type='SEM', then clears the
     rooms (StudentAllocation, InvigilatorAllocation, AttendanceRecord) and marks those SEM exams COMPLETED.
     """
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
-    # Handle both timezone-aware and naive SQLite datetimes cleanly
-    cutoff_naive = cutoff.replace(tzinfo=None)
+    now_utc = datetime.now(timezone.utc)
+    cutoff = now_utc - timedelta(hours=max_age_hours)
+    is_sqlite = bool(db.bind is not None and db.bind.dialect.name == "sqlite")
+    cutoff_val = cutoff.replace(tzinfo=None) if is_sqlite else cutoff
+    today_str = now_utc.date().isoformat()
 
     expired_exam_ids = list(
         db.execute(
@@ -183,7 +186,8 @@ def archive_and_reset_expired_sem_allocations(
             .join(Exam, Exam.id == StudentAllocation.exam_id)
             .where(
                 Exam.exam_type == "SEM",
-                StudentAllocation.allocated_at <= cutoff_naive,
+                StudentAllocation.allocated_at <= cutoff_val,
+                Exam.exam_date < today_str,
             )
             .distinct()
         ).scalars().all()

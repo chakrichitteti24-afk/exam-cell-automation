@@ -12,7 +12,6 @@ import {
   RefreshCw,
   ArrowUpRight,
   BookOpen,
-  UploadCloud,
 } from "lucide-react";
 import { api, ApiExam, ApiInvigilator, isAbortError } from "@/lib/api";
 
@@ -69,20 +68,7 @@ export default function SemDutiesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.exams.list(), api.invigilators.list()])
-      .then(([examList, invList]) => {
-        if (cancelled) return;
-        setExams(examList);
-        setInvigilators(invList);
-      })
-      .catch((err) => {
-        if (!isAbortError(err)) {
-          console.warn("Failed to load SEM duties:", err);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    void fetchSemData(() => cancelled);
     return () => {
       cancelled = true;
     };
@@ -206,13 +192,6 @@ export default function SemDutiesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Link
-            href="/root/exams?upload=1"
-            className="apple-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border-[#D4B483]/50 text-amber-800 hover:border-[#D4B483]"
-          >
-            <UploadCloud className="h-3.5 w-3.5 text-amber-700" />
-            <span>Upload &amp; Auto-Allocate</span>
-          </Link>
           <button
             type="button"
             onClick={() => void handleRefresh()}
@@ -419,9 +398,9 @@ export default function SemDutiesPage() {
             <BookOpen className="h-8 w-8 text-slate-300 mx-auto" />
             <p className="text-sm font-semibold text-slate-700">No SEM exams scheduled</p>
             <p className="text-xs text-slate-500">
-              Upload a SEM timetable via{" "}
-              <Link href="/root/exams?upload=1" className="text-amber-700 font-semibold underline">
-                Upload &amp; Auto-Allocate
+              Schedule a SEM exam in{" "}
+              <Link href="/root/exams" className="text-amber-700 font-semibold underline">
+                Examinations
               </Link>
               .
             </p>

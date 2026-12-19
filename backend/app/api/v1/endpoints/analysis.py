@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_role
 from app.core.analysis_archive import (
     archive_and_reset_expired_sem_allocations,
+    maybe_auto_reset_expired_sem,
     snapshot_allocations_to_analysis,
 )
 from app.db.session import get_db
@@ -58,9 +59,9 @@ def list_analysis_reports(
 ):
     """
     List stored Analysis Reports strictly separated by exam_type ('SEM' or 'MID').
-    Automatically archives and resets any SEM room allocations older than 1 day (24h).
+    Runs a throttled check to archive and reset expired past-date SEM room allocations.
     """
-    archive_and_reset_expired_sem_allocations(db, max_age_hours=24.0)
+    maybe_auto_reset_expired_sem(db)
     rows = (
         db.execute(
             select(AnalysisReport)
