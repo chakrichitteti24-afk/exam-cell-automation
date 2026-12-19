@@ -393,58 +393,6 @@ export interface ApiDoorNoticeReport {
   question_paper_breakdown?: Record<string, number>;
 }
 
-export interface ApiAssistantActionPreview {
-  proposal_id: string;
-  action_type: string;
-  title: string;
-  summary: string;
-  details: Record<string, unknown>;
-  warnings: string[];
-  conflicts: string[];
-  can_confirm: boolean;
-  status: string;
-}
-
-export interface ApiAssistantDataSection {
-  kind: "table" | "key_value" | "alert";
-  title: string;
-  columns?: string[];
-  rows?: Array<Record<string, unknown>>;
-  items?: Array<{ label: string; value: string }>;
-}
-
-export interface ApiAssistantChatResponse {
-  reply: string;
-  intent: string;
-  engine_mode: string;
-  sections: ApiAssistantDataSection[];
-  pending_action?: ApiAssistantActionPreview | null;
-  action_executed: boolean;
-  execution_result?: Record<string, unknown> | null;
-  suggested_commands: string[];
-}
-
-export interface ApiAssistantHealthResponse {
-  available: boolean;
-  engine_mode: string;
-  llm_configured: boolean;
-  llm_provider?: string | null;
-  capabilities: string[];
-}
-
-export interface ApiAuditLog {
-  id: number;
-  actor_identifier: string;
-  actor_role: string;
-  source: string;
-  action: string;
-  target_type?: string | null;
-  target_id?: string | null;
-  details: Record<string, unknown>;
-  status: string;
-  created_at: string;
-}
-
 export interface ApiAllocationSummary {
   total_students_allocated: number;
   total_active_exams: number;
@@ -1478,36 +1426,6 @@ export const api = {
         invalidateApiCache();
         return res;
       }),
-  },
-
-  assistant: {
-    health: (): Promise<ApiAssistantHealthResponse> =>
-      request<ApiAssistantHealthResponse>("/assistant/health"),
-    chat: (data: {
-      message: string;
-      history?: Array<{ role: "user" | "assistant"; content: string }>;
-      pending_action_id?: string;
-    }): Promise<ApiAssistantChatResponse> =>
-      request<ApiAssistantChatResponse>("/assistant/chat", {
-        method: "POST",
-        body: JSON.stringify(data),
-      }).then((res) => {
-        if (res.action_executed) invalidateApiCache();
-        return res;
-      }),
-    confirm: (data: {
-      proposal_id: string;
-      confirm: boolean;
-    }): Promise<ApiAssistantChatResponse> =>
-      request<ApiAssistantChatResponse>("/assistant/confirm", {
-        method: "POST",
-        body: JSON.stringify(data),
-      }).then((res) => {
-        if (res.action_executed) invalidateApiCache();
-        return res;
-      }),
-    auditLogs: (limit = 30): Promise<ApiAuditLog[]> =>
-      request<ApiAuditLog[]>(`/assistant/audit-logs?limit=${limit}`),
   },
 
   analysis: {

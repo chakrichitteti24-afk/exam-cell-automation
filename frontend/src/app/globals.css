@@ -573,7 +573,7 @@ input, select, textarea {
 /* ─── Academic Print Engine ───────────────────────────────────────────────── */
 
 @media print {
-  @page { size: A4 landscape; margin: 5mm 7mm; }
+  @page { size: A4 landscape; margin: 5mm; }
 
   *, *::before, *::after {
     box-shadow: none !important;
@@ -622,8 +622,12 @@ input, select, textarea {
     page-break-inside: avoid !important;
     overflow: hidden !important;
     width: 100% !important;
-    max-height: 196mm !important;
+    max-height: 186mm !important;
     box-sizing: border-box !important;
+  }
+
+  .print-room-sheet.hidden {
+    display: none !important;
   }
 
   .print-room-page-break {

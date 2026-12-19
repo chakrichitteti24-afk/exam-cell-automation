@@ -1,18 +1,9 @@
 "use client";
 
 import React, { useCallback, useState, useSyncExternalStore } from "react";
-import dynamic from "next/dynamic";
 import { RootSidebar } from "@/components/layout/RootSidebar";
 import { Navbar } from "@/components/layout/Navbar";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-
-const AdminAssistantChatbot = dynamic(
-  () =>
-    import("@/components/assistant/AdminAssistantChatbot").then(
-      (mod) => mod.AdminAssistantChatbot
-    ),
-  { ssr: false }
-);
 
 const subscribeSidebar = (onStoreChange: () => void) => {
   if (typeof window === "undefined") return () => {};
@@ -88,7 +79,6 @@ export default function RootLayout({
             </main>
           </div>
         </div>
-        <AdminAssistantChatbot />
       </div>
     </ProtectedRoute>
   );

@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, students, invigilators, rooms, exams, allocation, attendance, departments, notifications, system, assistant, analysis
+from app.api.v1.endpoints import auth, students, invigilators, rooms, exams, allocation, attendance, departments, notifications, system, analysis
 
 api_router = APIRouter()
 
@@ -13,6 +13,5 @@ api_router.include_router(allocation.router, prefix="/allocation", tags=["Seatin
 api_router.include_router(attendance.router, prefix="/attendance", tags=["Attendance Tracking"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["Push Notifications"])
 api_router.include_router(system.router, prefix="/system", tags=["System & Database"])
-api_router.include_router(assistant.router, prefix="/assistant", tags=["Admin AI Assistant"])
 api_router.include_router(analysis.router, prefix="/analysis", tags=["Analysis Reports"])
 

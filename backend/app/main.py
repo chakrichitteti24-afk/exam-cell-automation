@@ -109,7 +109,6 @@ _SENSITIVE_NO_STORE_PREFIXES = (
     f"{settings.API_V1_STR}/allocation/student",
     f"{settings.API_V1_STR}/students",
     f"{settings.API_V1_STR}/invigilators",
-    f"{settings.API_V1_STR}/assistant",
     f"{settings.API_V1_STR}/system",
 )
 
