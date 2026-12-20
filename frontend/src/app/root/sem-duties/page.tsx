@@ -68,7 +68,26 @@ export default function SemDutiesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void fetchSemData(() => cancelled);
+    const load = async () => {
+      try {
+        const [examList, invList] = await Promise.all([
+          api.exams.list(),
+          api.invigilators.list(),
+        ]);
+        if (cancelled) return;
+        setExams(examList);
+        setInvigilators(invList);
+      } catch (err) {
+        if (!isAbortError(err)) {
+          console.warn("Failed to load SEM duties:", err);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+    void load();
     return () => {
       cancelled = true;
     };

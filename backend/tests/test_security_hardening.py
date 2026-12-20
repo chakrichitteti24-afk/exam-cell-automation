@@ -18,7 +18,6 @@ from app.db.base import Base
 from app.db.init_db import init_db
 from app.db.session import SessionLocal
 from app.models.academic import Department, Invigilator, Student
-from app.models.assistant import AssistantProposal, AuditLog
 from app.models.user import User
 
 client = TestClient(app)
@@ -405,66 +404,6 @@ def test_room_seats_per_bench_bounds_and_login_rate_limiter():
         settings.LOGIN_RATE_LIMIT_PER_MINUTE = original_limit
         auth_mod._login_attempts.clear()
         auth_mod._ip_attempts.clear()
-
-
-def test_assistant_proposal_expiry_and_audit_log_redacts_temp_password():
-    root_token = _login("admin@gkce.edu.in", "Admin@123")
-    root_headers = {"Authorization": f"Bearer {root_token}"}
-
-    # 1. Add invigilator via assistant -> audit log must NOT contain temp_password
-    prev = client.post(
-        "/api/v1/assistant/chat",
-        json={"message": "Add invigilator Dr. Audit Check, faculty ID FACSEC99, department CSE, email auditcheck@gkce.edu.in"},
-        headers=root_headers,
-    )
-    assert prev.status_code == 200
-    prop = prev.json()["pending_action"]
-    assert prop is not None
-
-    conf = client.post(
-        "/api/v1/assistant/confirm",
-        json={"proposal_id": prop["proposal_id"], "confirm": True},
-        headers=root_headers,
-    )
-    assert conf.status_code == 200
-    assert conf.json()["action_executed"] is True
-
-    db = SessionLocal()
-    try:
-        log = db.execute(select(AuditLog).order_by(AuditLog.id.desc())).scalars().first()
-        assert log is not None
-        assert "temp_password" not in (log.details_json or "")
-        inv = db.execute(select(Invigilator).where(Invigilator.faculty_id == "FACSEC99")).scalar_one()
-        inv_id = inv.id
-    finally:
-        db.close()
-
-    client.delete(f"/api/v1/invigilators/{inv_id}", headers=root_headers)
-
-    # 2. Expired proposal cannot be confirmed
-    prev2 = client.post(
-        "/api/v1/assistant/chat",
-        json={"message": "Allocate all students to available rooms automatically."},
-        headers=root_headers,
-    )
-    prop2_id = prev2.json()["pending_action"]["proposal_id"]
-
-    db = SessionLocal()
-    try:
-        db_prop = db.execute(select(AssistantProposal).where(AssistantProposal.proposal_token == prop2_id)).scalar_one()
-        db_prop.created_at = datetime.now(timezone.utc) - timedelta(minutes=20)
-        db.commit()
-    finally:
-        db.close()
-
-    exp_conf = client.post(
-        "/api/v1/assistant/confirm",
-        json={"proposal_id": prop2_id, "confirm": True},
-        headers=root_headers,
-    )
-    assert exp_conf.status_code == 200
-    assert exp_conf.json()["action_executed"] is False
-    assert "expired" in exp_conf.json()["reply"].lower()
 
 
 def test_cors_lan_dev_vs_production_restriction():

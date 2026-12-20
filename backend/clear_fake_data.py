@@ -14,12 +14,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sqlalchemy import delete, select, text, or_
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
-from app.models.user import User
+from app.models.user import User, RevokedToken, UserTokenInvalidation
 from app.models.academic import Department, Student, Invigilator
 from app.models.infrastructure import Room, Bench, Seat
 from app.models.exam import Exam, ExamStudent
 from app.models.seating import StudentAllocation, InvigilatorAllocation, AttendanceRecord
 from app.models.push_subscription import PushSubscription
+from app.models.analysis import AnalysisReport
 from app.core.security import get_password_hash
 
 def clear_all_fake_data(db: Session):
@@ -28,13 +29,14 @@ def clear_all_fake_data(db: Session):
     print("=" * 60)
 
     try:
-        # 1. Delete transient seating allocations & attendance
+        # 1. Delete transient seating allocations, attendance, push subscriptions & analysis reports
         del_attend = db.execute(delete(AttendanceRecord)).rowcount
         del_push = db.execute(delete(PushSubscription)).rowcount
+        del_reports = db.execute(delete(AnalysisReport)).rowcount
         del_st_alloc = db.execute(delete(StudentAllocation)).rowcount
         del_inv_alloc = db.execute(delete(InvigilatorAllocation)).rowcount
         print(f"[CLEARED] Seating allocations: {del_st_alloc} student, {del_inv_alloc} invigilator")
-        print(f"[CLEARED] Attendance records: {del_attend}, Push subscriptions: {del_push}")
+        print(f"[CLEARED] Attendance records: {del_attend}, Push subscriptions: {del_push}, Analysis reports: {del_reports}")
 
         # 2. Delete exam student registrations & exams
         del_ex_st = db.execute(delete(ExamStudent)).rowcount
@@ -52,8 +54,11 @@ def clear_all_fake_data(db: Session):
         del_invigilators = db.execute(delete(Invigilator)).rowcount
         print(f"[CLEARED] Academic profiles: {del_students} students, {del_invigilators} invigilators")
 
-        # 5. Delete non-admin user accounts (keep ROOT administrator)
+        # 5. Delete token revocation records and non-admin user accounts (keep ROOT administrator)
+        del_revoked_tokens = db.execute(delete(RevokedToken)).rowcount
+        del_token_invalidations = db.execute(delete(UserTokenInvalidation)).rowcount
         del_users = db.execute(delete(User).where(User.role != "ROOT")).rowcount
+        print(f"[CLEARED] Token records: {del_revoked_tokens} revoked tokens, {del_token_invalidations} invalidations")
         print(f"[CLEARED] User credentials: {del_users} student/faculty accounts")
 
         # 6. Verify or ensure Root Administrator exists

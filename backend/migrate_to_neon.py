@@ -14,13 +14,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker, Session
 from app.db.base import Base
-from app.models.user import User
+from app.models.user import User, RevokedToken, UserTokenInvalidation
 from app.models.academic import Department, Student, Invigilator
 from app.models.infrastructure import Room, Bench, Seat
 from app.models.exam import Exam, ExamStudent
 from app.models.seating import StudentAllocation, InvigilatorAllocation, AttendanceRecord
 from app.models.push_subscription import PushSubscription
-from app.models.assistant import AuditLog, AssistantProposal
+from app.models.analysis import AnalysisReport
 
 SQLITE_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "gkce_exam_cell.db")).replace("\\", "/")
 SQLITE_URL = f"sqlite:///{SQLITE_PATH}"
@@ -65,7 +65,7 @@ def migrate_to_neon(neon_url: str):
         # Drop existing tables to ensure a clean migration (useful if previous runs failed halfway)
         Base.metadata.drop_all(bind=neon_engine)
         Base.metadata.create_all(bind=neon_engine)
-        print("  * All 15 tables created / verified in Neon PostgreSQL.")
+        print(f"  * All {len(Base.metadata.tables)} tables created / verified in Neon PostgreSQL.")
     except Exception as e:
         print(f"\n[ERROR] Failed to create tables: {e}")
         sys.exit(1)
@@ -82,6 +82,8 @@ def migrate_to_neon(neon_url: str):
     migration_models = [
         ("Departments", Department),
         ("Users", User),
+        ("RevokedTokens", RevokedToken),
+        ("UserTokenInvalidations", UserTokenInvalidation),
         ("Rooms", Room),
         ("Benches", Bench),
         ("Seats", Seat),
@@ -93,8 +95,7 @@ def migrate_to_neon(neon_url: str):
         ("InvigilatorAllocations", InvigilatorAllocation),
         ("AttendanceRecords", AttendanceRecord),
         ("PushSubscriptions", PushSubscription),
-        ("AuditLogs", AuditLog),
-        ("AssistantProposals", AssistantProposal),
+        ("AnalysisReports", AnalysisReport),
     ]
 
     print("\n[4/5] Migrating records from SQLite into Neon PostgreSQL...")
@@ -116,10 +117,10 @@ def migrate_to_neon(neon_url: str):
         # Sync PostgreSQL primary key sequences so subsequent INSERTs succeed without collision
         print("\n[5/5] Synchronizing PostgreSQL sequence generators...")
         tables_with_id = [
-            "departments", "users", "rooms", "benches", "seats",
+            "departments", "users", "revoked_tokens", "rooms", "benches", "seats",
             "students", "invigilators", "exams", "exam_students",
             "student_allocations", "invigilator_allocations", "attendance_records",
-            "push_subscriptions", "audit_logs", "assistant_proposals"
+            "push_subscriptions", "analysis_reports"
         ]
         with neon_engine.connect() as conn:
             for tbl in tables_with_id:

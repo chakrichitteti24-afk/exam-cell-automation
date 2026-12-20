@@ -23,7 +23,6 @@ import {
   ChevronUp,
   Save,
   Check,
-  Wand2,
   UploadCloud,
 } from "lucide-react";
 import {
@@ -115,7 +114,6 @@ function RootAllocationContent() {
   const [activeRoomId, setActiveRoomId] = useState<number | null>(null);
   const [currentMatrix, setCurrentMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [summary, setSummary] = useState<ApiAllocationSummary | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [roomRosterAssignments, setRoomRosterAssignments] = useState<RoomRosterAssignmentMap>(() =>
     loadSavedRoomTemplate()
@@ -475,47 +473,6 @@ function RootAllocationContent() {
     return Math.max(1, Math.min(4, Math.ceil(sem / 2)));
   }, [exams, selectedExamId, currentSlot]);
 
-  const handleAutoDistributeRooms = () => {
-    const targetRooms = rooms.filter((r) => selectedRoomIds.includes(r.id));
-    if (targetRooms.length === 0) {
-      toast({
-        title: "No Rooms Selected",
-        description: "Select at least one examination hall first.",
-        variant: "warning",
-      });
-      return;
-    }
-    const branchesToUse = selectedBranches.length > 0 ? selectedBranches : availableBranches;
-    const secsToUse = selectedSections.length > 0 ? selectedSections : ["ALL"];
-    const combos: Array<{ branch: string; section: string }> = [];
-    for (const b of branchesToUse) {
-      for (const s of secsToUse) {
-        combos.push({ branch: b, section: s });
-      }
-    }
-    const nextMap: RoomRosterAssignmentMap = {};
-    targetRooms.forEach((rm, rIdx) => {
-      const chosen = combos[rIdx % combos.length];
-      nextMap[rm.id] = [
-        {
-          id: `${rm.id}-${Date.now()}-${rIdx}-1`,
-          branch: chosen.branch,
-          year: activeExamYear,
-          section: chosen.section,
-          rollFrom: "",
-          rollTo: "",
-        },
-      ];
-    });
-    hasEditedRoomRosterRef.current = true;
-    setRoomRosterAssignments(nextMap);
-    toast({
-      title: "Rooms Auto-Assigned (1 Branch/Section per Room)",
-      description: `Assigned ${targetRooms.length} room(s) individually. Tweak any room or click Execute.`,
-      variant: "success",
-    });
-  };
-
   const handleAssignRoomInvigilator = async () => {
     if (isFacultyConflicted) {
       window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Conflict Policy: This faculty member teaches the scheduled exam subject and cannot invigilate in Sem mode." } }));
@@ -721,8 +678,6 @@ function RootAllocationContent() {
         shuffle_students: examType === "MID" ? false : shuffleStudents,
         room_assignments: activeRoomAssignments.length > 0 ? activeRoomAssignments : undefined,
       });
-
-      setWarnings(res.warnings || []);
 
       const targetRoomId = roomIdsToAllocate.includes(activeRoomId || 0)
         ? (activeRoomId as number)

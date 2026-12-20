@@ -1,5 +1,5 @@
 services:
-  - type: redis
+  - type: keyvalue
     name: gkce-exam-cell-redis
     plan: starter
     maxmemoryPolicy: allkeys-lru
@@ -26,16 +26,16 @@ services:
       - key: WEB_CONCURRENCY
         value: "2"
       - key: DB_POOL_SIZE
-        value: "8"
+        value: "4"
       - key: DB_MAX_OVERFLOW
-        value: "12"
+        value: "6"
       - key: MAX_CONCURRENT_REQUESTS
         value: "250"
       - key: TRUST_PROXY_HEADERS
         value: "true"
       - key: REDIS_URL
         fromService:
-          type: redis
+          type: keyvalue
           name: gkce-exam-cell-redis
           property: connectionString
       - key: GKCE_JWT_SECRET
@@ -43,4 +43,8 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: BACKEND_CORS_ORIGINS
+        sync: false
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
         sync: false

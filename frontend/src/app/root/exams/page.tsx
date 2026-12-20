@@ -964,43 +964,6 @@ export default function RootExamsPage() {
     return rows;
   };
 
-  const openWizardModal = async () => {
-    const initialDate = new Date().toISOString().slice(0, 10);
-    const initialBranches = [...availableBranches];
-    const branchPaperDefaults: Record<string, { code: string; name: string }> = {};
-    for (const b of initialBranches) {
-      branchPaperDefaults[b] = { code: "", name: "" };
-    }
-    setWizardDate(initialDate);
-    setWizardSession("Morning (FN)");
-    setWizardSubdivision("MID_1");
-    setWizardMode("single");
-    setWizardMidTiming("mid_1_5h");
-    setWizardCopyFromExamId("");
-    setMidWeekDays(3);
-    setMidWeekReuseSeating(true);
-    setMidWeekSlots(buildMidWeekSlots(initialDate, 3));
-    setMidWeekResults(null);
-    setWizardSemester(5);
-    setWizardBranches(initialBranches);
-    setWizardPaperMode("single");
-    setWizardSubjectCode("");
-    setWizardSubjectName("");
-    setWizardBranchPapers(branchPaperDefaults);
-    setWizardSupplyRollsText("");
-    setWizardRoomMode("auto");
-    setWizardSelectedRoomIds(rooms.length > 0 ? [rooms[0].id] : []);
-    setWizardAutoAssignInvig(true);
-    setWizardError("");
-    setWizardResult(null);
-    setIsWizardOpen(true);
-
-    await Promise.all([
-      ensureExistingStudentsLoaded(),
-      refreshWizardSlotOccupancy(initialDate, "Morning (FN)"),
-    ]);
-  };
-
   const toggleWizardBranch = (code: string) => {
     setWizardError("");
     setWizardBranches((prev) =>
