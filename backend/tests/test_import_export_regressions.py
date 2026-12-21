@@ -150,7 +150,7 @@ def test_rooms_template_and_multi_format_export_with_rbac():
     stu_headers = {"Authorization": f"Bearer {_login('24F81A0501', 'gkce@1234')}"}
     inv_headers = {"Authorization": f"Bearer {_login('FAC-CSE-001', 'Faculty@123')}"}
 
-    expected_tpl_headers = ["room_number", "block", "floor", "total_benches", "seats_per_bench"]
+    expected_tpl_headers = ["room_number", "block", "floor", "total_benches", "seats_per_bench", "status"]
     for fmt in ("csv", "json", "xlsx"):
         res = client.get(f"/api/v1/rooms/import/template?format={fmt}", headers=root_headers)
         assert res.status_code == 200

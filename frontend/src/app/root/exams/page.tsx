@@ -2452,7 +2452,7 @@ export default function RootExamsPage() {
                       <span>Upload CSV / Excel / JSON</span>
                       <input
                         type="file"
-                        accept=".csv,.xlsx,.xls,.json"
+                        accept=".csv,.xlsx,.json"
                         className="hidden"
                         onChange={handleUploadRosterFile}
                         disabled={rosterSubmitting}

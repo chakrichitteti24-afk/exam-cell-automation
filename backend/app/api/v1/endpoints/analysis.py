@@ -10,6 +10,7 @@ from app.core.analysis_archive import (
     maybe_auto_reset_expired_sem,
     snapshot_allocations_to_analysis,
 )
+from app.core.cache import ttl_get, ttl_set
 from app.db.session import get_db
 from app.models.analysis import AnalysisReport
 from app.models.user import User
@@ -62,16 +63,24 @@ def list_analysis_reports(
     Runs a throttled check to archive and reset expired past-date SEM room allocations.
     """
     maybe_auto_reset_expired_sem(db)
+    norm_type = exam_type.upper()
+    cache_key = f"read:analysis:list:{norm_type}"
+    hit, cached = ttl_get(cache_key)
+    if hit:
+        return cached
+
     rows = (
         db.execute(
             select(AnalysisReport)
-            .where(AnalysisReport.exam_type == exam_type.upper())
+            .where(AnalysisReport.exam_type == norm_type)
             .order_by(AnalysisReport.archived_at.desc(), AnalysisReport.exam_date.desc(), AnalysisReport.room_number.asc())
         )
         .scalars()
         .all()
     )
-    return [_to_response(r) for r in rows]
+    result = [_to_response(r) for r in rows]
+    ttl_set(cache_key, result, ttl_seconds=15.0)
+    return result
 
 
 @router.post("/archive-expired-sem")

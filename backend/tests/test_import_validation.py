@@ -530,3 +530,124 @@ def test_exam_import_auto_allocates_rooms_and_invigilators():
             db.close()
     finally:
         _cleanup_exams(codes, root_headers)
+
+
+def test_room_import_validation_and_template_precision():
+    from app.models.infrastructure import Room
+
+    root_headers = {"Authorization": f"Bearer {_login('root', 'gkce@1234')}"}
+    stu_headers = {"Authorization": f"Bearer {_login('24F81A0501', 'gkce@1234')}"}
+    room_nums = ["VALRM01", "VALRM02"]
+
+    def _cleanup_rooms():
+        db = SessionLocal()
+        try:
+            ids = [
+                r.id
+                for r in db.execute(select(Room).where(Room.room_number.in_(room_nums))).scalars().all()
+            ]
+        finally:
+            db.close()
+        for rid in ids:
+            client.delete(f"/api/v1/rooms/{rid}", headers=root_headers)
+
+    _cleanup_rooms()
+    try:
+        # 1. RBAC on preflight
+        good_csv = b"room_number,block,floor,total_benches,seats_per_bench,status\nVALRM01,Block A,2,20,2,AVAILABLE\n"
+        assert client.post(
+            "/api/v1/rooms/import/validate",
+            files={"file": ("rooms.csv", io.BytesIO(good_csv), "text/csv")},
+        ).status_code == 401
+        assert client.post(
+            "/api/v1/rooms/import/validate",
+            files={"file": ("rooms.csv", io.BytesIO(good_csv), "text/csv")},
+            headers=stu_headers,
+        ).status_code == 403
+
+        # 2. Missing required column returns HTTP 400 on /import
+        bad_csv = b"block,floor\nBlock A,1\n"
+        res_bad = client.post(
+            "/api/v1/rooms/import",
+            files={"file": ("missing_room.csv", io.BytesIO(bad_csv), "text/csv")},
+            headers=root_headers,
+        )
+        assert res_bad.status_code == 400
+        assert "room_number" in res_bad.json()["detail"].lower()
+
+        # 3. Preflight rejects decimal benches and invalid status
+        bad_rows_csv = (
+            b"room_number,block,floor,total_benches,seats_per_bench,status\n"
+            b"VALRM01,Block A,1,24.5,2,AVAILABLE\n"
+            b"VALRM02,Block A,1,24,2,BROKEN\n"
+        )
+        val_bad = client.post(
+            "/api/v1/rooms/import/validate",
+            files={"file": ("bad_rooms.csv", io.BytesIO(bad_rows_csv), "text/csv")},
+            headers=root_headers,
+        )
+        assert val_bad.status_code == 200
+        vb = val_bad.json()
+        assert vb["valid"] is False
+        assert vb["total_row_errors"] == 2
+        assert any("whole number" in e.lower() for e in vb["row_errors"])
+        assert any("invalid status" in e.lower() for e in vb["row_errors"])
+
+        # 4. Template includes all canonical columns (including status)
+        tpl = client.get("/api/v1/rooms/import/template?format=json", headers=root_headers)
+        assert tpl.status_code == 200
+        tpl_rows = tpl.json()
+        assert set(tpl_rows[0].keys()) == {
+            "room_number",
+            "block",
+            "floor",
+            "total_benches",
+            "seats_per_bench",
+            "status",
+        }
+
+        # 5. Case-insensitive JSON wrapper key works on preflight and import
+        json_payload = json.dumps({"Rooms": [{"room_number": "VALRM01", "block": "Block Z", "floor": 3, "total_benches": 10, "seats_per_bench": 2, "status": "MAINTENANCE"}]}).encode("utf-8")
+        val_json = client.post(
+            "/api/v1/rooms/import/validate",
+            files={"file": ("rooms.json", io.BytesIO(json_payload), "application/json")},
+            headers=root_headers,
+        )
+        assert val_json.status_code == 200
+        assert val_json.json()["valid"] is True
+
+        imp_res = client.post(
+            "/api/v1/rooms/import",
+            files={"file": ("rooms.json", io.BytesIO(json_payload), "application/json")},
+            headers=root_headers,
+        )
+        assert imp_res.status_code == 200
+        assert imp_res.json()["imported_count"] == 1
+        assert imp_res.json()["total_errors"] == 0
+    finally:
+        _cleanup_rooms()
+
+
+def test_exam_template_and_roster_header_precision():
+    root_headers = {"Authorization": f"Bearer {_login('root', 'gkce@1234')}"}
+
+    # Exam template includes roll_numbers and auto_allocate
+    tpl = client.get("/api/v1/exams/import/template?format=json", headers=root_headers)
+    assert tpl.status_code == 200
+    tpl_keys = set(tpl.json()[0].keys())
+    assert {"roll_numbers", "auto_allocate", "subject_code", "subject_name", "exam_date", "status"}.issubset(tpl_keys)
+
+    # Exam roster import rejects unrelated headers instead of silently reading col 0
+    exams_res = client.get("/api/v1/exams/", headers=root_headers)
+    assert exams_res.status_code == 200
+    exams = exams_res.json()
+    if exams:
+        exam_id = exams[0]["id"]
+        bad_roster = b"student_name,department\nAlice,CSE\n"
+        res_bad = client.post(
+            f"/api/v1/exams/{exam_id}/students/import",
+            files={"file": ("bad_roster.csv", io.BytesIO(bad_roster), "text/csv")},
+            headers=root_headers,
+        )
+        assert res_bad.status_code == 400
+        assert "roll_number" in res_bad.json()["detail"].lower()

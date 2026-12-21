@@ -52,6 +52,10 @@ class DutyAssignmentResponse(BaseModel):
     total_students: int
     present_count: int
     absent_count: int
+    session: str = ""
+    exam_type: str = "MID"
+    exam_status: str = "ACTIVE"
+    is_previous: bool = False
 
 
 class DutyAssignRequest(BaseModel):

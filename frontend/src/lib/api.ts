@@ -44,6 +44,22 @@ export interface ApiUserProfile {
   department?: string | null;
 }
 
+export interface ApiNotificationItem {
+  id: number;
+  title: string;
+  body: string;
+  notification_type: string;
+  url?: string | null;
+  data?: Record<string, unknown> | null;
+  is_read: boolean;
+  created_at?: string | null;
+}
+
+export interface ApiNotificationList {
+  items: ApiNotificationItem[];
+  unread_count: number;
+}
+
 export interface ApiDepartment {
   id: number;
   code: string;
@@ -183,6 +199,10 @@ export interface ApiDutyAssignment {
   total_students: number;
   present_count: number;
   absent_count: number;
+  session?: string;
+  exam_type?: string;
+  exam_status?: string;
+  is_previous?: boolean;
 }
 
 export interface ApiExam {
@@ -801,6 +821,21 @@ export const api = {
       request<{ ticket: string; expires_in: number }>("/notifications/sse-ticket", {
         method: "POST",
       }),
+    list: (opts?: { limit?: number; unreadOnly?: boolean }): Promise<ApiNotificationList> => {
+      const qs = new URLSearchParams();
+      if (opts?.limit) qs.set("limit", String(opts.limit));
+      if (opts?.unreadOnly) qs.set("unread_only", "true");
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      return request<ApiNotificationList>(`/notifications/${suffix}`);
+    },
+    markRead: (notificationId: number): Promise<{ status: string; id: number }> =>
+      request<{ status: string; id: number }>(`/notifications/${notificationId}/read`, {
+        method: "POST",
+      }),
+    markAllRead: (): Promise<{ status: string; updated: number }> =>
+      request<{ status: string; updated: number }>("/notifications/read-all", {
+        method: "POST",
+      }),
   },
 
   departments: {
@@ -951,6 +986,14 @@ export const api = {
       }).then((res) => {
         invalidateApiCache("rooms:", "allocation:");
         return res;
+      });
+    },
+    validateImportFile: (file: File): Promise<ApiImportValidationResult> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<ApiImportValidationResult>("/rooms/import/validate", {
+        method: "POST",
+        body: formData,
       });
     },
     downloadImportTemplate: (format: "csv" | "json" | "xlsx"): Promise<Blob> =>
@@ -1439,7 +1482,7 @@ export const api = {
       request<{ archived_rooms_count: number; message: string }>("/analysis/archive-expired-sem", {
         method: "POST",
       }).then((res) => {
-        invalidateApiCache("exams:", "allocation:", "invigilators:");
+        invalidateApiCache("exams:", "allocation:", "invigilators:", "analysis:");
         return res;
       }),
   },

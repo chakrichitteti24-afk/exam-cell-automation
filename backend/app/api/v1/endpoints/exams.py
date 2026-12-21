@@ -383,8 +383,10 @@ _EXAM_TEMPLATE_SAMPLE_ROWS = [
         "semester": 5,
         "academic_year": "2026-2027",
         "department": "CSE,ECE",
+        "roll_numbers": "",
         "rooms": "001,002",
         "invigilators": "",
+        "auto_allocate": "true",
         "status": "SCHEDULED",
     },
     {
@@ -399,8 +401,10 @@ _EXAM_TEMPLATE_SAMPLE_ROWS = [
         "semester": 5,
         "academic_year": "2026-2027",
         "department": "ALL",
+        "roll_numbers": "",
         "rooms": "101,102,103",
         "invigilators": "",
+        "auto_allocate": "true",
         "status": "SCHEDULED",
     },
 ]
@@ -1530,6 +1534,16 @@ def import_exams_from_file(
                     .distinct()
                 ).all()
             )
+            # Persist and push notifications to every faculty invigilator assigned via this Excel upload
+            from app.api.v1.endpoints.notifications import notify_assigned_invigilators
+            try:
+                notify_assigned_invigilators(db, imported_exam_ids, source="EXCEL_IMPORT")
+            except Exception as notif_err:
+                import logging
+                logging.getLogger("security").warning(
+                    "[NOTIFICATIONS] Failed to notify invigilators after Excel import (%s)",
+                    type(notif_err).__name__,
+                )
 
         for entry in pending_entries:
             exam_obj = entry["exam"]
@@ -1676,66 +1690,28 @@ def launch_exam_session(
             )
         )
 
-    # BROADCAST NOTIFICATIONS to allocated students and invigilators (Offloaded to background task)
-    from app.api.v1.endpoints.notifications import broadcast_notification
+    # Notify assigned faculty invigilators ONLY (portal is for Administrators & Invigilators)
+    from app.api.v1.endpoints.notifications import broadcast_notification, notify_assigned_invigilators
     from app.db.session import SessionLocal
 
     def _send_launch_notifications(exam_ids: List[int], i_uids: List[int]):
         bg_db = SessionLocal()
         try:
-            # H5: Collect all recipient user_ids and batch-broadcast without N+1 DB calls
-            student_uid_rows = bg_db.execute(
-                select(Student.user_id, Exam.subject_code)
-                .join(StudentAllocation, StudentAllocation.student_id == Student.id)
-                .join(Exam, Exam.id == StudentAllocation.exam_id)
-                .where(StudentAllocation.exam_id.in_(exam_ids), Student.user_id.is_not(None))
-            ).all()
-
-            student_uids = list(dict.fromkeys(uid for uid, _ in student_uid_rows if uid))
-            student_subjects = list(dict.fromkeys(sub for _, sub in student_uid_rows if sub))
-            subjects_str = ", ".join(student_subjects[:3]) if student_subjects else "Scheduled Exam"
-            if len(student_subjects) > 3:
-                subjects_str += f" +{len(student_subjects) - 3} more"
-
-            if student_uids:
-                broadcast_notification(bg_db, student_uids, {
-                    "title": f"📋 Exam Seating Live • {subjects_str}",
-                    "body": "Your examination seating arrangement is now live. Tap to view your room, bench, and Digital Desk Slip.",
-                    "url": "/student/dashboard",
-                    "vibrate": [300, 100, 300, 100, 300],
-                    "data": {
-                        "exam_ids": exam_ids,
-                        "subjects": student_subjects,
-                        "type": "EXAM_LAUNCH"
-                    }
-                })
-
-            # 2. Notify assigned faculty invigilators in a single batch call
-            invig_uid_rows = bg_db.execute(
-                select(Invigilator.user_id, Exam.subject_code)
-                .join(InvigilatorAllocation, InvigilatorAllocation.invigilator_id == Invigilator.id)
-                .join(Exam, Exam.id == InvigilatorAllocation.exam_id)
-                .where(InvigilatorAllocation.exam_id.in_(exam_ids), Invigilator.user_id.is_not(None))
-            ).all()
-
-            invig_uids_batch = list(dict.fromkeys(uid for uid, _ in invig_uid_rows if uid))
-            if not invig_uids_batch and i_uids:
-                invig_uids_batch = list(dict.fromkeys(uid for uid in i_uids if uid))
-
-            if invig_uids_batch:
-                inv_subjects = list(dict.fromkeys(sub for _, sub in invig_uid_rows if sub)) or student_subjects
-                inv_sub_str = ", ".join(inv_subjects[:3]) if inv_subjects else "Active Session"
-                broadcast_notification(bg_db, invig_uids_batch, {
-                    "title": f"🔔 Hall Duty Assigned • {inv_sub_str}",
-                    "body": "You are appointed as Hall Superintendent for the active exam session. Tap to open your room roster.",
-                    "url": "/invigilator/dashboard",
-                    "vibrate": [400, 150, 400, 150, 400],
-                    "data": {
-                        "exam_ids": exam_ids,
-                        "subjects": inv_subjects,
-                        "type": "INVIGILATOR_DUTY"
-                    }
-                })
+            notified_count = notify_assigned_invigilators(bg_db, exam_ids, source="EXAM_LAUNCH")
+            if notified_count == 0 and i_uids:
+                fallback_uids = list(dict.fromkeys(uid for uid in i_uids if uid))
+                if fallback_uids:
+                    broadcast_notification(bg_db, fallback_uids, {
+                        "title": "Hall Duty Assigned",
+                        "body": "You are appointed as Hall Superintendent for the active exam session. Tap to open your room roster.",
+                        "url": "/invigilator/dashboard",
+                        "vibrate": [400, 150, 400, 150, 400],
+                        "data": {
+                            "exam_ids": exam_ids,
+                            "type": "INVIGILATOR_DUTY",
+                            "source": "EXAM_LAUNCH",
+                        },
+                    })
         except Exception as bg_err:
             print(f"[BACKGROUND NOTIFICATIONS ERROR] {bg_err}")
         finally:
@@ -1930,17 +1906,27 @@ def import_exam_enrolled_students(
         "rollno": "roll_number",
         "roll": "roll_number",
         "htno": "roll_number",
+        "ht_no": "roll_number",
         "hall_ticket": "roll_number",
         "hallticket": "roll_number",
+        "hall_ticket_no": "roll_number",
+        "hall_ticket_number": "roll_number",
         "reg_no": "roll_number",
         "regno": "roll_number",
+        "regd_no": "roll_number",
+        "registration_no": "roll_number",
+        "registration_number": "roll_number",
         "usn": "roll_number",
+        "student_id": "roll_number",
+        "candidate_id": "roll_number",
     }
     df = coalesce_renamed_columns(df, col_mapping)
-    if "roll_number" not in df.columns:
-        # Fallback: use the first column if headers weren't standard
-        first_col = df.columns[0]
-        df["roll_number"] = df[first_col]
+    validate_required_columns(
+        df,
+        required_cols=["roll_number"],
+        col_mapping=col_mapping,
+        entity_label="exam candidates",
+    )
 
     roll_tokens = _parse_roll_number_tokens(df["roll_number"].tolist())
     return _enroll_roll_numbers_on_exam(db, exam_id, roll_tokens, replace=replace)

@@ -6,13 +6,17 @@ from app.db.session import get_db
 from app.api.deps import require_role
 from app.core.cache import ttl_get, ttl_set
 from app.core.upload_utils import (
+    ImportPreflightResponse,
     build_export_response,
+    build_preflight_response,
     build_template_response,
     clean_cell_str,
     coalesce_renamed_columns,
+    find_missing_columns,
     has_formula_prefix,
     parse_tabular_upload,
     sanitize_csv_field,
+    validate_required_columns,
 )
 from app.models.user import User
 from app.models.infrastructure import Room, Bench, Seat
@@ -29,6 +33,7 @@ _ROOM_TEMPLATE_SAMPLE_ROWS = [
         "floor": "1st Floor",
         "total_benches": 24,
         "seats_per_bench": 2,
+        "status": "AVAILABLE",
     },
     {
         "room_number": "102",
@@ -36,6 +41,7 @@ _ROOM_TEMPLATE_SAMPLE_ROWS = [
         "floor": "1st Floor",
         "total_benches": 24,
         "seats_per_bench": 2,
+        "status": "AVAILABLE",
     },
     {
         "room_number": "201",
@@ -43,6 +49,7 @@ _ROOM_TEMPLATE_SAMPLE_ROWS = [
         "floor": "2nd Floor",
         "total_benches": 24,
         "seats_per_bench": 2,
+        "status": "AVAILABLE",
     },
 ]
 
@@ -349,59 +356,58 @@ def delete_room(
 
     return {"message": f"Examination hall Room {room_number} and all its physical benches have been permanently deleted."}
 
-@router.post("/import")
-def import_rooms_from_file(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["ROOT"]))
-):
-    """
-    Bulk import examination halls from JSON, Excel (.xlsx, .xls), or CSV (.csv).
-    Automatically creates rooms, 4xN benches, and seat slots.
-    """
-    df = parse_tabular_upload(
-        file,
-        wrapper_keys=["rooms", "halls", "records", "data", "items"],
-        entity_label="room objects",
-    )
+_ROOM_WRAPPER_KEYS = ["rooms", "halls", "records", "data", "items", "results"]
+_ROOM_REQUIRED_COLUMNS = ["room_number"]
+_ROOM_RECOMMENDED_COLUMNS = ["block", "floor", "total_benches", "seats_per_bench"]
+_VALID_ROOM_STATUSES = {"AVAILABLE", "MAINTENANCE", "UNAVAILABLE"}
 
-    if df.empty:
-        return {
-            "total_records": 0,
-            "imported_count": 0,
-            "skipped_count": 0,
-            "errors": [],
-        }
+ROOM_COL_MAPPING = {
+    "room": "room_number",
+    "room_no": "room_number",
+    "roomno": "room_number",
+    "room_number": "room_number",
+    "roomnumber": "room_number",
+    "hall": "room_number",
+    "hall_no": "room_number",
+    "hallno": "room_number",
+    "hall_number": "room_number",
+    "hallnumber": "room_number",
+    "block": "block",
+    "building": "block",
+    "wing": "block",
+    "floor": "floor",
+    "level": "floor",
+    "benches": "total_benches",
+    "bench_count": "total_benches",
+    "total_benches": "total_benches",
+    "totalbenches": "total_benches",
+    "seats_per_bench": "seats_per_bench",
+    "seatsperbench": "seats_per_bench",
+    "seats": "seats_per_bench",
+    "status": "status",
+}
 
-    col_mapping = {
-        "room": "room_number",
-        "room_no": "room_number",
-        "roomno": "room_number",
-        "room_number": "room_number",
-        "roomnumber": "room_number",
-        "hall": "room_number",
-        "hall_no": "room_number",
-        "hallno": "room_number",
-        "hall_number": "room_number",
-        "block": "block",
-        "building": "block",
-        "wing": "block",
-        "floor": "floor",
-        "level": "floor",
-        "benches": "total_benches",
-        "bench_count": "total_benches",
-        "total_benches": "total_benches",
-        "totalbenches": "total_benches",
-        "seats_per_bench": "seats_per_bench",
-        "seatsperbench": "seats_per_bench",
-        "seats": "seats_per_bench",
-    }
-    df = coalesce_renamed_columns(df, col_mapping)
 
-    total_records = len(df)
+def _parse_strict_int_cell(raw_val: str, field_name: str, default: int, min_val: int, max_val: int):
+    if not raw_val:
+        return default, None
+    try:
+        num = float(raw_val)
+    except ValueError:
+        return None, f"Invalid {field_name} '{raw_val}' (expected whole number {min_val}-{max_val})."
+    if not num.is_integer():
+        return None, f"Invalid {field_name} '{raw_val}' (must be a whole number {min_val}-{max_val})."
+    iv = int(num)
+    if iv < min_val or iv > max_val:
+        return None, f"{field_name} ({iv}) must be between {min_val} and {max_val}."
+    return iv, None
+
+
+def _prepare_room_import(df, filename: str, db: Session):
+    """Validate and normalize room import rows without mutating the database."""
     imported = 0
     skipped = 0
-    errors = []
+    errors: List[str] = []
 
     existing_rooms = {
         (rn.strip().lower(), (bl or "").strip().lower())
@@ -410,7 +416,7 @@ def import_rooms_from_file(
     seen_rooms = set()
     pending_rooms = []
     pending_room_specs = []
-    is_json_input = (file.filename or "").lower().endswith(".json")
+    is_json_input = (filename or "").lower().endswith(".json")
     row_offset = 1 if is_json_input else 2
 
     for idx, row in df.iterrows():
@@ -438,16 +444,25 @@ def import_rooms_from_file(
             flr_str = sanitize_csv_field(flr_str)[:50]
 
             b_raw = clean_cell_str(row.get("total_benches", ""))
-            s_raw = clean_cell_str(row.get("seats_per_bench", ""))
-            b_count = int(float(b_raw)) if b_raw else 24
-            s_count = int(float(s_raw)) if s_raw else 2
-            if b_count <= 0 or b_count > 100:
+            b_count, b_err = _parse_strict_int_cell(b_raw, "total_benches", 24, 1, 100)
+            if b_err or b_count is None:
                 skipped += 1
-                errors.append(f"Row {row_num}: Room {r_num} total_benches ({b_count}) must be between 1 and 100 — skipped.")
+                errors.append(f"Row {row_num}: Room {r_num} {b_err} — skipped.")
                 continue
-            if s_count < 1 or s_count > 4:
+
+            s_raw = clean_cell_str(row.get("seats_per_bench", ""))
+            s_count, s_err = _parse_strict_int_cell(s_raw, "seats_per_bench", 2, 1, 4)
+            if s_err or s_count is None:
                 skipped += 1
-                errors.append(f"Row {row_num}: Room {r_num} seats_per_bench ({s_count}) must be between 1 and 4 — skipped.")
+                errors.append(f"Row {row_num}: Room {r_num} {s_err} — skipped.")
+                continue
+
+            status_raw = clean_cell_str(row.get("status", "AVAILABLE"), default="AVAILABLE").upper()
+            if status_raw not in _VALID_ROOM_STATUSES:
+                skipped += 1
+                errors.append(
+                    f"Row {row_num}: Room {r_num} invalid status '{status_raw}' (expected AVAILABLE, MAINTENANCE, or UNAVAILABLE) — skipped."
+                )
                 continue
 
             # Check duplicate against DB and current batch (case-insensitive)
@@ -465,7 +480,7 @@ def import_rooms_from_file(
                 total_benches=b_count,
                 seats_per_bench=s_count,
                 capacity=b_count * s_count,
-                status="AVAILABLE"
+                status=status_raw,
             )
             pending_rooms.append(room)
             pending_room_specs.append((b_count, s_count))
@@ -473,6 +488,85 @@ def import_rooms_from_file(
         except Exception:
             errors.append(f"Row {row_num}: Invalid room row data.")
             skipped += 1
+
+    return imported, skipped, errors, pending_rooms, pending_room_specs
+
+
+@router.post("/import/validate", response_model=ImportPreflightResponse)
+def validate_room_import_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Pre-validate an examination hall bulk import file (CSV, Excel .xlsx, or JSON) without modifying the database.
+    Restricted to ROOT administrators.
+    """
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_ROOM_WRAPPER_KEYS,
+        entity_label="room objects",
+    )
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, ROOM_COL_MAPPING)
+
+    missing_required = (
+        find_missing_columns(df, _ROOM_REQUIRED_COLUMNS)
+        if (not df.empty or len(df.columns) > 0)
+        else []
+    )
+    row_errors: List[str] = []
+    if not df.empty and not missing_required:
+        _, _, row_errors, _, _ = _prepare_room_import(df, file.filename or "", db)
+
+    return build_preflight_response(
+        df=df,
+        required_cols=_ROOM_REQUIRED_COLUMNS,
+        recommended_cols=_ROOM_RECOMMENDED_COLUMNS,
+        col_mapping=ROOM_COL_MAPPING,
+        row_errors=row_errors,
+    )
+
+
+@router.post("/import")
+def import_rooms_from_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"]))
+):
+    """
+    Bulk import examination halls from JSON, Excel (.xlsx), or CSV (.csv).
+    Automatically creates rooms, 4xN benches, and seat slots.
+    """
+    df = parse_tabular_upload(
+        file,
+        wrapper_keys=_ROOM_WRAPPER_KEYS,
+        entity_label="room objects",
+    )
+
+    if not df.empty or len(df.columns) > 0:
+        df = coalesce_renamed_columns(df, ROOM_COL_MAPPING)
+
+    validate_required_columns(
+        df,
+        required_cols=_ROOM_REQUIRED_COLUMNS,
+        col_mapping=ROOM_COL_MAPPING,
+        entity_label="rooms",
+    )
+
+    if df.empty:
+        return {
+            "total_records": 0,
+            "imported_count": 0,
+            "skipped_count": 0,
+            "errors": [],
+            "total_errors": 0,
+        }
+
+    total_records = len(df)
+    imported, skipped, errors, pending_rooms, pending_room_specs = _prepare_room_import(
+        df, file.filename or "", db
+    )
 
     # H4: Bulk insert rooms, then benches, then seats
     if pending_rooms:
@@ -509,7 +603,8 @@ def import_rooms_from_file(
         "total_records": total_records,
         "imported_count": imported,
         "skipped_count": skipped,
-        "errors": errors[:20]
+        "errors": errors[:50],
+        "total_errors": len(errors),
     }
 
 

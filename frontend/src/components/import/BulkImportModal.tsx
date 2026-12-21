@@ -113,7 +113,7 @@ export function normalizeColumnKey(col: string): string {
 }
 
 export function hasFormulaPrefix(val: string): boolean {
-  return /^[=+\-@\t\r\n]/.test(val);
+  return /^[\t\r\n]|^\s*[=+\-@]/.test(val);
 }
 
 export function validateNoFormulaPrefix(val: string, label: string): string | null {

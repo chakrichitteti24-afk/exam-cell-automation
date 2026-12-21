@@ -26,7 +26,96 @@ import {
 } from "lucide-react";
 import { api, ApiRoom } from "@/lib/api";
 import { Room } from "@/types";
-import { triggerBlobDownload } from "@/components/import/BulkImportModal";
+import {
+  ImportAttributeSpec,
+  triggerBlobDownload,
+  validateNoFormulaPrefix,
+} from "@/components/import/BulkImportModal";
+
+const ROOM_JSON_WRAPPER_KEYS = ["rooms", "halls", "records", "data", "items", "results"];
+
+const validateOptionalStrictInt = (
+  val: string,
+  label: string,
+  minVal: number,
+  maxVal: number
+): string | null => {
+  if (!val) return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || !Number.isInteger(num)) {
+    return `Invalid ${label} '${val}' (must be a whole number ${minVal}-${maxVal}).`;
+  }
+  if (num < minVal || num > maxVal) {
+    return `${label} (${num}) must be between ${minVal} and ${maxVal}.`;
+  }
+  return null;
+};
+
+const ROOM_IMPORT_ATTRIBUTES: ImportAttributeSpec[] = [
+  {
+    key: "room_number",
+    label: "Room Number",
+    required: true,
+    aliases: [
+      "room_number",
+      "roomnumber",
+      "room_no",
+      "roomno",
+      "room",
+      "hall",
+      "hall_no",
+      "hallno",
+      "hall_number",
+      "hallnumber",
+    ],
+    validateCell: (v) => validateNoFormulaPrefix(v, "Room Number"),
+  },
+  {
+    key: "block",
+    label: "Block / Building",
+    required: false,
+    hint: 'Defaults to "Block A".',
+    aliases: ["block", "building", "wing"],
+  },
+  {
+    key: "floor",
+    label: "Floor",
+    required: false,
+    hint: 'Defaults to "1st Floor". Numeric values like 2 auto-format to "2nd Floor".',
+    aliases: ["floor", "level"],
+  },
+  {
+    key: "total_benches",
+    label: "Total Benches",
+    required: false,
+    hint: "Defaults to 24 (whole number 1-100).",
+    aliases: ["total_benches", "totalbenches", "benches", "bench_count"],
+    validateCell: (v) => validateOptionalStrictInt(v, "total_benches", 1, 100),
+  },
+  {
+    key: "seats_per_bench",
+    label: "Seats per Bench",
+    required: false,
+    hint: "Defaults to 2 (whole number 1-4).",
+    aliases: ["seats_per_bench", "seatsperbench", "seats"],
+    validateCell: (v) => validateOptionalStrictInt(v, "seats_per_bench", 1, 4),
+  },
+  {
+    key: "status",
+    label: "Status",
+    required: false,
+    hint: "Defaults to AVAILABLE (AVAILABLE, MAINTENANCE, or UNAVAILABLE).",
+    aliases: ["status"],
+    validateCell: (v) => {
+      if (!v) return null;
+      const upper = v.trim().toUpperCase();
+      if (!["AVAILABLE", "MAINTENANCE", "UNAVAILABLE"].includes(upper)) {
+        return `Invalid status '${v}' (expected AVAILABLE, MAINTENANCE, or UNAVAILABLE).`;
+      }
+      return null;
+    },
+  },
+];
 
 const BulkImportModal = dynamic(
   () => import("@/components/import/BulkImportModal").then((mod) => mod.BulkImportModal),
@@ -1122,8 +1211,11 @@ export default function RootRoomsPage() {
         onClose={() => setIsImportModalOpen(false)}
         title="Bulk Import Examination Halls"
         entityLabel="examination halls"
-        columnsText="room_number, block, floor, total_benches, seats_per_bench"
-        requiredHint="Required: room_number (or hall_no / room_no). Defaults: block='Block A', floor='1st Floor', total_benches=24, seats_per_bench=2."
+        columnsText="room_number, block, floor, total_benches, seats_per_bench, status"
+        requiredHint="Required: room_number (or hall_no / room_no). Defaults: block='Block A', floor='1st Floor', total_benches=24, seats_per_bench=2, status='AVAILABLE'."
+        attributes={ROOM_IMPORT_ATTRIBUTES}
+        jsonWrapperKeys={ROOM_JSON_WRAPPER_KEYS}
+        onPreflight={(file) => api.rooms.validateImportFile(file)}
         onUpload={(file) => api.rooms.importFile(file)}
         onDownloadTemplate={async (format) => {
           const blob = await api.rooms.downloadImportTemplate(format);

@@ -161,6 +161,7 @@ def snapshot_allocations_to_analysis(
     if to_insert:
         db.bulk_save_objects(to_insert)
         db.commit()
+        invalidate_cache("read:analysis:")
     return len(to_insert)
 
 
@@ -210,7 +211,7 @@ def archive_and_reset_expired_sem_allocations(
         ex.status = "COMPLETED"
 
     db.commit()
-    invalidate_cache("read:exams:", "read:allocation:", "read:invigilators:")
+    invalidate_cache("read:exams:", "read:allocation:", "read:invigilators:", "read:analysis:")
     return archived_cnt
 
 

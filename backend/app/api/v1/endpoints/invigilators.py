@@ -411,6 +411,14 @@ def assign_invigilator_duty(
             db.add_all(allocs_to_add)
         db.commit()
 
+        # Notify every faculty invigilator assigned via auto-distribute
+        if assignments:
+            from app.api.v1.endpoints.notifications import notify_assigned_invigilators
+            try:
+                notify_assigned_invigilators(db, target_exam_ids, source="AUTO_DISTRIBUTE")
+            except Exception:
+                pass
+
         unassigned_room_numbers = [r.room_number for r in unassigned_rooms]
         shortage_count = len(unassigned_room_numbers)
 
@@ -515,6 +523,27 @@ def assign_invigilator_duty(
         db.add(alloc)
 
     db.commit()
+
+    # Notify the manually assigned faculty invigilator
+    if inv.user_id:
+        from app.api.v1.endpoints.notifications import notify_assigned_invigilators, broadcast_notification
+        try:
+            notified = notify_assigned_invigilators(db, list(applicable_eids or target_exam_ids), source="MANUAL_ASSIGN")
+            if notified == 0:
+                broadcast_notification(db, [inv.user_id], {
+                    "title": f"Hall Duty Assigned • Room {room.room_number}",
+                    "body": f"You are assigned to Room {room.room_number} ({room.block}). Open your dashboard to view the seating roster.",
+                    "url": "/invigilator/dashboard",
+                    "vibrate": [400, 150, 400, 150, 400],
+                    "data": {
+                        "type": "INVIGILATOR_DUTY",
+                        "source": "MANUAL_ASSIGN",
+                        "room_id": room.id,
+                    },
+                })
+        except Exception:
+            pass
+
     return DutyAssignResult(
         message=f"{inv.name} manually assigned to Room {room.room_number} ({room.block}).",
         status="SUCCESS",
@@ -585,6 +614,9 @@ def get_my_duties(
 
     seen_room_exams = set()
     duties = []
+    from datetime import date as _date
+    today_iso = _date.today().isoformat()
+
     for alloc, exam, room in alloc_rows:
 
         room_key = (room.id, exam.exam_date, exam.session)
@@ -603,23 +635,42 @@ def get_my_duties(
         subj_code_disp = exam.subject_code if len(session_exams) <= 1 else f"Multi-Exam ({', '.join(e.subject_code for e in session_exams)})"
         subj_name_disp = exam.subject_name if len(session_exams) <= 1 else "Multi-Branch Examination Session"
 
+        ex_status = (exam.status or "ACTIVE").upper()
+        ex_date_str = str(exam.exam_date or "")
+        is_previous = (ex_status == "COMPLETED") or (bool(ex_date_str) and ex_date_str < today_iso)
+
         duties.append(
             DutyAssignmentResponse(
                 id=alloc.id,
                 exam_id=exam.id,
                 subject_code=subj_code_disp,
                 subject_name=subj_name_disp,
-                exam_date=exam.exam_date,
+                exam_date=ex_date_str,
                 time_slot=f"{exam.start_time} - {exam.end_time}",
                 room_id=room.id,
                 room_number=room.room_number,
                 block=room.block,
                 total_students=total_count,
                 present_count=present_count,
-                absent_count=absent_count
+                absent_count=absent_count,
+                session=exam.session or "",
+                exam_type=(getattr(exam, "exam_type", None) or "MID").upper(),
+                exam_status=ex_status,
+                is_previous=is_previous,
             )
         )
-    return duties
+
+    # Sort present/upcoming duties first (earliest upcoming first), then previous duties (most recent first)
+    present_duties = sorted(
+        [d for d in duties if not d.is_previous],
+        key=lambda d: (d.exam_date, d.session, d.room_number),
+    )
+    previous_duties = sorted(
+        [d for d in duties if d.is_previous],
+        key=lambda d: (d.exam_date, d.session, d.room_number),
+        reverse=True,
+    )
+    return present_duties + previous_duties
 
 @router.delete("/{invigilator_id}", status_code=status.HTTP_200_OK)
 def delete_invigilator(

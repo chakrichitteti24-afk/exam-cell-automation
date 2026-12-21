@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   DoorOpen,
   Calendar,
@@ -8,6 +9,8 @@ import {
   Users,
   ShieldCheck,
   UserCheck,
+  History,
+  ArrowRight,
 } from "lucide-react";
 import { BentoGrid, BentoCard } from "@/components/ui/bento-grid";
 import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
@@ -34,6 +37,7 @@ function toggleSeatPresence(
 export default function InvigilatorDashboardPage() {
   const { user } = useAuth();
   const [duty, setDuty] = useState<ApiDutyAssignment | null>(null);
+  const [previousDuties, setPreviousDuties] = useState<ApiDutyAssignment[]>([]);
   const [matrix, setMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -48,10 +52,14 @@ export default function InvigilatorDashboardPage() {
       try {
         const duties = await api.invigilators.myDuties();
         if (controller.signal.aborted) return;
-        if (duties.length > 0) {
-          const activeDuty = duties[0];
-          setDuty(activeDuty);
+        const presentList = duties.filter((d) => !d.is_previous);
+        const prevList = duties.filter((d) => Boolean(d.is_previous));
+        setPreviousDuties(prevList);
 
+        const activeDuty = presentList[0] || null;
+        setDuty(activeDuty);
+
+        if (activeDuty) {
           try {
             const apiMatrix = await api.allocation.getRoomMatrix(
               activeDuty.room_id,
@@ -66,6 +74,8 @@ export default function InvigilatorDashboardPage() {
               console.error("Failed to load seating matrix:", matrixErr);
             }
           }
+        } else {
+          setMatrix(null);
         }
       } catch (err) {
         if (!controller.signal.aborted && !isAbortError(err)) {
@@ -294,6 +304,62 @@ export default function InvigilatorDashboardPage() {
         ) : (
           <div className="p-12 text-center text-xs text-slate-600">
             No active seating allocation found for this duty hall.
+          </div>
+        )}
+      </div>
+
+      {/* Previous Duties Quick History */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <History className="h-4 w-4 text-slate-600" />
+            <span>Previous Duties ({previousDuties.length})</span>
+          </h2>
+          <Link
+            href="/invigilator/exams"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-900"
+          >
+            <span>View All Duties</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {previousDuties.length === 0 ? (
+          <p className="text-xs text-slate-500 py-3">
+            No previous invigilation duties recorded yet.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {previousDuties.slice(0, 5).map((prev) => (
+              <div
+                key={prev.id}
+                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
+                      Room {prev.room_number} ({prev.block})
+                    </span>
+                    <span className="font-mono text-amber-700">{prev.subject_code}</span>
+                    <span className="truncate">{prev.subject_name}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {prev.exam_date} • {prev.session || prev.time_slot} • {prev.total_students} Candidates
+                    {(prev.present_count > 0 || prev.absent_count > 0) && (
+                      <span className="ml-2 font-mono">
+                        ({prev.present_count} Present / {prev.absent_count} Absent)
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <Link
+                  href={`/invigilator/rooms?room_id=${prev.room_id}&exam_id=${prev.exam_id}`}
+                  className="text-xs font-semibold text-slate-700 hover:text-amber-700 whitespace-nowrap"
+                >
+                  View Roster →
+                </Link>
+              </div>
+            ))}
           </div>
         )}
       </div>

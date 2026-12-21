@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   LogOut,
   ShieldCheck,
@@ -152,6 +153,9 @@ export const Navbar = memo(function Navbar({
                   </kbd>
                 </button>
               )}
+
+              {/* Notification Bell (Admin & Faculty Invigilators) */}
+              {(role === "ROOT" || role === "INVIGILATOR") && <NotificationBell />}
 
               {/* Verified Role Badge & Profile Capsule */}
               <div className="hidden sm:flex h-10 items-center gap-2 sm:gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 sm:px-3">

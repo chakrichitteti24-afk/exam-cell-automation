@@ -402,9 +402,11 @@ def parse_tabular_upload(
             raw_text = contents.decode("utf-8-sig")
             parsed_json = json.loads(raw_text)
             if isinstance(parsed_json, dict):
+                lower_key_map = {str(k).lower(): v for k, v in parsed_json.items()}
                 for key in wrapper_keys:
-                    if key in parsed_json and isinstance(parsed_json[key], list):
-                        parsed_json = parsed_json[key]
+                    candidate = lower_key_map.get(key.lower())
+                    if isinstance(candidate, list):
+                        parsed_json = candidate
                         break
                 else:
                     for val in parsed_json.values():

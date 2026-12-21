@@ -9,13 +9,14 @@ import socket
 import threading
 import time
 import urllib.parse
+from datetime import datetime
 from typing import Dict, List, Any, Optional, Tuple
 import pywebpush
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from app.api.deps import get_db, get_current_user, authenticate_token_payload, reusable_oauth2
 from app.db.session import SessionLocal
@@ -23,6 +24,7 @@ from app.core.cache import get_redis_client
 from app.core.config import settings
 from app.models.user import User
 from app.models.push_subscription import PushSubscription
+from app.models.notification import Notification
 
 logger = logging.getLogger("security")
 router = APIRouter()
@@ -125,6 +127,125 @@ class PushSubscribeRequest(BaseModel):
                     raise ValueError("Push endpoint hostname cannot target internal network domains.")
 
         return v.strip()
+
+
+class NotificationItem(BaseModel):
+    id: int
+    title: str
+    body: str
+    notification_type: str
+    url: Optional[str] = None
+    data: Optional[Dict[str, Any]] = None
+    is_read: bool
+    created_at: Optional[datetime] = None
+
+
+class NotificationListResponse(BaseModel):
+    items: List[NotificationItem]
+    unread_count: int
+
+
+def _sanitize_internal_url(raw_url: Optional[str]) -> str:
+    """Allow only safe same-origin relative paths (reject //, \\, javascript:, absolute URLs)."""
+    if not raw_url or not isinstance(raw_url, str):
+        return "/invigilator/dashboard"
+    candidate = raw_url.strip()
+    if not candidate.startswith("/") or candidate.startswith("//") or "\\" in candidate:
+        return "/invigilator/dashboard"
+    if any(ch in candidate for ch in ("\r", "\n", "\x00")):
+        return "/invigilator/dashboard"
+    return candidate[:255]
+
+
+def _serialize_notification(n: Notification) -> NotificationItem:
+    parsed_data: Optional[Dict[str, Any]] = None
+    if n.metadata_json:
+        try:
+            loaded = json.loads(n.metadata_json)
+            if isinstance(loaded, dict):
+                parsed_data = loaded
+        except Exception:
+            parsed_data = None
+    return NotificationItem(
+        id=n.id,
+        title=n.title,
+        body=n.body,
+        notification_type=n.notification_type or "INVIGILATOR_DUTY",
+        url=_sanitize_internal_url(n.url),
+        data=parsed_data,
+        is_read=bool(n.is_read),
+        created_at=n.created_at,
+    )
+
+
+@router.get("/", response_model=NotificationListResponse)
+def list_my_notifications(
+    limit: int = Query(30, ge=1, le=100),
+    unread_only: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Return persisted in-app notifications for the authenticated user (newest first),
+    along with total unread count. Works even when the user was offline during assignment.
+    """
+    base_q = select(Notification).where(Notification.user_id == current_user.id)
+    if unread_only:
+        base_q = base_q.where(Notification.is_read.is_(False))
+    rows = db.execute(
+        base_q.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit)
+    ).scalars().all()
+
+    unread_count = db.execute(
+        select(func.count(Notification.id)).where(
+            Notification.user_id == current_user.id,
+            Notification.is_read.is_(False),
+        )
+    ).scalar_one()
+
+    return NotificationListResponse(
+        items=[_serialize_notification(n) for n in rows],
+        unread_count=int(unread_count or 0),
+    )
+
+
+@router.post("/{notification_id}/read", status_code=status.HTTP_200_OK)
+def mark_notification_read(
+    notification_id: int = Path(..., gt=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mark a single notification belonging to the current user as read."""
+    notif = db.execute(
+        select(Notification).where(
+            Notification.id == notification_id,
+            Notification.user_id == current_user.id,
+        )
+    ).scalar_one_or_none()
+    if not notif:
+        raise HTTPException(status_code=404, detail="Notification not found.")
+    if not notif.is_read:
+        notif.is_read = True
+        db.commit()
+    return {"status": "ok", "id": notification_id}
+
+
+@router.post("/read-all", status_code=status.HTTP_200_OK)
+def mark_all_notifications_read(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mark all unread notifications belonging to the current user as read."""
+    result = db.execute(
+        update(Notification)
+        .where(
+            Notification.user_id == current_user.id,
+            Notification.is_read.is_(False),
+        )
+        .values(is_read=True)
+    )
+    db.commit()
+    return {"status": "ok", "updated": int(result.rowcount or 0)}
 
 
 @router.post("/subscribe", status_code=status.HTTP_200_OK)
@@ -398,27 +519,68 @@ def _send_webpush_batch(sub_records: List[Tuple[int, str, str, str]], serialized
             cleanup_db.close()
 
 
-def broadcast_notification(db: Session, user_ids: List[int], payload: Dict[str, Any]):
+def _persist_notifications(db: Session, user_ids: List[int], payload: Dict[str, Any]) -> Dict[int, int]:
+    """Persist a Notification row for each unique user_id and return {user_id: notification_id}."""
+    unique_uids = list(dict.fromkeys(int(uid) for uid in user_ids if uid))
+    if not unique_uids:
+        return {}
+    title = str(payload.get("title") or "Exam Cell Notification")[:255]
+    body = str(payload.get("body") or "")
+    url = _sanitize_internal_url(payload.get("url"))
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    notif_type = str(data.get("type") or "INVIGILATOR_DUTY")[:50]
+    metadata_json = json.dumps(data) if data else None
+
+    rows = [
+        Notification(
+            user_id=uid,
+            title=title,
+            body=body,
+            notification_type=notif_type,
+            url=url,
+            metadata_json=metadata_json,
+            is_read=False,
+        )
+        for uid in unique_uids
+    ]
+    try:
+        db.add_all(rows)
+        db.commit()
+        return {r.user_id: r.id for r in rows}
+    except Exception as ex:
+        db.rollback()
+        logger.warning("[NOTIFICATIONS] Failed to persist notifications (%s)", type(ex).__name__)
+        return {}
+
+
+def broadcast_notification(db: Session, user_ids: List[int], payload: Dict[str, Any], persist: bool = True):
     """
-    Utility function to send a Web Push AND SSE message to the given users.
-    Cross-worker SSE uses Redis Pub/Sub when configured; Web Push runs asynchronously
-    in a bounded threadpool so high-user fan-outs never block the caller.
+    Utility function to persist in-app Notification records AND send SSE + Web Push
+    to the given users. Cross-worker SSE uses Redis Pub/Sub when configured; Web Push
+    runs asynchronously in a bounded threadpool so high-user fan-outs never block.
     """
-    if not user_ids:
+    unique_uids = list(dict.fromkeys(int(uid) for uid in user_ids if uid))
+    if not unique_uids:
         return
+
+    # 0. Persist notification rows so offline faculty members see them on next login
+    if persist:
+        id_map = _persist_notifications(db, unique_uids, payload)
+        if len(unique_uids) == 1 and unique_uids[0] in id_map:
+            payload = {**payload, "id": id_map[unique_uids[0]]}
 
     # 1. Broadcast to open SSE connections (foreground across all workers)
     client = get_redis_client()
     published_via_redis = False
     if client is not None:
         try:
-            client.publish(_SSE_PUBSUB_CHANNEL, json.dumps({"user_ids": user_ids, "payload": payload}))
+            client.publish(_SSE_PUBSUB_CHANNEL, json.dumps({"user_ids": unique_uids, "payload": payload}))
             published_via_redis = True
         except Exception:
             published_via_redis = False
 
     if not published_via_redis:
-        _deliver_local_sse(user_ids, payload)
+        _deliver_local_sse(unique_uids, payload)
 
     # 2. Send Web Push to registered devices (background/locked, non-blocking)
     key_path = _resolve_vapid_key_path()
@@ -426,10 +588,115 @@ def broadcast_notification(db: Session, user_ids: List[int], payload: Dict[str, 
         logger.warning("[NOTIFICATIONS] VAPID private key file not found at %s; skipping Web Push.", key_path)
         return
 
-    subs = db.execute(select(PushSubscription).where(PushSubscription.user_id.in_(user_ids))).scalars().all()
+    subs = db.execute(select(PushSubscription).where(PushSubscription.user_id.in_(unique_uids))).scalars().all()
     if not subs:
         return
 
     serialized_payload = json.dumps(payload)
     sub_records = [(s.id, s.endpoint, s.p256dh, s.auth) for s in subs]
     _push_executor.submit(_send_webpush_batch, sub_records, serialized_payload, key_path)
+
+
+def notify_assigned_invigilators(
+    db: Session,
+    exam_ids: List[int],
+    source: str = "DUTY_ASSIGNMENT",
+) -> int:
+    """
+    Build personalized duty notifications for every invigilator assigned to the given
+    exam_ids (grouped by user so each faculty member gets their exact room, date,
+    session, and subjects), persist them, and push over SSE + Web Push.
+    Returns the number of unique faculty users notified.
+    """
+    from collections import defaultdict
+    from app.models.academic import Invigilator
+    from app.models.exam import Exam
+    from app.models.infrastructure import Room
+    from app.models.seating import InvigilatorAllocation
+
+    if not exam_ids:
+        return 0
+
+    rows = db.execute(
+        select(
+            Invigilator.user_id,
+            Invigilator.name,
+            Room.room_number,
+            Room.block,
+            Exam.exam_date,
+            Exam.session,
+            Exam.start_time,
+            Exam.end_time,
+            Exam.subject_code,
+        )
+        .join(InvigilatorAllocation, InvigilatorAllocation.invigilator_id == Invigilator.id)
+        .join(Exam, Exam.id == InvigilatorAllocation.exam_id)
+        .join(Room, Room.id == InvigilatorAllocation.room_id)
+        .where(
+            InvigilatorAllocation.exam_id.in_(exam_ids),
+            Invigilator.user_id.is_not(None),
+        )
+    ).all()
+
+    if not rows:
+        return 0
+
+    grouped: Dict[int, Dict[str, Any]] = defaultdict(
+        lambda: {
+            "rooms": set(),
+            "slots": set(),
+            "subjects": set(),
+        }
+    )
+    for uid, _name, room_num, block, ex_date, sess, start_t, end_t, subj_code in rows:
+        if not uid:
+            continue
+        info = grouped[int(uid)]
+        room_label = f"Room {room_num}" + (f" ({block})" if block else "")
+        info["rooms"].add(room_label)
+        time_part = f"{start_t} - {end_t}" if start_t and end_t else ""
+        slot_label = f"{ex_date} {sess}" + (f" ({time_part})" if time_part else "")
+        info["slots"].add(slot_label.strip())
+        if subj_code:
+            info["subjects"].add(subj_code)
+
+    notified = 0
+    for uid, info in grouped.items():
+        rooms_sorted = sorted(info["rooms"])
+        slots_sorted = sorted(info["slots"])
+        subjects_sorted = sorted(info["subjects"])
+
+        room_str = ", ".join(rooms_sorted[:2])
+        if len(rooms_sorted) > 2:
+            room_str += f" +{len(rooms_sorted) - 2} more"
+        subj_str = ", ".join(subjects_sorted[:3]) if subjects_sorted else "Assigned Exam"
+        if len(subjects_sorted) > 3:
+            subj_str += f" +{len(subjects_sorted) - 3} more"
+        slot_str = "; ".join(slots_sorted[:2])
+        if len(slots_sorted) > 2:
+            slot_str += f" +{len(slots_sorted) - 2} more"
+
+        title = f"Hall Duty Assigned • {room_str}"
+        body = f"You are assigned to {room_str} for {subj_str} on {slot_str}. Open your dashboard to view the seating roster."
+
+        broadcast_notification(
+            db,
+            [uid],
+            {
+                "title": title,
+                "body": body,
+                "url": "/invigilator/dashboard",
+                "vibrate": [400, 150, 400, 150, 400],
+                "data": {
+                    "type": "INVIGILATOR_DUTY",
+                    "source": source,
+                    "exam_ids": exam_ids,
+                    "rooms": rooms_sorted,
+                    "subjects": subjects_sorted,
+                },
+            },
+            persist=True,
+        )
+        notified += 1
+
+    return notified
