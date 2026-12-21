@@ -172,6 +172,15 @@ class SeatingEngine:
                     return ex
             return candidate_exams[0]
 
+        # Precompute semester -> exams lookup once to avoid O(N*E) filtering per student
+        exams_by_sem: Dict[int, List[Exam]] = defaultdict(list)
+        none_sem_exams: List[Exam] = []
+        for ex in exams:
+            if ex.semester is None:
+                none_sem_exams.append(ex)
+            else:
+                exams_by_sem[ex.semester].append(ex)
+
         has_room_assignments = bool(
             room_assignments and any(getattr(ra, "groups", None) for ra in room_assignments)
         )
@@ -242,7 +251,7 @@ class SeatingEngine:
                             continue
                         seen_student_ids.add(student.id)
                         student_dept_map[student.id] = student.department_id
-                        same_sem_exams = [ex for ex in exams if ex.semester == student.semester]
+                        same_sem_exams = exams_by_sem.get(student.semester)
                         matched_exam = (
                             _match_exam_for_student(student, dept_code, same_sem_exams)
                             if same_sem_exams
@@ -305,8 +314,11 @@ class SeatingEngine:
                     ).all()
                     registered_records = []
                     for student, dept_code in all_students:
-                        same_sem_exams = [ex for ex in exams if ex.semester is None or ex.semester == student.semester]
-                        candidate_exams = same_sem_exams or exams
+                        sem_matches = exams_by_sem.get(student.semester)
+                        if sem_matches and none_sem_exams:
+                            candidate_exams = sem_matches + none_sem_exams
+                        else:
+                            candidate_exams = sem_matches or none_sem_exams or exams
                         matched_exam = _match_exam_for_student(student, dept_code, candidate_exams)
                         registered_records.append((student, dept_code, matched_exam.id, matched_exam.subject_code))
                 else:

@@ -3,7 +3,7 @@ from typing import Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func
+from sqlalchemy import or_, select, func
 from app.db.session import get_db
 from app.api.deps import invalidate_auth_cache, require_role, get_current_user
 from app.core.cache import ttl_get, ttl_set
@@ -147,9 +147,9 @@ def list_invigilators(
             phone=inv.phone,
             assigned_room=alloc_room_map.get(inv.id),
             subjects_handled=getattr(inv, "subjects_handled", "") or "",
-            total_duties=len(duty_session_keys.get(inv.id, set())),
-            total_exams=len(duty_exam_ids.get(inv.id, set())),
-            duty_history=duty_history_map.get(inv.id, []),
+            total_duties=len(duty_session_keys[inv.id]) if inv.id in duty_session_keys else 0,
+            total_exams=len(duty_exam_ids[inv.id]) if inv.id in duty_exam_ids else 0,
+            duty_history=duty_history_map.get(inv.id) or [],
         )
         for inv, dept_code in inv_rows
     ]
@@ -185,7 +185,6 @@ def create_invigilator(
     if existing:
         raise HTTPException(status_code=400, detail=f"Faculty with ID '{clean_fid}' already exists.")
 
-    from sqlalchemy import or_
     existing_user = db.execute(
         select(User.email, User.username).where(
             or_(

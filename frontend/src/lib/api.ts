@@ -5,7 +5,12 @@
 
 import { RoomSeatingMatrix, DepartmentCode } from "@/types";
 
+let cachedBrowserApiBaseUrl: string | null = null;
+
 export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined" && cachedBrowserApiBaseUrl !== null) {
+    return cachedBrowserApiBaseUrl;
+  }
   const envUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
@@ -13,9 +18,12 @@ export function getApiBaseUrl(): string {
     const pointsToLocalApi =
       !envUrl ||
       /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(envUrl);
-    if (!isLocalLoopback && pointsToLocalApi) {
-      return `${window.location.protocol}//${host}:8000/api/v1`;
-    }
+    const resolved =
+      !isLocalLoopback && pointsToLocalApi
+        ? `${window.location.protocol}//${host}:8000/api/v1`
+        : envUrl || "http://127.0.0.1:8000/api/v1";
+    cachedBrowserApiBaseUrl = resolved;
+    return resolved;
   }
   return envUrl || "http://127.0.0.1:8000/api/v1";
 }
@@ -553,12 +561,12 @@ export function invalidateApiCache(...prefixes: string[]) {
     const normalized = prefix.endsWith(":") ? prefix.slice(0, -1) : getCachePrefix(prefix);
     cacheVersions.set(normalized, (cacheVersions.get(normalized) ?? 0) + 1);
     cacheVersions.set(prefix, (cacheVersions.get(prefix) ?? 0) + 1);
-    for (const key of Array.from(metadataCache.keys())) {
+    for (const key of metadataCache.keys()) {
       if (key === prefix || key.startsWith(prefix)) {
         metadataCache.delete(key);
       }
     }
-    for (const key of Array.from(inflightRequests.keys())) {
+    for (const key of inflightRequests.keys()) {
       if (key === prefix || key.startsWith(prefix)) {
         inflightRequests.delete(key);
       }

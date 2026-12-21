@@ -152,12 +152,14 @@ async def add_security_headers_and_audit(request: Request, call_next):
             release_request_slot()
     duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
+    is_mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
+
     # 1. Audit & Security Logging (ISO 27001 A.8.15 / OWASP A09) — path only, never query params
-    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+    if is_mutating:
         logger.info(
             "[AUDIT] %s %s status=%d duration_ms=%.2f ip=%s request_id=%s",
             request.method,
-            request.url.path,
+            path,
             response.status_code,
             duration_ms,
             client_ip,
@@ -167,16 +169,16 @@ async def add_security_headers_and_audit(request: Request, call_next):
         logger.warning(
             "[SECURITY] %s %s status=%d ip=%s request_id=%s",
             request.method,
-            request.url.path,
+            path,
             response.status_code,
             client_ip,
             request_id,
         )
 
     if (
-        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        is_mutating
         and response.status_code < 400
-        and not request.url.path.endswith(_READONLY_POST_SUFFIXES)
+        and not path.endswith(_READONLY_POST_SUFFIXES)
     ):
         invalidate_cache("read:")
 
@@ -191,10 +193,10 @@ async def add_security_headers_and_audit(request: Request, call_next):
     response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
 
-    if not request.url.path.startswith(("/docs", "/redoc")):
+    if not path.startswith(("/docs", "/redoc")):
         response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
 
-    if request.url.path.startswith(_SENSITIVE_NO_STORE_PREFIXES):
+    if path.startswith(_SENSITIVE_NO_STORE_PREFIXES):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
 

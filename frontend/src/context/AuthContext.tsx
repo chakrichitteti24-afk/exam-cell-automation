@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { User, UserRole } from "@/types";
 import { api, tokenStorage, ApiTokenResponse, AUTH_SESSION_KEY, TOKEN_KEY } from "@/lib/api";
 
@@ -115,7 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const loginWithCredentials = async (
+  const loginWithCredentials = useCallback(async (
     identifier: string,
     password: string
   ): Promise<AuthResult> => {
@@ -167,9 +167,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error: errMsg,
       };
     }
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     const activeToken = tokenStorage.get();
     tokenStorage.clear();
     if (typeof window !== "undefined") {
@@ -180,29 +180,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (activeToken) {
       void api.auth.logout(activeToken);
     }
-  };
+  }, []);
 
-  const switchRole = (_newRole?: UserRole) => {
+  const switchRole = useCallback((_newRole?: UserRole) => {
     // In authentic authentication, role switching requires logging in as an account with that role
     void _newRole;
     logout();
     if (typeof window !== "undefined") {
       window.location.replace("/login");
     }
-  };
+  }, [logout]);
+
+  const contextValue = useMemo<AuthContextType>(
+    () => ({
+      user,
+      role: user?.role || null,
+      isAuthenticated: !!user,
+      isLoading,
+      loginWithCredentials,
+      logout,
+      switchRole,
+    }),
+    [user, isLoading, loginWithCredentials, logout, switchRole]
+  );
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        role: user?.role || null,
-        isAuthenticated: !!user,
-        isLoading,
-        loginWithCredentials,
-        logout,
-        switchRole,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

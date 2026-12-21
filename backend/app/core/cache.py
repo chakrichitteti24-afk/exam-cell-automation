@@ -46,14 +46,11 @@ _EPOCH_PREFIX = "gkce:epoch:"
 def is_remote_cache_enabled() -> bool:
     """Return True outside automated test runs so reads stay sub-millisecond with write-invalidation."""
     env = (settings.ENVIRONMENT or "").strip().lower()
-    if env == "test" or "pytest" in sys.modules:
-        return False
-    return True
+    return env != "test" and "pytest" not in sys.modules
 
 
 def _is_test_mode() -> bool:
-    env = (settings.ENVIRONMENT or "").strip().lower()
-    return env == "test" or "pytest" in sys.modules
+    return not is_remote_cache_enabled()
 
 
 def get_redis_client() -> Optional[Any]:
@@ -217,12 +214,11 @@ def invalidate_cache(*prefixes: str) -> None:
         except Exception as exc:
             _mark_redis_unhealthy(exc)
 
+    prefix_tuple = tuple(prefixes)
     with _LOCK:
-        if not prefixes:
+        if not prefix_tuple:
             _STORE.clear()
             return
-        to_delete = [
-            k for k in _STORE.keys() if any(k.startswith(prefix) for prefix in prefixes)
-        ]
+        to_delete = [k for k in _STORE if k.startswith(prefix_tuple)]
         for k in to_delete:
             _STORE.pop(k, None)
