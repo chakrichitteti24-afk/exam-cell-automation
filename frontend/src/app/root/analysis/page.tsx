@@ -355,7 +355,7 @@ export default function RootAnalysisPage() {
       </div>
 
       {/* Filters & View Switch */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200 w-fit">
             <button
@@ -419,7 +419,7 @@ export default function RootAnalysisPage() {
           </div>
         </div>
 
-        <div className="relative w-full md:max-w-xs">
+        <div className="relative w-full lg:max-w-xs">
           <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"

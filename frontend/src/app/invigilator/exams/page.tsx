@@ -200,31 +200,31 @@ export default function InvigilatorExamsPage() {
       </div>
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-[11px] font-bold uppercase text-emerald-700 flex items-center gap-1.5">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 min-w-0">
+          <div className="text-[10px] sm:text-[11px] font-bold uppercase text-emerald-700 flex items-center gap-1.5 whitespace-nowrap">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-            <span>Present</span>
+            <span className="truncate">Present</span>
           </div>
-          <div className="text-2xl font-black font-mono text-slate-900 mt-1">
+          <div className="text-xl sm:text-2xl font-black font-mono text-slate-900 mt-1">
             {presentDuties.length}
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-[11px] font-bold uppercase text-slate-600 flex items-center gap-1.5">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 min-w-0">
+          <div className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-600 flex items-center gap-1.5 whitespace-nowrap">
             <History className="h-3.5 w-3.5 shrink-0" />
-            <span>Previous</span>
+            <span className="truncate">Previous</span>
           </div>
-          <div className="text-2xl font-black font-mono text-slate-900 mt-1">
+          <div className="text-xl sm:text-2xl font-black font-mono text-slate-900 mt-1">
             {previousDuties.length}
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-[11px] font-bold uppercase text-amber-700 flex items-center gap-1.5">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 min-w-0">
+          <div className="text-[10px] sm:text-[11px] font-bold uppercase text-amber-700 flex items-center gap-1.5 whitespace-nowrap">
             <Calendar className="h-3.5 w-3.5 shrink-0" />
-            <span>Total Duties</span>
+            <span className="truncate">Total</span>
           </div>
-          <div className="text-2xl font-black font-mono text-slate-900 mt-1">
+          <div className="text-xl sm:text-2xl font-black font-mono text-slate-900 mt-1">
             {duties.length}
           </div>
         </div>
