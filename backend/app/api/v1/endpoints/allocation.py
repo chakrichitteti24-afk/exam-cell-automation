@@ -543,60 +543,46 @@ def get_allocation_global_summary(
                 ex_q = ex_q.where(Exam.session == session)
             scoped_exam_ids = list(db.execute(ex_q).scalars().all())
 
-    if scoped_exam_ids is not None:
-        if not scoped_exam_ids:
-            total_rooms_available = int(db.execute(select(func.count(Room.id))).scalar() or 0)
-            return {
-                "total_students_allocated": 0,
-                "total_students_enrolled": 0,
-                "total_active_exams": 0,
-                "total_rooms_utilized": 0,
-                "total_rooms_available": total_rooms_available,
-                "branch_mixing_compliance_percent": 0.0,
-                "room_occupancy": {},
-            }
+    if scoped_exam_ids is not None and not scoped_exam_ids:
+        total_rooms_available = int(db.execute(select(func.count(Room.id))).scalar() or 0)
+        return {
+            "total_students_allocated": 0,
+            "total_students_enrolled": 0,
+            "total_active_exams": 0,
+            "total_rooms_utilized": 0,
+            "total_rooms_available": total_rooms_available,
+            "branch_mixing_compliance_percent": 0.0,
+            "room_occupancy": {},
+        }
 
-        counts_row = db.execute(
-            select(
-                select(func.count(StudentAllocation.id))
-                .where(StudentAllocation.exam_id.in_(scoped_exam_ids))
-                .scalar_subquery()
-                .label("total_allocated"),
-                select(func.count(func.distinct(ExamStudent.student_id)))
-                .where(ExamStudent.exam_id.in_(scoped_exam_ids))
-                .scalar_subquery()
-                .label("total_enrolled"),
-                select(func.count(Exam.id))
-                .where(Exam.id.in_(scoped_exam_ids), Exam.status == "ACTIVE")
-                .scalar_subquery()
-                .label("active_exams"),
-                select(func.count(Room.id)).scalar_subquery().label("total_rooms"),
-            )
-        ).mappings().one()
-    else:
-        counts_row = db.execute(
-            select(
-                select(func.count(StudentAllocation.id)).scalar_subquery().label("total_allocated"),
-                select(func.count(Student.id)).scalar_subquery().label("total_enrolled"),
-                select(func.count(Exam.id)).where(Exam.status == "ACTIVE").scalar_subquery().label("active_exams"),
-                select(func.count(Room.id)).scalar_subquery().label("total_rooms"),
-            )
-        ).mappings().one()
-
-    total_students_allocated = int(counts_row["total_allocated"] or 0)
-    total_students_enrolled = int(counts_row["total_enrolled"] or 0)
-    total_active_exams = int(counts_row["active_exams"] or 0)
-    total_rooms_available = int(counts_row["total_rooms"] or 0)
-
-    # Room occupancy via SQL aggregation
+    # Query 1: Room occupancy via SQL aggregation (also yields total_students_allocated & total_rooms_utilized)
     occ_stmt = select(StudentAllocation.room_id, func.count(StudentAllocation.id))
     if scoped_exam_ids is not None:
         occ_stmt = occ_stmt.where(StudentAllocation.exam_id.in_(scoped_exam_ids))
     occupancy_rows = db.execute(occ_stmt.group_by(StudentAllocation.room_id)).all()
-    room_occupancy: Dict[int, int] = {row[0]: row[1] for row in occupancy_rows}
+    room_occupancy: Dict[int, int] = {row[0]: int(row[1]) for row in occupancy_rows}
     total_rooms_utilized = len(room_occupancy)
+    total_students_allocated = sum(room_occupancy.values())
 
-    # Compute branch-mixing & SEM single-seater compliance in SQL via 1-row outer aggregate
+    # Query 2: Combine global/scoped scalar counts with bench-mixing compliance in a single query
+    if scoped_exam_ids is not None:
+        enrolled_sq = (
+            select(func.count(func.distinct(ExamStudent.student_id)))
+            .where(ExamStudent.exam_id.in_(scoped_exam_ids))
+            .scalar_subquery()
+        )
+        active_exams_sq = (
+            select(func.count(Exam.id))
+            .where(Exam.id.in_(scoped_exam_ids), Exam.status == "ACTIVE")
+            .scalar_subquery()
+        )
+    else:
+        enrolled_sq = select(func.count(Student.id)).scalar_subquery()
+        active_exams_sq = (
+            select(func.count(Exam.id)).where(Exam.status == "ACTIVE").scalar_subquery()
+        )
+    total_rooms_sq = select(func.count(Room.id)).scalar_subquery()
+
     compliance = 0.0
     if total_students_allocated > 0:
         bench_subq_stmt = (
@@ -617,8 +603,11 @@ def get_allocation_global_summary(
         if scoped_exam_ids is not None:
             bench_subq_stmt = bench_subq_stmt.where(StudentAllocation.exam_id.in_(scoped_exam_ids))
         bench_subq = bench_subq_stmt.group_by(Exam.exam_date, Exam.session, StudentAllocation.bench_id).subquery()
-        occupied_benches, compliant_benches = db.execute(
+        combined_row = db.execute(
             select(
+                enrolled_sq.label("total_enrolled"),
+                active_exams_sq.label("active_exams"),
+                total_rooms_sq.label("total_rooms"),
                 func.count().label("occupied_benches"),
                 func.coalesce(
                     func.sum(
@@ -641,11 +630,23 @@ def get_allocation_global_summary(
                     ),
                     0,
                 ).label("compliant_benches"),
-            )
-        ).one()
-        occupied_benches = int(occupied_benches or 0)
-        compliant_benches = int(compliant_benches or 0)
+            ).select_from(bench_subq)
+        ).mappings().one()
+        occupied_benches = int(combined_row["occupied_benches"] or 0)
+        compliant_benches = int(combined_row["compliant_benches"] or 0)
         compliance = round((compliant_benches / occupied_benches) * 100.0, 1) if occupied_benches > 0 else 0.0
+    else:
+        combined_row = db.execute(
+            select(
+                enrolled_sq.label("total_enrolled"),
+                active_exams_sq.label("active_exams"),
+                total_rooms_sq.label("total_rooms"),
+            )
+        ).mappings().one()
+
+    total_students_enrolled = int(combined_row["total_enrolled"] or 0)
+    total_active_exams = int(combined_row["active_exams"] or 0)
+    total_rooms_available = int(combined_row["total_rooms"] or 0)
 
     summary_payload = {
         "total_students_allocated": total_students_allocated,
