@@ -9,17 +9,39 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   KeyRound,
   Loader2,
   Printer,
+  Sparkles,
   UploadCloud,
   X,
 } from "lucide-react";
-import type { ApiImportValidationResult } from "@/lib/api";
+import type { ApiExamImportPreviewItem, ApiImportValidationResult } from "@/lib/api";
 
 const ALLOWED_IMPORT_EXTENSIONS = [".csv", ".json", ".xlsx"] as const;
+const AI_EXTRA_EXTENSIONS = [
+  ".pdf",
+  ".docx",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".bmp",
+  ".tif",
+  ".tiff",
+  ".tsv",
+  ".txt",
+  ".html",
+  ".htm",
+  ".md",
+  ".xls",
+] as const;
 const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024; // Matches backend MAX_UPLOAD_SIZE_MB = 5
+const MAX_AI_BINARY_FILE_BYTES = 10 * 1024 * 1024; // Matches backend MAX_BINARY_BYTES = 10
 const MAX_IMPORT_ROWS = 5000; // Matches backend MAX_IMPORT_ROWS = 5000
 const MAX_DISPLAYED_PREFLIGHT_ERRORS = 25;
 const MAX_SAMPLE_PREVIEW_ROWS = 10;
@@ -90,6 +112,8 @@ interface PreflightReport {
   warnings: string[];
   sampleRows: Array<{ rowNumber: number; values: Record<string, string> }>;
   sampleColumns: string[];
+  totalStudentsEnrolled?: number | null;
+  examPreviews?: ApiExamImportPreviewItem[];
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string) {
@@ -648,7 +672,7 @@ function validateTabularRecords(
 
   const sampleColumns = attributes
     .filter((a) => detectedCanonicalSet.has(a.key) || a.required)
-    .slice(0, 10)
+    .slice(0, 14)
     .map((a) => a.key);
 
   const passed = missingAttributes.length === 0 && rowErrors.length === 0;
@@ -729,7 +753,7 @@ function buildReportFromBackendPreflight(
     res.detected_columns.length > 0
       ? res.detected_columns
       : Array.from(new Set(rawSampleRows.flatMap((row) => Object.keys(row || {}))))
-  ).slice(0, 10);
+  ).slice(0, 14);
 
   return {
     passed,
@@ -744,6 +768,8 @@ function buildReportFromBackendPreflight(
     warnings: res.warnings || [],
     sampleRows,
     sampleColumns,
+    totalStudentsEnrolled: res.total_students_enrolled ?? null,
+    examPreviews: res.exam_previews || [],
   };
 }
 
@@ -758,8 +784,24 @@ export interface BulkImportModalProps {
   jsonWrapperKeys?: string[];
   defaultShowOptional?: boolean;
   highlightBanner?: string;
-  onPreflight?: (file: File) => Promise<ApiImportValidationResult>;
-  onUpload: (file: File, options?: { autoAllocate?: boolean; rooms?: string }) => Promise<BulkImportSummary>;
+  onPreflight?: (file: File, options?: { aiParsed?: boolean }) => Promise<ApiImportValidationResult>;
+  onGeminiParse?: (
+    file: File,
+    apiKey: string
+  ) => Promise<{
+    exams: Record<string, unknown>[];
+    count: number;
+    model: string;
+    detected_format?: string;
+    total_students?: number;
+    departments?: string[];
+    warnings?: string[];
+    verified?: boolean;
+  }>;
+  onUpload: (
+    file: File,
+    options?: { autoAllocate?: boolean; rooms?: string; aiParsed?: boolean }
+  ) => Promise<BulkImportSummary>;
   onDownloadTemplate: (format: "csv" | "json" | "xlsx") => Promise<void> | void;
   onImportSuccess?: () => Promise<void> | void;
   roomsInputConfig?: {
@@ -794,6 +836,7 @@ export function BulkImportModal({
   defaultShowOptional,
   highlightBanner,
   onPreflight,
+  onGeminiParse,
   onUpload,
   onDownloadTemplate,
   onImportSuccess,
@@ -829,7 +872,44 @@ export function BulkImportModal({
   const [runAutomation, setRunAutomation] = useState(Boolean(automationOption?.enabledByDefault));
   const [roomsInput, setRoomsInput] = useState<string>("");
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [useGeminiAi, setUseGeminiAi] = useState(false);
+  const [showGeminiPanel, setShowGeminiPanel] = useState(false);
+  const [geminiApiKey, setGeminiApiKey] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return localStorage.getItem("gkce_gemini_api_key") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [geminiModelUsed, setGeminiModelUsed] = useState<string>("");
+  const [geminiMeta, setGeminiMeta] = useState<{
+    detectedFormat: string;
+    totalStudents: number;
+    departments: string[];
+    warnings: string[];
+    verified?: boolean;
+  } | null>(null);
+  const [geminiExamsPreview, setGeminiExamsPreview] = useState<Record<string, unknown>[]>([]);
+  const [pendingAiFile, setPendingAiFile] = useState<File | null>(null);
+  const [lastFailedFile, setLastFailedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleGeminiKeyChange = (val: string) => {
+    setGeminiApiKey(val);
+    if (typeof window !== "undefined") {
+      try {
+        if (val.trim()) {
+          localStorage.setItem("gkce_gemini_api_key", val.trim());
+        } else {
+          localStorage.removeItem("gkce_gemini_api_key");
+        }
+      } catch {
+        // Ignore storage access errors
+      }
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -858,6 +938,11 @@ export function BulkImportModal({
     setRunAutomation(Boolean(automationOption?.enabledByDefault));
     setRoomsInput("");
     setIsDraggingFile(false);
+    setGeminiModelUsed("");
+    setGeminiMeta(null);
+    setGeminiExamsPreview([]);
+    setPendingAiFile(null);
+    setLastFailedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -867,9 +952,29 @@ export function BulkImportModal({
     onClose();
   };
 
-  const inspectFileBeforeUpload = async (file: File): Promise<PreflightReport | null> => {
+  const inspectFileBeforeUpload = async (
+    file: File,
+    options?: { aiParsed?: boolean }
+  ): Promise<PreflightReport | null> => {
     const lower = file.name.toLowerCase();
     const hasSchema = Boolean(attributes && attributes.length > 0);
+
+    // For exam imports (onGeminiParse present), always run backend preflight on CSV/JSON/XLSX
+    // so the preview shows exact DB-backed enrolled student counts for every exam.
+    if (
+      onPreflight &&
+      onGeminiParse &&
+      (lower.endsWith(".xlsx") || lower.endsWith(".csv") || lower.endsWith(".json") || lower.endsWith(".pdf"))
+    ) {
+      const backendRes = await onPreflight(file, options);
+      const report = buildReportFromBackendPreflight(file.name, backendRes, attributes || []);
+      report.format = lower.endsWith(".csv")
+        ? "csv"
+        : lower.endsWith(".json")
+        ? "json"
+        : "xlsx";
+      return report;
+    }
 
     if (lower.endsWith(".csv") && hasSchema) {
       const text = await file.text();
@@ -903,28 +1008,56 @@ export function BulkImportModal({
     }
 
     if (lower.endsWith(".xlsx") && onPreflight) {
-      const backendRes = await onPreflight(file);
+      const backendRes = await onPreflight(file, options);
       return buildReportFromBackendPreflight(file.name, backendRes, attributes || []);
     }
 
     return null;
   };
 
-  const processFile = async (file: File) => {
-    if (isBusy) return;
+  const processFile = async (file: File, forceGemini = false) => {
+    if (isBusy && !forceGemini) return;
 
-    const validationErr = validateImportFile(file);
-    if (validationErr) {
+    const lowerName = file.name.toLowerCase();
+    const isAiExtraFormat =
+      AI_EXTRA_EXTENSIONS.some((ext) => lowerName.endsWith(ext)) ||
+      file.type === "application/pdf" ||
+      file.type.startsWith("image/");
+
+    if (isAiExtraFormat && !onGeminiParse) {
       setSelectedImportFileName(file.name);
-      setImportResult(null);
-      setPreflightReport(null);
-      setPendingUploadFile(null);
-      setImportErrors([]);
-      setTotalImportErrors(0);
-      setImportCredentials([]);
-      setCredentialsDownloaded("");
       setImportStatusType("error");
-      setImportStatus(validationErr);
+      setImportStatus(
+        `Unsupported file "${file.name}". Allowed formats: .csv, .json, and .xlsx.`
+      );
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    if (!isAiExtraFormat) {
+      const validationErr = validateImportFile(file);
+      if (validationErr) {
+        setSelectedImportFileName(file.name);
+        setImportResult(null);
+        setPreflightReport(null);
+        setPendingUploadFile(null);
+        setImportErrors([]);
+        setTotalImportErrors(0);
+        setImportCredentials([]);
+        setCredentialsDownloaded("");
+        setImportStatusType("error");
+        setImportStatus(validationErr);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+    } else if (file.size === 0) {
+      setImportStatusType("error");
+      setImportStatus(`Selected file "${file.name}" is empty.`);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    } else if (file.size > MAX_AI_BINARY_FILE_BYTES) {
+      setImportStatusType("error");
+      setImportStatus(`File "${file.name}" exceeds the 10 MB limit for Gemini AI parsing.`);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -938,15 +1071,118 @@ export function BulkImportModal({
     setImportCredentials([]);
     setCredentialsDownloaded("");
 
-    // Step 1: Pre-upload attribute & sample row inspection
+    // Step 1: Optional Gemini AI extraction, then pre-upload attribute & sample row inspection
     setInspectingFile(true);
+    setGeminiModelUsed("");
+    setGeminiMeta(null);
+    setGeminiExamsPreview([]);
+    setPendingAiFile(null);
+    setLastFailedFile(null);
     setImportStatusType("idle");
-    setImportStatus(`Inspecting attributes & rows in ${file.name}...`);
+
+    const isPdfFile = lowerName.endsWith(".pdf") || file.type === "application/pdf";
+    let fileForInspect: File = file;
+    let parsedByAi = false;
+
+    // Fast-path: for PDFs, try deterministic backend JNTUA extraction first (no API key or fetch errors!)
+    if (isPdfFile && onPreflight && onGeminiParse && !forceGemini) {
+      setImportStatus(`Reading and formatting ${file.name}...`);
+      try {
+        const pdfReport = await inspectFileBeforeUpload(file, { aiParsed: false });
+        if (pdfReport && pdfReport.passed) {
+          setPreflightReport(pdfReport);
+          setInspectingFile(false);
+          let uploadSnapshot: File = file;
+          try {
+            const buffer = await file.arrayBuffer();
+            uploadSnapshot = new File([buffer], file.name, {
+              type: file.type || "application/pdf",
+              lastModified: file.lastModified,
+            });
+          } catch {
+            uploadSnapshot = file;
+          }
+          setPendingUploadFile(uploadSnapshot);
+          setImportStatusType("idle");
+          setImportStatus("");
+          if (fileInputRef.current) fileInputRef.current.value = "";
+          return;
+        }
+      } catch {
+        // Not a deterministic JNTUA text PDF — fall through cleanly to Gemini AI
+      }
+    }
+
+    const shouldUseGemini = Boolean(
+      onGeminiParse && (forceGemini || useGeminiAi || isAiExtraFormat)
+    );
+    if (shouldUseGemini && onGeminiParse) {
+      const trimmedKey = geminiApiKey.trim();
+      if (!trimmedKey) {
+        setInspectingFile(false);
+        setUseGeminiAi(true);
+        setShowGeminiPanel(true);
+        setPendingAiFile(file);
+        setImportStatusType("error");
+        setImportStatus(
+          isAiExtraFormat
+            ? `Paste your Gemini API key below, then click "Parse ${file.name} with AI" to extract & preview.`
+            : "Paste your Gemini API key in the Gemini AI panel before uploading."
+        );
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      if (!useGeminiAi) setUseGeminiAi(true);
+      setImportStatus(`AI is reading ${file.name} and extracting SEM exam preview...`);
+      try {
+        const aiRes = await onGeminiParse(file, trimmedKey);
+        const normalizedName = file.name.replace(/\.[^.]+$/, "") + "_gemini.json";
+        const jsonBlob = new Blob([JSON.stringify({ exams: aiRes.exams }, null, 2)], {
+          type: "application/json",
+        });
+        fileForInspect = new File([jsonBlob], normalizedName, { type: "application/json" });
+        setGeminiModelUsed(aiRes.model || "gemini-4-hydrogen");
+        setGeminiMeta({
+          detectedFormat: aiRes.detected_format || "SEM Document",
+          totalStudents: aiRes.total_students ?? 0,
+          departments: aiRes.departments || [],
+          warnings: aiRes.warnings || [],
+          verified: aiRes.verified,
+        });
+        setGeminiExamsPreview(Array.isArray(aiRes.exams) ? aiRes.exams : []);
+        parsedByAi = true;
+      } catch (err: unknown) {
+        setInspectingFile(false);
+        setPendingUploadFile(null);
+        setImportStatusType("error");
+        setImportStatus(
+          err instanceof Error
+            ? `Gemini AI parsing failed: ${err.message}`
+            : "Gemini AI could not parse this file."
+        );
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+    }
+
+    setImportStatus(`Inspecting attributes & rows in ${fileForInspect.name}...`);
 
     let report: PreflightReport | null = null;
     try {
-      report = await inspectFileBeforeUpload(file);
+      report = await inspectFileBeforeUpload(fileForInspect, { aiParsed: parsedByAi });
     } catch (err: unknown) {
+      if (onGeminiParse && !shouldUseGemini && !forceGemini) {
+        if (geminiApiKey.trim()) {
+          setUseGeminiAi(true);
+          setImportStatus(`Standard format check did not match "${file.name}". Switching to Gemini AI to extract any format...`);
+          setInspectingFile(false);
+          await processFile(file, true);
+          return;
+        }
+        setLastFailedFile(file);
+        setPendingAiFile(file);
+        setShowGeminiPanel(true);
+      }
       setInspectingFile(false);
       setPendingUploadFile(null);
       setImportStatusType("error");
@@ -963,6 +1199,17 @@ export function BulkImportModal({
     if (report) {
       setPreflightReport(report);
       if (!report.passed) {
+        if (onGeminiParse && !shouldUseGemini && !forceGemini) {
+          if (geminiApiKey.trim()) {
+            setUseGeminiAi(true);
+            setImportStatus(`"${file.name}" is a custom/non-standard format. Parsing with Gemini AI...`);
+            await processFile(file, true);
+            return;
+          }
+          setLastFailedFile(file);
+          setPendingAiFile(file);
+          setShowGeminiPanel(true);
+        }
         const missingCount = report.missingAttributes.length;
         const rowErrCount = report.totalRowErrors;
         const summaryParts: string[] = [];
@@ -977,7 +1224,9 @@ export function BulkImportModal({
         setPendingUploadFile(null);
         setImportStatusType("error");
         setImportStatus(
-          `Upload blocked for "${file.name}": ${summaryParts.join(" and ")}. Fix the file and select it again.`
+          onGeminiParse && !shouldUseGemini
+            ? `"${fileForInspect.name}" does not match the standard table headers (${summaryParts.join(" and ")}). Paste a Gemini API key or click "Parse with Gemini AI" to import any format.`
+            : `Upload blocked for "${fileForInspect.name}": ${summaryParts.join(" and ")}. Fix the file and select it again.`
         );
         if (fileInputRef.current) fileInputRef.current.value = "";
         return;
@@ -986,15 +1235,20 @@ export function BulkImportModal({
 
     // Snapshot file bytes in memory so disk edits/syncing (e.g., Excel/OneDrive)
     // before clicking Upload don't trigger ERR_UPLOAD_FILE_CHANGED ("Failed to fetch").
-    let uploadSnapshot: File = file;
+    let uploadSnapshot: File = fileForInspect;
     try {
-      const buffer = await file.arrayBuffer();
-      uploadSnapshot = new File([buffer], file.name, {
-        type: file.type,
-        lastModified: file.lastModified,
+      const buffer = await fileForInspect.arrayBuffer();
+      uploadSnapshot = new File([buffer], fileForInspect.name, {
+        type: fileForInspect.type,
+        lastModified: fileForInspect.lastModified,
       });
     } catch {
-      uploadSnapshot = file;
+      uploadSnapshot = fileForInspect;
+    }
+
+    // Auto-expand preview table for AI-parsed or preflighted SEM files so user can verify before Proceed
+    if (parsedByAi || Boolean(onGeminiParse)) {
+      setShowSamplePreview(true);
     }
 
     // Step 2: Hold file for explicit user confirmation before uploading
@@ -1015,12 +1269,19 @@ export function BulkImportModal({
     );
 
     try {
+      const isAiParsed = Boolean(geminiModelUsed);
       const res = await onUpload(
         fileToUpload,
         automationOption
-          ? { autoAllocate: runAutomation, rooms: roomsInput.trim() || undefined }
+          ? {
+              autoAllocate: runAutomation,
+              rooms: roomsInput.trim() || undefined,
+              aiParsed: isAiParsed,
+            }
           : roomsInput.trim()
-          ? { rooms: roomsInput.trim() }
+          ? { rooms: roomsInput.trim(), aiParsed: isAiParsed }
+          : isAiParsed
+          ? { aiParsed: true }
           : undefined
       );
       const errorsList = res.errors || [];
@@ -1149,13 +1410,19 @@ export function BulkImportModal({
         if (e.key === "Escape") handleClose();
       }}
     >
-      <div className="apple-glass-modal rounded-3xl max-w-lg w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-slate-200">
+      <div
+        className={`apple-glass-modal rounded-3xl w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-slate-200 transition-all ${
+          pendingUploadFile && !importResult ? "max-w-2xl" : "max-w-lg"
+        }`}
+      >
         {/* Header */}
         <div className="px-6 pt-5 pb-4 border-b border-slate-200/70 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900 tracking-tight">{title}</h3>
             <p className="text-xs text-slate-600 mt-0.5">
-              Supports .xlsx, .csv, or .json (max 5 MB)
+              {onGeminiParse
+                ? "Any format supported: .xlsx, .csv, .json, .pdf, .docx, images (.png/.jpg/.webp), .tsv, .txt"
+                : "Supports .xlsx, .csv, or .json (max 5 MB)"}
             </p>
           </div>
           <button
@@ -1206,7 +1473,11 @@ export function BulkImportModal({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv,.json,.xlsx,text/csv,application/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  accept={
+                    onGeminiParse
+                      ? ".csv,.json,.xlsx,.xls,.tsv,.txt,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.html,.htm,.md,text/*,application/json,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
+                      : ".csv,.json,.xlsx,text/csv,application/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  }
                   onChange={handleFileChange}
                   disabled={isBusy}
                   className="hidden"
@@ -1225,10 +1496,109 @@ export function BulkImportModal({
                       : "Drop file here or click to browse"}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    Excel (.xlsx), CSV, or JSON
+                    {onGeminiParse
+                      ? "Any SEM format: Excel, CSV, JSON, PDF, Word (.docx), Image, TSV, or Text (AI preview)"
+                      : "Excel (.xlsx), CSV, or JSON"}
+                    {useGeminiAi && onGeminiParse ? " · Gemini AI ON" : ""}
                   </p>
                 </div>
               </div>
+
+              {/* Optional Gemini AI API Key button & expandable panel */}
+              {onGeminiParse && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextOpen = !showGeminiPanel;
+                        setShowGeminiPanel(nextOpen);
+                        if (nextOpen && !useGeminiAi) setUseGeminiAi(true);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                        useGeminiAi
+                          ? "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>{useGeminiAi ? "AI Any-Format Enabled" : "SEM Any-Format Auto-Upload (Gemini AI)"}</span>
+                      {geminiApiKey.trim() && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      )}
+                    </button>
+
+                    {useGeminiAi && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUseGeminiAi(false);
+                          setShowGeminiPanel(false);
+                          setPendingAiFile(null);
+                        }}
+                        className="text-[11px] text-slate-500 hover:text-slate-700"
+                      >
+                        Disable AI
+                      </button>
+                    )}
+                  </div>
+
+                  {showGeminiPanel && (
+                    <div className="p-3 rounded-xl bg-blue-50/50 border border-blue-200/80 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-slate-800 flex items-center gap-1.5">
+                          <KeyRound className="h-3.5 w-3.5 text-blue-600" />
+                          Paste your Gemini API Key
+                        </label>
+                        {geminiApiKey.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => handleGeminiKeyChange("")}
+                            className="text-[10px] font-medium text-rose-600 hover:underline"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={showGeminiKey ? "text" : "password"}
+                          value={geminiApiKey}
+                          onChange={(e) => handleGeminiKeyChange(e.target.value)}
+                          placeholder="Paste your Gemini API key..."
+                          autoComplete="off"
+                          className="w-full h-9 pl-3 pr-9 rounded-lg bg-white border border-slate-300 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowGeminiKey((prev) => !prev)}
+                          aria-label={showGeminiKey ? "Hide API key" : "Show API key"}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                        >
+                          {showGeminiKey ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-slate-600 leading-relaxed">
+                        Upload any SEM format (PDF, image/screenshot, Word .docx, Excel, CSV, TSV, JSON, or text) — AI extracts &amp; normalizes exams and roll numbers into a full preview first, then clicking Proceed automatically assigns students, rooms, and invigilators. Key is saved locally in your browser only; never stored on the server.
+                      </p>
+                      {pendingAiFile && geminiApiKey.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => void processFile(pendingAiFile, true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-semibold hover:bg-blue-700 transition-colors"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>Parse &quot;{pendingAiFile.name}&quot; with AI &amp; Preview</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Template links & optional column guide toggle */}
               <div className="flex items-center justify-between gap-3 flex-wrap text-[11px]">
@@ -1322,14 +1692,33 @@ export function BulkImportModal({
                   <FileSpreadsheet className="h-5 w-5 text-emerald-700 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 truncate">{pendingUploadFile.name}</p>
-                    <p className="text-[11px] text-slate-600">
-                      {preflightReport
-                        ? `${preflightReport.totalRecords} row${preflightReport.totalRecords === 1 ? "" : "s"} · ${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`
-                        : `${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`}
+                    <p className="text-[11px] text-slate-600 flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {preflightReport
+                          ? `${preflightReport.totalRecords} row${preflightReport.totalRecords === 1 ? "" : "s"} · ${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`
+                          : `${Math.max(1, Math.round(pendingUploadFile.size / 1024))} KB`}
+                      </span>
+                      {(() => {
+                        const previewTotal =
+                          preflightReport?.totalStudentsEnrolled ??
+                          (geminiMeta && geminiMeta.totalStudents > 0 ? geminiMeta.totalStudents : null);
+                        if (previewTotal === null || previewTotal === undefined) return null;
+                        return (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10.5px]">
+                            {previewTotal} Student{previewTotal === 1 ? "" : "s"} Enrolled
+                          </span>
+                        );
+                      })()}
                     </p>
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
+                  {geminiModelUsed && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 mr-1 text-[10px]">
+                      <Sparkles className="h-3 w-3" />
+                      Gemini AI
+                    </span>
+                  )}
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Ready
                 </span>
@@ -1359,6 +1748,52 @@ export function BulkImportModal({
                 </p>
               )}
 
+              {geminiMeta && (
+                <div className="p-3 rounded-2xl bg-blue-50/60 border border-blue-200/80 space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-blue-200 text-blue-700 font-semibold">
+                      <Sparkles className="h-3 w-3" />
+                      {geminiMeta.detectedFormat}
+                    </span>
+                    {geminiMeta.verified !== undefined && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold border ${
+                          geminiMeta.verified
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                            : "bg-amber-50 border-amber-200 text-amber-800"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        {geminiMeta.verified ? "Source-Verified" : "Needs Review"}
+                      </span>
+                    )}
+                    <span className="text-slate-700 font-semibold">
+                      {preflightReport?.totalRecords ?? 0} exam{(preflightReport?.totalRecords ?? 0) === 1 ? "" : "s"}
+                    </span>
+                    {geminiMeta.totalStudents > 0 && (
+                      <span className="text-emerald-700 font-semibold">
+                        · {geminiMeta.totalStudents} unique student{geminiMeta.totalStudents === 1 ? "" : "s"}
+                      </span>
+                    )}
+                    {geminiMeta.departments.length > 0 && (
+                      <span className="text-slate-600">
+                        · Depts: {geminiMeta.departments.join(", ")}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10.5px] text-slate-600">
+                    Review the normalized preview below. Clicking Proceed will automatically create any new departments/roll numbers, enroll students, and assign free rooms &amp; invigilators.
+                  </p>
+                  {geminiMeta.warnings.length > 0 && (
+                    <div className="border-l-2 border-amber-300 pl-2.5 text-[10.5px] text-amber-800 space-y-0.5">
+                      {geminiMeta.warnings.map((w, i) => (
+                        <p key={i}>{w}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {preflightReport && preflightReport.warnings.length > 0 && (
                 <div className="border-l-2 border-[#FCD34D]/60 pl-3 space-y-0.5 text-[11px] text-amber-700">
                   {preflightReport.warnings.map((w, idx) => (
@@ -1367,7 +1802,242 @@ export function BulkImportModal({
                 </div>
               )}
 
-              {preflightReport &&
+              {/* Dedicated Always-Visible AI Format Preview Table (shown before assigning) */}
+              {geminiExamsPreview.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
+                      <Eye className="h-3.5 w-3.5 text-blue-600" />
+                      <span>
+                        AI Extracted Preview ({geminiExamsPreview.length} exam
+                        {geminiExamsPreview.length === 1 ? "" : "s"} — review before assigning)
+                      </span>
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto max-h-64 overflow-y-auto rounded-xl border border-blue-200 bg-white">
+                    <table className="w-full text-left border-collapse text-[10.5px]">
+                      <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr>
+                          <th className="py-2 px-2.5 font-semibold">#</th>
+                          <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Subject</th>
+                          <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Date &amp; Session</th>
+                          <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Branch / Sem</th>
+                          <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Type</th>
+                          <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Students</th>
+                          <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Rooms</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {geminiExamsPreview.map((ex, idx) => {
+                          const code = String(ex.subject_code ?? "—");
+                          const name = String(ex.subject_name ?? "—");
+                          const dateStr = String(ex.exam_date ?? "—");
+                          const sessionStr = String(ex.session ?? "Morning (FN)");
+                          const startTime = String(ex.start_time ?? "");
+                          const dept = String(ex.department ?? "GEN");
+                          const sem = ex.semester != null ? String(ex.semester) : "—";
+                          const subdiv = String(ex.exam_subdivision ?? "REGULAR").toUpperCase();
+                          const roomsStr = String(ex.rooms ?? "AUTO") || "AUTO";
+                          const rawRolls = Array.isArray(ex.roll_numbers)
+                            ? ex.roll_numbers.map(String)
+                            : String(ex.roll_numbers ?? "")
+                                .split(/[,;\s]+/)
+                                .map((r) => r.trim())
+                                .filter(Boolean);
+                          const rollPreview = rawRolls.slice(0, 3).join(", ");
+                          const extraRolls = rawRolls.length > 3 ? ` +${rawRolls.length - 3}` : "";
+
+                          const matchedPreview = preflightReport?.examPreviews?.[idx];
+                          const enrolledCount =
+                            rawRolls.length > 0
+                              ? rawRolls.length
+                              : matchedPreview?.enrolled_students_count ?? null;
+
+                          return (
+                            <tr key={`${code}-${idx}`} className="hover:bg-blue-50/40 align-top">
+                              <td className="py-2 px-2.5 text-slate-400 font-mono">{idx + 1}</td>
+                              <td className="py-2 px-2.5 max-w-[190px]">
+                                <p className="font-mono font-semibold text-slate-900 truncate" title={code}>
+                                  {code}
+                                </p>
+                                <p className="text-[10px] text-slate-600 truncate" title={name}>
+                                  {name}
+                                </p>
+                              </td>
+                              <td className="py-2 px-2.5 whitespace-nowrap">
+                                <p className="font-mono text-slate-900">{dateStr}</p>
+                                <p className="text-[10px] text-slate-500">
+                                  {sessionStr.includes("AN") ? "AN" : "FN"}
+                                  {startTime ? ` · ${startTime}` : ""}
+                                </p>
+                              </td>
+                              <td className="py-2 px-2.5 whitespace-nowrap">
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-[10px]">
+                                  {dept}
+                                </span>
+                                <span className="text-[10px] text-slate-500 ml-1">Sem {sem}</span>
+                              </td>
+                              <td className="py-2 px-2.5 whitespace-nowrap">
+                                <span
+                                  className={`inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
+                                    subdiv === "SUPPLEMENTARY"
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-emerald-100 text-emerald-800"
+                                  }`}
+                                >
+                                  {subdiv === "SUPPLEMENTARY" ? "SUPPLY" : "REGULAR"}
+                                </span>
+                              </td>
+                              <td className="py-2 px-2.5 max-w-[160px]" title={rawRolls.join(", ") || "Enrolled by branch/semester"}>
+                                {rawRolls.length > 0 ? (
+                                  <>
+                                    <p className="font-bold text-slate-900">{rawRolls.length} enrolled</p>
+                                    <p className="font-mono text-[9.5px] text-slate-500 truncate">
+                                      {rollPreview}{extraRolls}
+                                    </p>
+                                  </>
+                                ) : enrolledCount !== null ? (
+                                  <>
+                                    <p className="font-bold text-emerald-700">{enrolledCount} enrolled</p>
+                                    <p className="text-[9.5px] text-slate-500">By branch / sem</p>
+                                  </>
+                                ) : (
+                                  <span className="text-[10px] text-slate-500 italic">Auto (branch/sem)</span>
+                                )}
+                              </td>
+                              <td className="py-2 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                                {roomsStr}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {geminiExamsPreview.length === 0 &&
+                preflightReport?.examPreviews &&
+                preflightReport.examPreviews.length > 0 && (() => {
+                  const previewList = preflightReport.examPreviews;
+                  const uniqueDepts = Array.from(
+                    new Set(previewList.map((e) => e.department).filter(Boolean))
+                  );
+                  const uniqueDates = Array.from(
+                    new Set(previewList.map((e) => `${e.exam_date} (${e.session?.includes("AN") ? "AN" : "FN"})`))
+                  );
+                  const totalEnrolled = preflightReport.totalStudentsEnrolled ?? 0;
+
+                  return (
+                    <div className="space-y-2">
+                      {/* Rich Summary Bar */}
+                      <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-800 font-bold">
+                            <Eye className="h-3 w-3" />
+                            {previewList.length} Exam{previewList.length === 1 ? "" : "s"}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold">
+                            {totalEnrolled} Student{totalEnrolled === 1 ? "" : "s"} Enrolled
+                          </span>
+                          {uniqueDepts.length > 0 && (
+                            <span className="text-slate-700 font-medium">
+                              Branches: <strong>{uniqueDepts.join(", ")}</strong>
+                            </span>
+                          )}
+                        </div>
+                        {uniqueDates.length > 0 && (
+                          <span className="text-[10.5px] font-mono text-slate-600">
+                            {uniqueDates.slice(0, 2).join(" · ")}
+                            {uniqueDates.length > 2 ? ` +${uniqueDates.length - 2}` : ""}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="overflow-x-auto max-h-64 overflow-y-auto rounded-xl border border-emerald-200 bg-white">
+                        <table className="w-full text-left border-collapse text-[10.5px]">
+                          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600">
+                            <tr>
+                              <th className="py-2 px-2.5 font-semibold">#</th>
+                              <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Subject</th>
+                              <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Date &amp; Session</th>
+                              <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Branch / Sem</th>
+                              <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Type</th>
+                              <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Enrolled Students</th>
+                              <th className="py-2 px-2.5 font-semibold whitespace-nowrap">Rooms</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {previewList.map((ex, idx) => {
+                              const subdiv = (ex.exam_subdivision || "REGULAR").toUpperCase();
+                              const hasRange = Boolean(ex.roll_from && ex.roll_to);
+                              const rollRangeLabel =
+                                hasRange && ex.roll_from !== ex.roll_to
+                                  ? `${ex.roll_from} → ${ex.roll_to}`
+                                  : ex.roll_from || "";
+
+                              return (
+                                <tr key={`${ex.subject_code}-${idx}`} className="hover:bg-emerald-50/40 align-top">
+                                  <td className="py-2 px-2.5 text-slate-400 font-mono">{idx + 1}</td>
+                                  <td className="py-2 px-2.5 max-w-[190px]">
+                                    <p className="font-mono font-semibold text-slate-900 truncate" title={ex.subject_code}>
+                                      {ex.subject_code}
+                                    </p>
+                                    <p className="text-[10px] text-slate-600 truncate" title={ex.subject_name}>
+                                      {ex.subject_name}
+                                    </p>
+                                  </td>
+                                  <td className="py-2 px-2.5 whitespace-nowrap">
+                                    <p className="font-mono text-slate-900">{ex.exam_date}</p>
+                                    <p className="text-[10px] text-slate-500">
+                                      {ex.session?.includes("AN") ? "AN" : "FN"}
+                                      {ex.start_time ? ` · ${ex.start_time}` : ""}
+                                    </p>
+                                  </td>
+                                  <td className="py-2 px-2.5 whitespace-nowrap">
+                                    <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-[10px]">
+                                      {ex.department || "ALL"}
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 ml-1">Sem {ex.semester ?? "—"}</span>
+                                  </td>
+                                  <td className="py-2 px-2.5 whitespace-nowrap">
+                                    <span
+                                      className={`inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
+                                        subdiv === "SUPPLEMENTARY"
+                                          ? "bg-amber-100 text-amber-800"
+                                          : "bg-emerald-100 text-emerald-800"
+                                      }`}
+                                    >
+                                      {subdiv === "SUPPLEMENTARY" ? "SUPPLY" : subdiv === "REGULAR" ? "REGULAR" : subdiv}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-2.5 whitespace-nowrap">
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10.5px]">
+                                      {ex.enrolled_students_count} student{ex.enrolled_students_count === 1 ? "" : "s"}
+                                    </span>
+                                    {rollRangeLabel && (
+                                      <p className="font-mono text-[9.5px] text-slate-500 mt-0.5">
+                                        {rollRangeLabel}
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                                    {ex.rooms || "AUTO"}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              {geminiExamsPreview.length === 0 &&
+                (!preflightReport?.examPreviews || preflightReport.examPreviews.length === 0) &&
+                preflightReport &&
                 preflightReport.sampleRows.length > 0 &&
                 preflightReport.sampleColumns.length > 0 && (
                   <div>
@@ -1455,6 +2125,27 @@ export function BulkImportModal({
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <p>{importStatus || "Please fix the issues below and try again."}</p>
               </div>
+              {onGeminiParse && lastFailedFile && (
+                <div className="pl-6 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseGeminiAi(true);
+                      if (!geminiApiKey.trim()) {
+                        setShowGeminiPanel(true);
+                        setImportStatusType("idle");
+                        setImportStatus("Paste your Gemini API key above, then drop the file again.");
+                        return;
+                      }
+                      void processFile(lastFailedFile, true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-semibold hover:bg-blue-700 transition-colors"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Parse &quot;{lastFailedFile.name}&quot; with Gemini AI instead</span>
+                  </button>
+                </div>
+              )}
               {preflightReport && !preflightReport.passed && preflightReport.missingAttributes.length > 0 && (
                 <ul className="pl-6 list-disc space-y-0.5 text-[11px]">
                   {preflightReport.missingAttributes.map((missing) => (

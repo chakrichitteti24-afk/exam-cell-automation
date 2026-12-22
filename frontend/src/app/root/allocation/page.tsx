@@ -24,6 +24,8 @@ import {
   Save,
   Check,
   UploadCloud,
+  Trash2,
+  Calendar,
 } from "lucide-react";
 import {
   api,
@@ -111,6 +113,9 @@ function RootAllocationContent() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const [resettingExamId, setResettingExamId] = useState<number | null>(null);
+  const [deleteExamTarget, setDeleteExamTarget] = useState<ApiExam | null>(null);
+  const [isDeletingExam, setIsDeletingExam] = useState(false);
   const [activeRoomId, setActiveRoomId] = useState<number | null>(null);
   const [currentMatrix, setCurrentMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [summary, setSummary] = useState<ApiAllocationSummary | null>(null);
@@ -785,24 +790,15 @@ function RootAllocationContent() {
       handleReset();
     } else {
       toast({
-        title: "Room Assignments Reset",
-        description: "Cleared all MID room-wise assignments.",
+        title: "Room Assignments Cleared",
+        description: "Cleared all unsaved MID room-wise assignments.",
         variant: "info",
       });
     }
   };
 
-  useEffect(() => {
-    if (!hasEditedRoomRosterRef.current) return;
-    if (examType !== "MID") return;
-    const hasAnyGroup = Object.values(roomRosterAssignments).some((g) => g.length > 0);
-    if (!hasAnyGroup) return;
-
-    const timer = setTimeout(() => {
-      void handleGenerateRef.current();
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [roomRosterAssignments, examType]);
+  // Note: Do NOT auto-run allocation when room assignments change or when a single room is reset.
+  // Users trigger allocation explicitly via "Save" or "Execute Seating Engine".
 
   const handleLaunchSession = async () => {
     if (rooms.length === 0) return;
@@ -914,24 +910,28 @@ function RootAllocationContent() {
   };
 
   const handleResetSingleRoom = async (rm: ApiRoom) => {
+    const serverOcc =
+      summary?.room_occupancy?.[rm.id] ??
+      (summary?.room_occupancy as Record<string, number> | undefined)?.[String(rm.id)] ??
+      0;
+
     const next = { ...roomRosterAssignments };
     delete next[rm.id];
-    const stillHasAny = Object.values(next).some((g) => g.length > 0);
-    hasEditedRoomRosterRef.current = stillHasAny;
+    hasEditedRoomRosterRef.current = false;
     setRoomRosterAssignments(next);
 
-    // Optimistically clear room occupancy & range report for instant UI feedback
+    // Optimistically clear ONLY this room from occupancy & range report
     if (activeRoomId === rm.id) {
       setCurrentMatrix(null);
     }
     setSummary((prev) => {
       if (!prev) return prev;
-      const removedCnt = prev.room_occupancy?.[rm.id] ?? 0;
       const nextOcc = { ...prev.room_occupancy };
       delete nextOcc[rm.id];
+      delete (nextOcc as Record<string, number>)[String(rm.id)];
       return {
         ...prev,
-        total_students_allocated: Math.max(0, prev.total_students_allocated - removedCnt),
+        total_students_allocated: Math.max(0, prev.total_students_allocated - serverOcc),
         total_rooms_utilized: Object.keys(nextOcc).length,
         room_occupancy: nextOcc,
       };
@@ -947,8 +947,7 @@ function RootAllocationContent() {
       };
     });
 
-    const hasServerAlloc = (summary?.room_occupancy?.[rm.id] ?? 0) > 0;
-    if (!hasServerAlloc) {
+    if (serverOcc <= 0) {
       toast({
         title: `Room ${rm.room_number} Cleared`,
         description: `Removed branch/section assignment for Room ${rm.room_number}.`,
@@ -964,9 +963,24 @@ function RootAllocationContent() {
         ? { examId: selectedExamId }
         : undefined;
       await api.allocation.resetRoom(rm.id, scope);
+      const summaryScope = currentSlot
+        ? { exam_date: currentSlot.examDate, session: currentSlot.session }
+        : selectedExamId
+        ? { exam_id: selectedExamId }
+        : undefined;
+      const [sum, invRes, refreshedExams, rangesRes] = await Promise.all([
+        api.allocation.getSummary(undefined, summaryScope).catch(() => null),
+        api.invigilators.list(summaryScope).catch(() => null),
+        api.exams.list().catch(() => null),
+        api.allocation.getRoomRanges(summaryScope).catch(() => null),
+      ]);
+      if (sum) setSummary(sum);
+      if (invRes) setInvigilators(invRes);
+      if (refreshedExams) setExams(refreshedExams);
+      if (rangesRes) setRoomRangesReport(rangesRes);
       toast({
         title: `Room ${rm.room_number} Reset`,
-        description: `Cleared seating allocations for Room ${rm.room_number}.`,
+        description: `Cleared seating allocations for Room ${rm.room_number} only.`,
         variant: "info",
       });
     } catch (err: unknown) {
@@ -975,6 +989,84 @@ function RootAllocationContent() {
         description: err instanceof Error ? err.message : "Unknown error",
         variant: "error",
       });
+    }
+  };
+
+  const handleResetSingleExam = async (exam: ApiExam) => {
+    setResettingExamId(exam.id);
+    try {
+      await api.allocation.reset({ examId: exam.id });
+      const summaryScope = currentSlot
+        ? { exam_date: currentSlot.examDate, session: currentSlot.session }
+        : undefined;
+      const [sum, invRes, refreshedExams, rangesRes] = await Promise.all([
+        api.allocation.getSummary(undefined, summaryScope).catch(() => null),
+        api.invigilators.list(summaryScope).catch(() => null),
+        api.exams.list().catch(() => null),
+        api.allocation.getRoomRanges(summaryScope).catch(() => null),
+      ]);
+      if (sum) setSummary(sum);
+      if (invRes) setInvigilators(invRes);
+      if (refreshedExams) setExams(refreshedExams);
+      if (rangesRes) setRoomRangesReport(rangesRes);
+      if (selectedExamId === exam.id) {
+        setCurrentMatrix(null);
+      }
+      toast({
+        title: `Exam ${exam.subject_code} Reset`,
+        description: `Cleared seating & invigilator assignments for ${exam.subject_name} only. Other exams remain intact.`,
+        variant: "info",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: `Failed to Reset ${exam.subject_code}`,
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "error",
+      });
+    } finally {
+      setResettingExamId(null);
+    }
+  };
+
+  const handleDeleteSingleExam = async () => {
+    if (!deleteExamTarget) return;
+    setIsDeletingExam(true);
+    try {
+      const deletedId = deleteExamTarget.id;
+      const deletedCode = deleteExamTarget.subject_code;
+      await api.exams.delete(deletedId);
+      setDeleteExamTarget(null);
+      const refreshedExams = await api.exams.list().catch(() => exams.filter((e) => e.id !== deletedId));
+      setExams(refreshedExams);
+      if (selectedExamId === deletedId) {
+        const nextEx = refreshedExams.find((e) => e.status !== "COMPLETED") || null;
+        setSelectedExamId(nextEx?.id ?? null);
+        setCurrentMatrix(null);
+      }
+      const summaryScope = currentSlot
+        ? { exam_date: currentSlot.examDate, session: currentSlot.session }
+        : undefined;
+      const [sum, invRes, rangesRes] = await Promise.all([
+        api.allocation.getSummary(undefined, summaryScope).catch(() => null),
+        api.invigilators.list(summaryScope).catch(() => null),
+        api.allocation.getRoomRanges(summaryScope).catch(() => null),
+      ]);
+      if (sum) setSummary(sum);
+      if (invRes) setInvigilators(invRes);
+      if (rangesRes) setRoomRangesReport(rangesRes);
+      toast({
+        title: `Examination Deleted`,
+        description: `Permanently removed ${deletedCode} and its seating allocations.`,
+        variant: "success",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Delete Examination Failed",
+        description: err instanceof Error ? err.message : "Could not delete examination.",
+        variant: "error",
+      });
+    } finally {
+      setIsDeletingExam(false);
     }
   };
 
@@ -1508,9 +1600,10 @@ function RootAllocationContent() {
                     onClick={handleResetRoomTemplate}
                     disabled={isResetting || (!Object.values(roomRosterAssignments).some((g) => g.length > 0) && !(summary && summary.total_students_allocated > 0))}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
+                    title="Reset all rooms and allocations for this session"
                   >
                     <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                    <span>Reset</span>
+                    <span>Reset All</span>
                   </button>
                 </div>
               </div>
@@ -1986,6 +2079,116 @@ function RootAllocationContent() {
           </div>
         )}
       </div>
+
+      {/* Assigned Examination Cards (Per-exam status, enrolled count, individual Reset & Delete) */}
+      {currentSlotExams.length > 0 && (
+        <div className="space-y-3 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-amber-700" />
+              <span>
+                Assigned Examinations ({currentSlotExams.length})
+              </span>
+            </h2>
+            {currentSlot && (
+              <span className="text-[11px] font-medium text-slate-500">
+                {currentSlot.examDate} · {currentSlot.session}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-stretch">
+            {currentSlotExams.map((ex) => {
+              const isSelected = selectedExamId === ex.id;
+              const isResettingThis = resettingExamId === ex.id;
+              return (
+                <div
+                  key={ex.id}
+                  onClick={() => setSelectedExamId(ex.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedExamId(ex.id);
+                    }
+                  }}
+                  className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                    isSelected
+                      ? "bg-amber-50/70 border-amber-500 ring-2 ring-amber-500/20 shadow-sm"
+                      : "bg-white border-slate-200 hover:border-amber-400 hover:shadow-md"
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono text-xs font-extrabold text-slate-900 block truncate">
+                          {ex.subject_code}
+                        </span>
+                        <span className="text-[11px] text-slate-600 block truncate" title={ex.subject_name}>
+                          {ex.subject_name}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          ex.status === "ACTIVE"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {ex.status}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-600">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 font-semibold text-slate-700">
+                        {ex.exam_type || "MID"} · Sem {ex.semester}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                        <Users className="h-3 w-3 shrink-0" />
+                        {ex.enrolled_students_count} Enrolled
+                      </span>
+                      <span className="font-mono text-slate-500">
+                        {ex.allocated_students_count} Seated
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-500 truncate">
+                      {ex.start_time} – {ex.end_time}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isResettingThis || (ex.allocated_students_count ?? 0) === 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleResetSingleExam(ex);
+                        }}
+                        title={`Reset seating for ${ex.subject_code} only`}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-200 bg-white text-amber-700 font-semibold hover:bg-amber-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <RotateCcw className={`h-3 w-3 ${isResettingThis ? "animate-spin" : ""}`} />
+                        <span>Reset</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteExamTarget(ex);
+                        }}
+                        title={`Delete examination ${ex.subject_code}`}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-white text-rose-600 font-semibold hover:bg-rose-50 transition"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Assigned Rooms Cards (Click any card to open its Room Grid) */}
       {(() => {
@@ -2535,6 +2738,49 @@ function RootAllocationContent() {
         </div>
       )}
     
+      {/* Individual Examination Delete Confirmation Modal */}
+      {deleteExamTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in">
+            <div className="flex items-start gap-3 text-rose-700">
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 shrink-0">
+                <Trash2 className="h-5 w-5 text-rose-700" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm text-slate-900">
+                  Delete {deleteExamTarget.subject_code}?
+                </h3>
+                <p className="text-xs text-slate-600 truncate">
+                  {deleteExamTarget.subject_name}
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600">
+              Permanently delete this examination along with its {deleteExamTarget.enrolled_students_count} enrolled student record(s) and seating allocations? Other examinations will not be affected.
+            </p>
+            <div className="pt-2 flex justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setDeleteExamTarget(null)}
+                disabled={isDeletingExam}
+                className="apple-btn-secondary h-9 px-4 font-medium whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteSingleExam()}
+                disabled={isDeletingExam}
+                className="h-9 px-4 rounded-xl bg-rose-600 text-white hover:bg-rose-700 font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 transition whitespace-nowrap"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span>{isDeletingExam ? "Deleting..." : "Confirm Delete"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Seating Allocation Reset Confirmation Modal */}
       {isResetConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">

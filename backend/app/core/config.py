@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     ROOT_ADMIN_EMAIL: Optional[str] = None
     ROOT_ADMIN_PASSWORD: Optional[str] = None
 
+    # Optional server-side Gemini API key fallback for AI exam import
+    GEMINI_API_KEY: Optional[str] = None
+
     # Security Limits
     MAX_UPLOAD_SIZE_MB: int = 5
     MAX_IMPORT_ROWS: int = 5000

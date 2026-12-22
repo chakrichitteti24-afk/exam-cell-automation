@@ -12,19 +12,26 @@ from typing import Any, Dict, List, Optional, Tuple
 import openpyxl
 import pandas as pd
 
-_BRANCH_PREFIX_RE = re.compile(r"^\s*branch\s*:\s*(.+)$", re.IGNORECASE)
-_SUBJECT_PREFIX_RE = re.compile(r"^\s*subject\s*:\s*(.+)$", re.IGNORECASE)
-_DATETIME_PREFIX_RE = re.compile(r"^\s*exam\s*date\s*(?:&|and)?\s*time\s*:\s*(.+)$", re.IGNORECASE)
-_TOTAL_STUDENTS_RE = re.compile(r"total\s*students\s*:\s*(\d+)", re.IGNORECASE)
-_ROLL_TOKEN_RE = re.compile(r"^[0-9]{2}[A-Z][A-Z0-9]{5,11}$")
+_BRANCH_PREFIX_RE = re.compile(r"^\s*(?:branch(?:\s+name)?|department|dept)\s*[:\-–]\s*(.+)$", re.IGNORECASE)
+_SUBJECT_PREFIX_RE = re.compile(r"^\s*(?:subject(?:\s+name)?|paper(?:\s+name)?|course\s+title)\s*[:\-–]\s*(.+)$", re.IGNORECASE)
+_DATETIME_PREFIX_RE = re.compile(r"^\s*(?:exam\s*)?date\s*(?:(?:&|and|/)\s*time|of\s+exam)?\s*[:\-–]\s*(.+)$", re.IGNORECASE)
+_TOTAL_STUDENTS_RE = re.compile(r"(?:total\s*(?:students|candidates|count)|no\.?\s*of\s*students)\s*[:\-–]\s*(\d+)", re.IGNORECASE)
+_ROLL_TOKEN_RE = re.compile(r"^(?:[0-9]{2}|[0-9]{4})[A-Z](?=[A-Z0-9]*[0-9])[A-Z0-9]{4,14}$")
 _YEAR_SEM_RE = re.compile(
     r"\b(I{1,3}|IV|[1-4])(?:st|nd|rd|th)?\s*Year\s*(I{1,2}|[1-2])(?:st|nd|rd|th)?\s*Sem(?:ester)?\b",
+    re.IGNORECASE,
+)
+_SEM_ONLY_RE = re.compile(
+    r"\b(VIII|VII|VI|IV|V|III|II|I|[1-8])(?:st|nd|rd|th)?\s*Sem(?:ester)?\b",
     re.IGNORECASE,
 )
 _SUBJ_CODE_PAREN_RE = re.compile(r"\(([A-Z0-9]{4,12})\)\s*$")
 _SUBJ_CODE_PREFIX_RE = re.compile(r"^([A-Z0-9]{5,12})\s*[-–:]\s*(.+)$")
 
-_ROMAN_TO_INT = {"I": 1, "II": 2, "III": 3, "IV": 4}
+_ROMAN_TO_INT = {
+    "I": 1, "II": 2, "III": 3, "IV": 4,
+    "V": 5, "VI": 6, "VII": 7, "VIII": 8,
+}
 _STOP_WORDS = {"AND", "OF", "IN", "THE", "FOR", "TO", "WITH", "ON", "A", "AN"}
 
 _BRANCH_CODE_MAP: List[Tuple[str, str]] = [
@@ -34,7 +41,21 @@ _BRANCH_CODE_MAP: List[Tuple[str, str]] = [
     ("ARTIFICIAL INTELLIGENCE & DATA SCIENCE", "AIDS"),
     ("ARTIFICIAL INTELLIGENCE AND DATA SCIENCE", "AIDS"),
     ("CSE (DS", "CSD"),
+    ("CSE (CYBER", "CSC"),
+    ("CYBER SECURITY", "CSC"),
+    ("CSE (IOT", "CSO"),
     ("DATA SCIENCE", "CSD"),
+    ("DIGITAL ELECTRONICS & COMMUNICATION", "DECS"),
+    ("DIGITAL ELECTRONICS AND COMMUNICATION", "DECS"),
+    ("POWER ELECTRONICS", "PE"),
+    ("MACHINE DESIGN", "MD"),
+    ("EMBEDDED SYSTEMS", "ES"),
+    ("VLSI", "VLSI"),
+    ("STRUCTURAL ENGINEERING", "SE"),
+    ("THERMAL ENGINEERING", "TE"),
+    ("HIGHWAY ENGINEERING", "HE"),
+    ("SOFTWARE ENGINEERING", "SWE"),
+    ("COMPUTER NETWORKS", "CNIS"),
     ("ELECTRICAL & ELECTRONICS", "EEE"),
     ("ELECTRICAL AND ELECTRONICS", "EEE"),
     ("ELECTRONICS & COMMUNICATION", "ECE"),
@@ -77,6 +98,12 @@ def _parse_semester_from_title(title_text: str) -> int:
         yr = _ROMAN_TO_INT.get(yr_raw) or int(yr_raw)
         sm = _ROMAN_TO_INT.get(sm_raw) or int(sm_raw)
         sem = (yr - 1) * 2 + sm
+        if 1 <= sem <= 8:
+            return sem
+    m_sem = _SEM_ONLY_RE.search(title_text)
+    if m_sem:
+        sm_raw = m_sem.group(1).upper()
+        sem = _ROMAN_TO_INT.get(sm_raw) or int(sm_raw)
         if 1 <= sem <= 8:
             return sem
     return 6
@@ -187,23 +214,22 @@ def is_jntua_exam_center_xlsx(content: bytes) -> bool:
     try:
         if "ExamCenterReference" in wb.sheetnames:
             return True
-        ws = wb.active
-        if ws is None:
-            return False
-        has_branch = False
-        has_subject = False
-        for row in ws.iter_rows(min_row=1, max_row=45, values_only=True):
-            for val in row:
-                if isinstance(val, str):
-                    low = val.strip().lower()
-                    if "examcenter enrollment" in low:
-                        return True
-                    if _BRANCH_PREFIX_RE.match(val):
-                        has_branch = True
-                    elif _SUBJECT_PREFIX_RE.match(val):
-                        has_subject = True
-                    if has_branch and has_subject:
-                        return True
+        for sheet_name in wb.sheetnames:
+            ws = wb[sheet_name]
+            has_branch = False
+            has_subject = False
+            for row in ws.iter_rows(min_row=1, max_row=60, values_only=True):
+                for val in row:
+                    if isinstance(val, str):
+                        low = val.strip().lower()
+                        if "examcenter enrollment" in low or "exam center enrollment" in low:
+                            return True
+                        if _BRANCH_PREFIX_RE.match(val):
+                            has_branch = True
+                        elif _SUBJECT_PREFIX_RE.match(val):
+                            has_subject = True
+                        if has_branch and has_subject:
+                            return True
         return False
     finally:
         wb.close()
@@ -236,9 +262,20 @@ def parse_jntua_exam_center_xlsx(content: bytes) -> Tuple[pd.DataFrame, Dict[str
                 continue
 
             row_joined = " ".join(cells)
-            if not title_text and ("year" in row_joined.lower() and "sem" in row_joined.lower()):
+            row_lower = row_joined.lower()
+            if not title_text and "sem" in row_lower and (
+                "year" in row_lower
+                or "examination" in row_lower
+                or "regular" in row_lower
+                or "supplementary" in row_lower
+                or "supple" in row_lower
+                or "m.tech" in row_lower
+                or "b.tech" in row_lower
+                or "mba" in row_lower
+                or "mca" in row_lower
+            ):
                 title_text = row_joined
-                if "supplementary" in row_joined.lower() or "supple" in row_joined.lower():
+                if "supplementary" in row_lower or "supple" in row_lower:
                     exam_subdivision = "SUPPLEMENTARY"
                 semester = _parse_semester_from_title(row_joined)
 
@@ -271,6 +308,20 @@ def parse_jntua_exam_center_xlsx(content: bytes) -> Tuple[pd.DataFrame, Dict[str
                         current = {
                             "department": "GEN",
                             "branch_name": "General",
+                            "subject_name": "",
+                            "exam_date": "",
+                            "session": "Morning (FN)",
+                            "start_time": "10:00 AM",
+                            "end_time": "01:00 PM",
+                            "expected_total": None,
+                            "roll_numbers": [],
+                        }
+                    elif current.get("subject_name"):
+                        # Flush the previous subject block when a new Subject starts under the same Branch
+                        blocks.append(current)
+                        current = {
+                            "department": current["department"],
+                            "branch_name": current["branch_name"],
                             "subject_name": "",
                             "exam_date": "",
                             "session": "Morning (FN)",

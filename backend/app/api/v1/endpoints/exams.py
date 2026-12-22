@@ -1,7 +1,7 @@
 from datetime import date, datetime
 import re
 from typing import Any, Dict, List, Literal, Optional, Tuple
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status, BackgroundTasks
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, UploadFile, File, status, BackgroundTasks
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import delete, func, or_, select
@@ -1068,10 +1068,9 @@ def _ensure_jntua_entities(df, dept_full_names: Dict[str, str], db: Session) -> 
     }
     needed_rolls = set()
     for _, row in df.iterrows():
-        for tok in str(row.get("roll_numbers") or "").split(","):
-            t = tok.strip().upper()
-            if t:
-                needed_rolls.add(t)
+        for tok in _parse_roll_number_tokens(row.get("roll_numbers")):
+            if tok:
+                needed_rolls.add(tok)
 
     existing_depts = {
         d.code.strip().upper(): d.id
@@ -1109,8 +1108,8 @@ def _ensure_jntua_entities(df, dept_full_names: Dict[str, str], db: Session) -> 
             continue
         sem = int(row.get("semester") or 6)
         acad_year = str(row.get("academic_year") or "2026-2027")[:50]
-        rolls_raw = str(row.get("roll_numbers") or "")
-        for tok in [t.strip().upper() for t in rolls_raw.split(",") if t.strip()]:
+        rolls_tokens = _parse_roll_number_tokens(row.get("roll_numbers"))
+        for tok in rolls_tokens:
             if tok not in existing_rolls:
                 existing_rolls.add(tok)
                 new_students.append(
@@ -1142,6 +1141,30 @@ def _read_exam_upload_dataframe(
     Returns (df, is_jntua).
     """
     filename = (file.filename or "").lower()
+    if filename.endswith(".pdf"):
+        from app.core.jntua_pdf import is_jntua_exam_center_pdf, parse_jntua_exam_center_pdf
+
+        file.file.seek(0)
+        raw_pdf = file.file.read()
+        file.file.seek(0)
+        if not raw_pdf:
+            raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
+        if is_jntua_exam_center_pdf(raw_pdf):
+            try:
+                df, dept_full_names = parse_jntua_exam_center_pdf(raw_pdf)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc),
+                )
+            if create_missing_entities and not df.empty:
+                _ensure_jntua_entities(df, dept_full_names, db)
+            return df, True
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="PDF does not contain readable JNTUA exam blocks. Use Gemini AI parsing for scanned or custom PDF layouts.",
+        )
+
     if filename.endswith(".xlsx"):
         file.file.seek(0)
         raw_bytes = file.file.read()
@@ -1166,9 +1189,25 @@ def _read_exam_upload_dataframe(
     return df, False
 
 
+@router.post("/import/ai-parse")
+def parse_exam_import_with_gemini(
+    file: UploadFile = File(...),
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Parse an uploaded exam timetable/sheet using a user-supplied Gemini API key.
+    The key is used only for this request and is never stored or logged.
+    """
+    from app.core.gemini_import import parse_exams_with_gemini
+
+    return parse_exams_with_gemini(file, x_gemini_api_key or "")
+
+
 @router.post("/import/validate", response_model=ImportPreflightResponse)
 def validate_exam_import_file(
     file: UploadFile = File(...),
+    ai_parsed: bool = Query(False),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"])),
 ):
@@ -1177,21 +1216,124 @@ def validate_exam_import_file(
     Restricted to ROOT administrators.
     """
     df, is_jntua = _read_exam_upload_dataframe(file, db, create_missing_entities=False)
+    is_auto_entity_mode = is_jntua or ai_parsed
     if not df.empty or len(df.columns) > 0:
         df = coalesce_renamed_columns(df, EXAM_COL_MAPPING)
 
     missing_required = find_missing_columns(df, _EXAM_REQUIRED_COLUMNS) if (not df.empty or len(df.columns) > 0) else []
     row_errors: List[str] = []
     warnings: List[str] = []
+    exam_previews: List[Dict[str, Any]] = []
+    total_students_enrolled: Optional[int] = None
     if not df.empty and not missing_required:
-        _, _, row_errors, warnings, _ = _prepare_exam_import(
+        _, _, row_errors, warnings, pending_entries = _prepare_exam_import(
             df,
             file.filename or "",
             db,
-            allow_existing_upsert=is_jntua,
+            allow_existing_upsert=is_auto_entity_mode,
         )
-        if is_jntua:
+        if is_auto_entity_mode:
             warnings = [w for w in warnings if "Unknown roll number(s) ignored" not in w]
+            auto_dept_warnings = [e for e in row_errors if "Unknown department" in e]
+            if auto_dept_warnings:
+                row_errors = [e for e in row_errors if "Unknown department" not in e]
+                for msg in auto_dept_warnings:
+                    warnings.append(msg.replace(" — skipped.", " (will be auto-created on import)."))
+
+        total_enrolled_sum = 0
+        pending_by_code = {
+            (e["exam"].subject_code or "").strip().upper(): e
+            for e in pending_entries
+        }
+        if pending_entries and (not is_auto_entity_mode or len(pending_entries) == len(df)):
+            for idx, entry in enumerate(pending_entries):
+                ex_obj = entry["exam"]
+                raw_row = df.iloc[idx] if idx < len(df) else None
+                row_rolls: List[str] = []
+                if raw_row is not None:
+                    row_rolls = _parse_roll_number_tokens(raw_row.get("roll_numbers"))
+                db_enrolled_cnt = len(entry.get("enrolled_ids") or [])
+                if is_auto_entity_mode and row_rolls:
+                    enrolled_cnt = len(row_rolls)
+                    roll_source = "roll_numbers"
+                elif row_rolls:
+                    enrolled_cnt = db_enrolled_cnt
+                    roll_source = "roll_numbers"
+                elif ex_obj.exam_subdivision == "SUPPLEMENTARY":
+                    enrolled_cnt = db_enrolled_cnt
+                    roll_source = "supply_empty" if db_enrolled_cnt == 0 else "branch_sem"
+                else:
+                    enrolled_cnt = db_enrolled_cnt
+                    roll_source = "branch_sem"
+
+                total_enrolled_sum += enrolled_cnt
+                raw_dept = clean_cell_str(raw_row.get("department", "")) if raw_row is not None else ""
+                raw_rooms = clean_cell_str(raw_row.get("rooms", "")) if raw_row is not None else ""
+                sorted_rolls = sorted(row_rolls)
+                exam_previews.append({
+                    "subject_code": ex_obj.subject_code,
+                    "subject_name": ex_obj.subject_name,
+                    "exam_date": ex_obj.exam_date,
+                    "session": ex_obj.session,
+                    "start_time": ex_obj.start_time,
+                    "end_time": ex_obj.end_time,
+                    "exam_type": ex_obj.exam_type,
+                    "exam_subdivision": ex_obj.exam_subdivision,
+                    "semester": ex_obj.semester,
+                    "department": raw_dept or "ALL",
+                    "rooms": raw_rooms or "AUTO",
+                    "enrolled_students_count": enrolled_cnt,
+                    "roll_source": roll_source,
+                    "roll_from": sorted_rolls[0] if sorted_rolls else None,
+                    "roll_to": sorted_rolls[-1] if sorted_rolls else None,
+                    "roll_numbers_preview": sorted_rolls[:3],
+                })
+        elif is_auto_entity_mode and not row_errors:
+            # Build previews for ALL rows (mix of existing and auto-created departments).
+            for _, raw_row in df.iterrows():
+                subj_code = clean_cell_str(raw_row.get("subject_code", "")).upper()
+                subj_name = clean_cell_str(raw_row.get("subject_name", ""))
+                row_rolls = _parse_roll_number_tokens(raw_row.get("roll_numbers"))
+                matched_entry = pending_by_code.get(subj_code)
+                if row_rolls:
+                    enrolled_cnt = len(row_rolls)
+                    roll_source = "roll_numbers"
+                elif matched_entry is not None:
+                    enrolled_cnt = len(matched_entry.get("enrolled_ids") or [])
+                    roll_source = "branch_sem"
+                else:
+                    enrolled_cnt = 0
+                    roll_source = "branch_sem"
+                total_enrolled_sum += enrolled_cnt
+                exam_date_str, _ = _parse_exam_date(raw_row.get("exam_date"))
+                sess_str, def_start, def_end, _ = _normalize_exam_session(raw_row.get("session"))
+                ex_type, ex_subdiv, _ = _normalize_exam_type_and_subdivision(
+                    raw_row.get("exam_type"), raw_row.get("exam_subdivision")
+                )
+                sem, _ = parse_semester_value(raw_row.get("semester"))
+                raw_dept = clean_cell_str(raw_row.get("department", ""))
+                raw_rooms = clean_cell_str(raw_row.get("rooms", ""))
+                sorted_rolls = sorted(row_rolls)
+                exam_previews.append({
+                    "subject_code": subj_code,
+                    "subject_name": subj_name,
+                    "exam_date": exam_date_str or clean_cell_str(raw_row.get("exam_date", "")),
+                    "session": sess_str or "Morning (FN)",
+                    "start_time": clean_cell_str(raw_row.get("start_time", ""), default=def_start),
+                    "end_time": clean_cell_str(raw_row.get("end_time", ""), default=def_end),
+                    "exam_type": ex_type or "SEM",
+                    "exam_subdivision": ex_subdiv or "REGULAR",
+                    "semester": sem or 6,
+                    "department": raw_dept or "GEN",
+                    "rooms": raw_rooms or "AUTO",
+                    "enrolled_students_count": enrolled_cnt,
+                    "roll_source": roll_source,
+                    "roll_from": sorted_rolls[0] if sorted_rolls else None,
+                    "roll_to": sorted_rolls[-1] if sorted_rolls else None,
+                    "roll_numbers_preview": sorted_rolls[:3],
+                })
+        if exam_previews:
+            total_students_enrolled = total_enrolled_sum
 
     return build_preflight_response(
         df=df,
@@ -1200,6 +1342,8 @@ def validate_exam_import_file(
         col_mapping=EXAM_COL_MAPPING,
         row_errors=row_errors,
         warnings=warnings,
+        total_students_enrolled=total_students_enrolled,
+        exam_previews=exam_previews,
     )
 
 
@@ -1208,6 +1352,7 @@ def import_exams_from_file(
     file: UploadFile = File(...),
     auto_allocate: Optional[bool] = Query(None),
     rooms: Optional[str] = Query(None),
+    ai_parsed: bool = Query(False),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(["ROOT"])),
 ):
@@ -1216,17 +1361,23 @@ def import_exams_from_file(
     Automatically enrolls matching active students by semester/branch (or roll_numbers),
     and when `rooms` / `invigilators` / `auto_allocate=true` are specified in the import data,
     automatically allocates seating across those rooms and assigns invigilators.
+    When `ai_parsed=true` (or for JNTUA ExamCenterReference .xlsx workbooks), missing
+    departments and student roll numbers are auto-created and existing matching exams are upserted.
     Restricted to ROOT administrators.
     """
     from collections import defaultdict
     from app.algorithms.seating_engine import SeatingEngine
 
     df, is_jntua = _read_exam_upload_dataframe(file, db, create_missing_entities=True)
-    if is_jntua and auto_allocate is None:
+    is_auto_entity_mode = is_jntua or ai_parsed
+    if is_auto_entity_mode and auto_allocate is None:
         auto_allocate = True
 
     if not df.empty or len(df.columns) > 0:
         df = coalesce_renamed_columns(df, EXAM_COL_MAPPING)
+
+    if ai_parsed and not is_jntua and not df.empty:
+        _ensure_jntua_entities(df, {}, db)
 
     if rooms is not None and rooms.strip() and not df.empty:
         df["rooms"] = rooms.strip()
@@ -1256,7 +1407,7 @@ def import_exams_from_file(
         df,
         file.filename or "",
         db,
-        allow_existing_upsert=is_jntua,
+        allow_existing_upsert=is_auto_entity_mode,
     )
 
     created_responses: List[ExamResponse] = []
@@ -1284,7 +1435,7 @@ def import_exams_from_file(
                         )
                     ).all()
                 }
-                if is_jntua:
+                if is_auto_entity_mode:
                     desired_by_exam = {
                         entry["exam"].id: set(entry["enrolled_ids"])
                         for entry in pending_entries

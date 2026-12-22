@@ -181,6 +181,25 @@ export interface ApiRoomImportSummary {
   total_errors?: number;
 }
 
+export interface ApiExamImportPreviewItem {
+  subject_code: string;
+  subject_name: string;
+  exam_date: string;
+  session: string;
+  start_time?: string;
+  end_time?: string;
+  exam_type?: string;
+  exam_subdivision?: string;
+  semester?: number;
+  department?: string;
+  rooms?: string;
+  enrolled_students_count: number;
+  roll_source?: "roll_numbers" | "branch_sem" | "supply_empty";
+  roll_from?: string | null;
+  roll_to?: string | null;
+  roll_numbers_preview?: string[];
+}
+
 export interface ApiImportValidationResult {
   valid: boolean;
   total_records: number;
@@ -192,6 +211,8 @@ export interface ApiImportValidationResult {
   warnings: string[];
   accepted_aliases?: Record<string, string[]>;
   sample_rows?: Record<string, string>[];
+  total_students_enrolled?: number | null;
+  exam_previews?: ApiExamImportPreviewItem[];
 }
 
 export interface ApiDutyAssignment {
@@ -1235,7 +1256,7 @@ export const api = {
       }),
     importFile: (
       file: File,
-      options?: { autoAllocate?: boolean; rooms?: string }
+      options?: { autoAllocate?: boolean; rooms?: string; aiParsed?: boolean }
     ): Promise<ApiExamImportSummary> => {
       const formData = new FormData();
       formData.append("file", file);
@@ -1245,6 +1266,9 @@ export const api = {
       }
       if (options?.rooms?.trim()) {
         params.set("rooms", options.rooms.trim());
+      }
+      if (options?.aiParsed) {
+        params.set("ai_parsed", "true");
       }
       const qs = params.toString();
       const query = qs ? `?${qs}` : "";
@@ -1256,13 +1280,50 @@ export const api = {
         return res;
       });
     },
-    validateImportFile: (file: File): Promise<ApiImportValidationResult> => {
+    validateImportFile: (
+      file: File,
+      options?: { aiParsed?: boolean }
+    ): Promise<ApiImportValidationResult> => {
       const formData = new FormData();
       formData.append("file", file);
-      return request<ApiImportValidationResult>("/exams/import/validate", {
+      const query = options?.aiParsed ? "?ai_parsed=true" : "";
+      return request<ApiImportValidationResult>(`/exams/import/validate${query}`, {
         method: "POST",
         body: formData,
       });
+    },
+    parseWithGemini: (
+      file: File,
+      apiKey: string
+    ): Promise<{
+      exams: Record<string, unknown>[];
+      count: number;
+      model: string;
+      detected_format?: string;
+      total_students?: number;
+      departments?: string[];
+      warnings?: string[];
+      verified?: boolean;
+    }> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<{
+        exams: Record<string, unknown>[];
+        count: number;
+        model: string;
+        detected_format?: string;
+        total_students?: number;
+        departments?: string[];
+        warnings?: string[];
+        verified?: boolean;
+      }>(
+        "/exams/import/ai-parse",
+        {
+          method: "POST",
+          body: formData,
+          headers: { "X-Gemini-API-Key": apiKey.trim() },
+        }
+      );
     },
     downloadImportTemplate: (format: "csv" | "json" | "xlsx"): Promise<Blob> =>
       requestBlob(`/exams/import/template?format=${encodeURIComponent(format)}`),

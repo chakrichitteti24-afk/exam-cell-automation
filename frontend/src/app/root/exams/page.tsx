@@ -3717,16 +3717,18 @@ export default function RootExamsPage() {
         title="Bulk Import Examinations"
         entityLabel="examinations"
         columnsText="subject_code, subject_name, exam_date, session, start_time, end_time, exam_type, exam_subdivision, semester, academic_year, department, rooms, invigilators, roll_numbers, status"
-        requiredHint="Required: subject_code (or exam_number), subject_name, and exam_date — OR upload a JNTUA ExamCenterReference SEM Excel (.xlsx) directly."
+        requiredHint="Upload ANY format: standard Excel/CSV/JSON timetable, JNTUA ExamCenterReference (.xlsx), or any custom Excel/PDF/Word/Image/Text file (auto-parsed via Gemini AI)."
         attributes={EXAM_IMPORT_ATTRIBUTES}
         jsonWrapperKeys={EXAM_JSON_WRAPPER_KEYS}
         defaultShowOptional={true}
-        highlightBanner="SEM Excel & Auto-Allocation Enabled: Upload a JNTUA ExamCenterReference (.xlsx) SEM sheet or standard timetable file to automatically enroll candidates, select free halls, and allocate seating with conflict-free invigilators."
-        onPreflight={(file) => api.exams.validateImportFile(file)}
+        highlightBanner="Any-Format SEM & Timetable Upload Enabled: Standard Excel/CSV/JSON and JNTUA sheets parse instantly; non-standard layouts automatically switch to Gemini AI to extract exams, enrolled student counts, free rooms, and invigilators."
+        onPreflight={(file, options) => api.exams.validateImportFile(file, options)}
+        onGeminiParse={(file, apiKey) => api.exams.parseWithGemini(file, apiKey)}
         onUpload={(file, options) =>
           api.exams.importFile(file, {
             autoAllocate: options?.autoAllocate ?? true,
             rooms: options?.rooms,
+            aiParsed: options?.aiParsed,
           })
         }
         roomsInputConfig={{

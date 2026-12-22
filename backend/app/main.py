@@ -215,7 +215,7 @@ app.add_middleware(
     allow_origin_regex=get_cors_origin_regex(settings.ENVIRONMENT),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-Request-ID", "X-Gemini-API-Key"],
     expose_headers=["X-Request-ID"],
 )
 

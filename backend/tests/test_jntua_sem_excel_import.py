@@ -383,3 +383,94 @@ def test_jntua_exact_workbook_parser_regressions():
     wb_nodate.save(buf_nd)
     with pytest.raises(ValueError, match="Missing 'Exam Date & Time'"):
         parse_jntua_exam_center_xlsx(buf_nd.getvalue())
+
+
+def test_jntua_mtech_semester_only_and_multi_subject_branch():
+    """Verify M.Tech III Semester Regular workbook (no 'Year' in title, 2 subjects under DECS) parses all 31 students."""
+    from app.core.jntua_excel import is_jntua_exam_center_xlsx, parse_jntua_exam_center_xlsx
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "ExamCenterReference"
+    ws["L3"] = "JAWAHARLAL NEHRU TECHNOLOGICAL UNIVERSITY ANANTAPUR\nANANTHAPURAMU - 515 002(A.P) - INDIA"
+    ws["N5"] = "ExamCenter Enrollment"
+    ws["I7"] = "M.Tech III  Semester (R25)  Regular Examinations, December  2026"
+    ws["I11"] = "Course: M Tech R25"
+
+    # CSE: 18 students
+    ws["H14"] = "Branch : COMPUTER SCIENCE AND ENGINEERING"
+    ws["H17"] = "Subject : IoT and its Applications"
+    ws["J19"] = "Exam Date & Time : 23.12.2026 10:00 AM"
+    ws["S19"] = "Total Students: 18"
+    ws["H22"] = "College : GKCE-SULLURPET"
+    cse_rolls = [f"25F81D58{i:02d}" for i in range(1, 19)]
+    for row_idx in range(0, len(cse_rolls), 4):
+        chunk = cse_rolls[row_idx : row_idx + 4]
+        for c_off, roll in enumerate(chunk):
+            ws.cell(row=25 + row_idx, column=11 + c_off * 2, value=roll)
+
+    # DECS: 2 subjects under ONE Branch header (4 + 1)
+    ws["H42"] = "Branch : DIGITAL ELECTRONICS & COMMUNICATION SYSTEMS"
+    ws["H45"] = "Subject : Cloud Computing"
+    ws["J47"] = "Exam Date & Time : 23.12.2026 10:00 AM"
+    ws["S47"] = "Total Students: 4"
+    ws["H50"] = "College : GKCE-SULLURPET"
+    ws["K53"], ws["M53"], ws["O53"], ws["T53"] = "25F81D3801", "25F81D3802", "25F81D3803", "25F81D3804"
+
+    ws["H60"] = "Subject : IoT and its Applications"
+    ws["J62"] = "Exam Date & Time : 23.12.2026 10:00 AM"
+    ws["S62"] = "Total Students: 1"
+    ws["H65"] = "College : GKCE-SULLURPET"
+    ws["K68"] = "24F81D3803"
+
+    # PE: 5 students
+    ws["H74"] = "Branch : POWER ELECTRONICS"
+    ws["H77"] = "Subject : IoT and its Applications"
+    ws["J79"] = "Exam Date & Time : 23.12.2026 10:00 AM"
+    ws["S79"] = "Total Students: 5"
+    ws["H82"] = "College : GKCE-SULLURPET"
+    ws["K85"], ws["M85"], ws["O85"], ws["T85"] = "25F81D4301", "25F81D4302", "25F81D4303", "25F81D4304"
+    ws["K88"] = "25F81D4305"
+
+    # MD: 3 students
+    ws["H93"] = "Branch : MACHINE DESIGN"
+    ws["H96"] = "Subject : Green Buildings"
+    ws["J98"] = "Exam Date & Time : 23.12.2026 10:00 AM"
+    ws["S98"] = "Total Students: 3"
+    ws["H101"] = "College : GKCE-SULLURPET"
+    ws["K104"], ws["M104"], ws["O104"] = "25F81D1501", "25F81D1502", "25F81D1503"
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    raw = buf.getvalue()
+
+    assert is_jntua_exam_center_xlsx(raw) is True
+    df, dept_names = parse_jntua_exam_center_xlsx(raw)
+    assert len(df) == 5
+    assert set(dept_names.keys()) == {"CSE", "DECS", "PE", "MD"}
+
+    total_rolls = 0
+    for _, row in df.iterrows():
+        assert row["exam_type"] == "SEM"
+        assert row["exam_subdivision"] == "REGULAR"
+        assert int(row["semester"]) == 3
+        assert row["exam_date"] == "2026-12-23"
+        assert row["session"] == "Morning (FN)"
+        total_rolls += len(row["roll_numbers"].split(","))
+    assert total_rolls == 31
+
+    # Also verify /api/v1/exams/import/validate returns total_students_enrolled=31
+    token = _login("root@gkce.edu.in", "gkce@1234")
+    headers = {"Authorization": f"Bearer {token}"}
+    val_res = client.post(
+        "/api/v1/exams/import/validate",
+        headers=headers,
+        files={"file": ("MTech_ExamCenterReference.xlsx", raw, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert val_res.status_code == 200, val_res.text
+    val_data = val_res.json()
+    assert val_data["valid"] is True, val_data
+    assert val_data["total_records"] == 5
+    assert val_data["total_students_enrolled"] == 31
+    assert len(val_data["exam_previews"]) == 5
+

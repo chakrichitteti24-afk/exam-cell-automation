@@ -849,15 +849,22 @@ def reset_room_allocation(
     """
     Clear student seating and invigilator duty allocations for a single room.
     Optionally scoped by exam_id or (exam_date, session).
+    Never affects other rooms or other exams' allocations.
     """
     att_stmt = delete(AttendanceRecord).where(AttendanceRecord.room_id == room_id)
     stmt = delete(StudentAllocation).where(StudentAllocation.room_id == room_id)
     inv_stmt = delete(InvigilatorAllocation).where(InvigilatorAllocation.room_id == room_id)
+    affected_exam_q = (
+        select(StudentAllocation.exam_id)
+        .where(StudentAllocation.room_id == room_id)
+        .distinct()
+    )
 
     if exam_id:
         att_stmt = att_stmt.where(AttendanceRecord.exam_id == exam_id)
         stmt = stmt.where(StudentAllocation.exam_id == exam_id)
         inv_stmt = inv_stmt.where(InvigilatorAllocation.exam_id == exam_id)
+        affected_exam_q = affected_exam_q.where(StudentAllocation.exam_id == exam_id)
     elif exam_date or session:
         ex_q = select(Exam.id)
         if exam_date:
@@ -865,14 +872,37 @@ def reset_room_allocation(
         if session:
             ex_q = ex_q.where(Exam.session == session)
         target_ids = list(db.execute(ex_q).scalars().all())
-        if target_ids:
-            att_stmt = att_stmt.where(AttendanceRecord.exam_id.in_(target_ids))
-            stmt = stmt.where(StudentAllocation.exam_id.in_(target_ids))
-            inv_stmt = inv_stmt.where(InvigilatorAllocation.exam_id.in_(target_ids))
+        if not target_ids:
+            return {
+                "message": "No matching examinations found for the specified session.",
+                "room_id": room_id,
+            }
+        att_stmt = att_stmt.where(AttendanceRecord.exam_id.in_(target_ids))
+        stmt = stmt.where(StudentAllocation.exam_id.in_(target_ids))
+        inv_stmt = inv_stmt.where(InvigilatorAllocation.exam_id.in_(target_ids))
+        affected_exam_q = affected_exam_q.where(StudentAllocation.exam_id.in_(target_ids))
 
+    affected_exam_ids = list(db.execute(affected_exam_q).scalars().all())
     db.execute(att_stmt)
     res = db.execute(stmt)
     db.execute(inv_stmt)
+
+    # Revert ONLY exams that now have zero remaining allocations across all rooms
+    if affected_exam_ids:
+        still_allocated = set(
+            db.execute(
+                select(StudentAllocation.exam_id)
+                .where(StudentAllocation.exam_id.in_(affected_exam_ids))
+                .distinct()
+            ).scalars().all()
+        )
+        emptied_ids = [eid for eid in affected_exam_ids if eid not in still_allocated]
+        if emptied_ids:
+            emptied_exams = db.execute(select(Exam).where(Exam.id.in_(emptied_ids))).scalars().all()
+            for ex in emptied_exams:
+                if ex.status == "ACTIVE":
+                    ex.status = "SCHEDULED"
+
     db.commit()
     invalidate_cache("read:exams:", "read:allocation:")
     return {"message": f"Cleared {res.rowcount or 0} seating allocation(s) for room {room_id}.", "room_id": room_id}
