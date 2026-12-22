@@ -1154,14 +1154,14 @@ def _read_exam_upload_dataframe(
                 df, dept_full_names = parse_jntua_exam_center_pdf(raw_pdf)
             except ValueError as exc:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=str(exc),
                 )
             if create_missing_entities and not df.empty:
                 _ensure_jntua_entities(df, dept_full_names, db)
             return df, True
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="PDF does not contain readable JNTUA exam blocks. Use Gemini AI parsing for scanned or custom PDF layouts.",
         )
 
@@ -1174,7 +1174,7 @@ def _read_exam_upload_dataframe(
                 df, dept_full_names = parse_jntua_exam_center_xlsx(raw_bytes)
             except ValueError as exc:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=str(exc),
                 )
             if create_missing_entities and not df.empty:

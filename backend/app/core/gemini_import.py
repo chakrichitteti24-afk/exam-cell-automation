@@ -668,7 +668,7 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
                 jntua_df, _ = parse_jntua_exam_center_xlsx(xlsx_bytes)
             except ValueError as exc:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=str(exc),
                 ) from exc
             rows = jntua_df.to_dict(orient="records") if not jntua_df.empty else []
@@ -875,21 +875,21 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
             else "Rejected: This file is not an exam schedule or JNTUA enrollment sheet. Study materials, notes, and unrelated documents are not accepted."
         )
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=msg,
         )
 
     exams = parsed.get("exams") if isinstance(parsed, dict) else None
     if not isinstance(exams, list) or not exams:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Rejected: Could not find any valid examination records in this file. Only exam schedules and JNTUA enrollment sheets are accepted (not study materials or notes).",
         )
 
     normalized, warnings, departments, total_students = _normalize_ai_exams(exams)
     if not normalized:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Gemini AI returned records, but none had both a valid subject and exam date.",
         )
 

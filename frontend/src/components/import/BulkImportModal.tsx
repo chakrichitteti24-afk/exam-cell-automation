@@ -1370,6 +1370,62 @@ export function BulkImportModal({
     }
   };
 
+  const handleDownloadPreviewCsv = (
+    rows: Array<{
+      subject_code: string;
+      subject_name: string;
+      exam_date: string;
+      session: string;
+      department: string;
+      semester: string;
+      exam_subdivision: string;
+      enrolled_students_count: number;
+      roll_from?: string;
+      roll_to?: string;
+      rooms: string;
+    }>
+  ) => {
+    if (!rows.length) return;
+    const headers = [
+      "subject_code",
+      "subject_name",
+      "exam_date",
+      "session",
+      "department",
+      "semester",
+      "exam_subdivision",
+      "enrolled_students_count",
+      "roll_from",
+      "roll_to",
+      "rooms",
+    ];
+    const lines = [
+      headers.join(","),
+      ...rows.map((r) =>
+        [
+          r.subject_code,
+          r.subject_name,
+          r.exam_date,
+          r.session,
+          r.department,
+          r.semester,
+          r.exam_subdivision,
+          String(r.enrolled_students_count),
+          r.roll_from || "",
+          r.roll_to || "",
+          r.rooms,
+        ]
+          .map(sanitizeCsvCell)
+          .join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    triggerBlobDownload(
+      blob,
+      `exam_import_preview_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+  };
+
   const handleDownloadCredentialsCsv = () => {
     if (!credentialConfig || !importCredentials.length) return;
     const idField = credentialConfig.idField;
@@ -1805,7 +1861,7 @@ export function BulkImportModal({
               {/* Dedicated Always-Visible AI Format Preview Table (shown before assigning) */}
               {geminiExamsPreview.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <p className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
                       <Eye className="h-3.5 w-3.5 text-blue-600" />
                       <span>
@@ -1813,6 +1869,44 @@ export function BulkImportModal({
                         {geminiExamsPreview.length === 1 ? "" : "s"} — review before assigning)
                       </span>
                     </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDownloadPreviewCsv(
+                          geminiExamsPreview.map((ex, idx) => {
+                            const rawRolls = Array.isArray(ex.roll_numbers)
+                              ? ex.roll_numbers.map(String)
+                              : String(ex.roll_numbers ?? "")
+                                  .split(/[,;\s]+/)
+                                  .map((r) => r.trim())
+                                  .filter(Boolean);
+                            const sortedRolls = [...rawRolls].sort();
+                            const matchedPreview = preflightReport?.examPreviews?.[idx];
+                            const enrolledCnt =
+                              rawRolls.length > 0
+                                ? rawRolls.length
+                                : matchedPreview?.enrolled_students_count ?? 0;
+                            return {
+                              subject_code: String(ex.subject_code ?? ""),
+                              subject_name: String(ex.subject_name ?? ""),
+                              exam_date: String(ex.exam_date ?? ""),
+                              session: String(ex.session ?? "Morning (FN)"),
+                              department: String(ex.department ?? "GEN"),
+                              semester: ex.semester != null ? String(ex.semester) : "",
+                              exam_subdivision: String(ex.exam_subdivision ?? "REGULAR").toUpperCase(),
+                              enrolled_students_count: enrolledCnt,
+                              roll_from: sortedRolls[0] || matchedPreview?.roll_from || "",
+                              roll_to: sortedRolls[sortedRolls.length - 1] || matchedPreview?.roll_to || "",
+                              rooms: String(ex.rooms ?? "AUTO") || "AUTO",
+                            };
+                          })
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 text-[10.5px] font-semibold transition"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>Download Preview (.csv)</span>
+                    </button>
                   </div>
                   <div className="overflow-x-auto max-h-64 overflow-y-auto rounded-xl border border-blue-200 bg-white">
                     <table className="w-full text-left border-collapse text-[10.5px]">
@@ -1947,12 +2041,38 @@ export function BulkImportModal({
                             </span>
                           )}
                         </div>
-                        {uniqueDates.length > 0 && (
-                          <span className="text-[10.5px] font-mono text-slate-600">
-                            {uniqueDates.slice(0, 2).join(" · ")}
-                            {uniqueDates.length > 2 ? ` +${uniqueDates.length - 2}` : ""}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {uniqueDates.length > 0 && (
+                            <span className="text-[10.5px] font-mono text-slate-600">
+                              {uniqueDates.slice(0, 2).join(" · ")}
+                              {uniqueDates.length > 2 ? ` +${uniqueDates.length - 2}` : ""}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDownloadPreviewCsv(
+                                previewList.map((ex) => ({
+                                  subject_code: ex.subject_code,
+                                  subject_name: ex.subject_name,
+                                  exam_date: ex.exam_date,
+                                  session: ex.session || "Morning (FN)",
+                                  department: ex.department || "ALL",
+                                  semester: ex.semester != null ? String(ex.semester) : "",
+                                  exam_subdivision: (ex.exam_subdivision || "REGULAR").toUpperCase(),
+                                  enrolled_students_count: ex.enrolled_students_count,
+                                  roll_from: ex.roll_from || "",
+                                  roll_to: ex.roll_to || "",
+                                  rooms: ex.rooms || "AUTO",
+                                }))
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-[10.5px] font-semibold transition"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>Export Preview (.csv)</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="overflow-x-auto max-h-64 overflow-y-auto rounded-xl border border-emerald-200 bg-white">
