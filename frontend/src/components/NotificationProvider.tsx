@@ -112,7 +112,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
             eventSource.close();
             eventSource = null;
           }
-          if (!cancelled) {
+          if (!cancelled && tokenStorage.get()) {
             const delay = retryDelayMs;
             retryDelayMs = Math.min(retryDelayMs * 2, 30000);
             reconnectTimer = setTimeout(() => {
@@ -121,7 +121,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
           }
         };
       } catch (e) {
-        if (!cancelled) {
+        if (!cancelled && tokenStorage.get()) {
           console.warn("Could not establish EventSource connection:", e);
           const delay = retryDelayMs;
           retryDelayMs = Math.min(retryDelayMs * 2, 30000);
@@ -174,10 +174,15 @@ export default function NotificationProvider({ children }: { children: React.Rea
 
   const handleAllow = async () => {
     setShowPrompt(false);
-    const permission = await Notification.requestPermission();
-    if (permission === "granted") {
-      const reg = await navigator.serviceWorker.ready;
-      await subscribeToPush(reg);
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === "granted" && "serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        await subscribeToPush(reg);
+      }
+    } catch (err) {
+      console.warn("Notification permission request failed:", err);
     }
   };
 

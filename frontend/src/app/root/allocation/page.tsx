@@ -244,6 +244,7 @@ function RootAllocationContent() {
               session: activeEx.session || "Morning (FN)",
             })
             .catch(() => null);
+          let initialActiveRoomId: number | null = rmList.length > 0 ? rmList[0].id : null;
           if (sumRes && !controller.signal.aborted) {
             setSummary(sumRes);
             const occIds = Object.keys(sumRes.room_occupancy || {})
@@ -251,17 +252,20 @@ function RootAllocationContent() {
               .filter((id) => (sumRes.room_occupancy?.[id] ?? 0) > 0);
             if (occIds.length > 0) {
               setSelectedRoomIds(occIds);
-              setActiveRoomId(occIds[0]);
+              initialActiveRoomId = occIds[0];
             }
+          }
+          if (initialActiveRoomId !== null && !controller.signal.aborted) {
+            setActiveRoomId(initialActiveRoomId);
           }
         } else {
           const sumRes = await api.allocation.getSummary(controller.signal).catch(() => null);
           if (sumRes && !controller.signal.aborted) {
             setSummary(sumRes);
           }
-        }
-        if (rmList.length > 0) {
-          setActiveRoomId(rmList[0].id);
+          if (rmList.length > 0 && !controller.signal.aborted) {
+            setActiveRoomId(rmList[0].id);
+          }
         }
       } catch (err) {
         if (controller.signal.aborted || isAbortError(err)) return;
@@ -365,9 +369,14 @@ function RootAllocationContent() {
     ? "Conflict Policy: This faculty member teaches the scheduled exam subject and cannot invigilate in Sem mode."
     : null;
 
-  // Include all rooms that either have active allocations or are currently selected by admin
+  // Include all rooms that have positive occupancy
   const occupiedRoomIdSet = React.useMemo(() => {
-    return new Set(Object.keys(summary?.room_occupancy || {}).map(Number));
+    const occ = summary?.room_occupancy || {};
+    return new Set(
+      Object.entries(occ)
+        .filter(([, count]) => (count ?? 0) > 0)
+        .map(([id]) => Number(id))
+    );
   }, [summary?.room_occupancy]);
 
   const selectedRoomIdSet = React.useMemo(() => {
@@ -684,9 +693,9 @@ function RootAllocationContent() {
         room_assignments: activeRoomAssignments.length > 0 ? activeRoomAssignments : undefined,
       });
 
-      const targetRoomId = roomIdsToAllocate.includes(activeRoomId || 0)
+      const targetRoomId = effectiveRoomIds.includes(activeRoomId || 0)
         ? (activeRoomId as number)
-        : (roomIdsToAllocate.length > 0 ? roomIdsToAllocate[0] : null);
+        : (effectiveRoomIds.length > 0 ? effectiveRoomIds[0] : null);
       if (targetRoomId !== activeRoomId) {
         setActiveRoomId(targetRoomId);
       }
@@ -777,6 +786,10 @@ function RootAllocationContent() {
   };
 
   const handleResetRoomTemplate = () => {
+    if (summary && summary.total_students_allocated > 0) {
+      handleReset();
+      return;
+    }
     hasEditedRoomRosterRef.current = false;
     setRoomRosterAssignments({});
     if (typeof window !== "undefined") {
@@ -786,15 +799,11 @@ function RootAllocationContent() {
         // Ignore storage errors
       }
     }
-    if (summary && summary.total_students_allocated > 0) {
-      handleReset();
-    } else {
-      toast({
-        title: "Room Assignments Cleared",
-        description: "Cleared all unsaved MID room-wise assignments.",
-        variant: "info",
-      });
-    }
+    toast({
+      title: "Room Assignments Cleared",
+      description: "Cleared all unsaved MID room-wise assignments.",
+      variant: "info",
+    });
   };
 
   // Note: Do NOT auto-run allocation when room assignments change or when a single room is reset.
@@ -861,9 +870,9 @@ function RootAllocationContent() {
         room_assignments: activeRoomAssignments.length > 0 ? activeRoomAssignments : undefined,
       });
 
-      const targetRoomId = roomIdsToAllocate.includes(activeRoomId || 0)
+      const targetRoomId = effectiveRoomIds.includes(activeRoomId || 0)
         ? (activeRoomId as number)
-        : (roomIdsToAllocate.length > 0 ? roomIdsToAllocate[0] : null);
+        : (effectiveRoomIds.length > 0 ? effectiveRoomIds[0] : null);
       if (targetRoomId !== activeRoomId) {
         setActiveRoomId(targetRoomId);
       }
@@ -878,19 +887,27 @@ function RootAllocationContent() {
         const [updatedApiMatrix, sum, invRes, refreshedExams, rangesRes] = await Promise.all([
           api.allocation.getRoomMatrix(targetRoomId, displayExamId),
           api.allocation.getSummary(undefined, summaryScope),
-          api.invigilators.list(summaryScope).catch(() => invigilators),
-          api.exams.list().catch(() => exams),
+          api.invigilators.list(summaryScope).catch(() => null),
+          api.exams.list().catch(() => null),
           api.allocation.getRoomRanges(summaryScope).catch(() => null),
         ]);
         setCurrentMatrix(mapApiMatrixToRoomMatrix(updatedApiMatrix, displayExamId));
         setSummary(sum);
-        setInvigilators(invRes);
-        setExams(refreshedExams);
+        if (invRes) setInvigilators(invRes);
+        if (refreshedExams) setExams(refreshedExams);
         if (rangesRes) setRoomRangesReport(rangesRes);
       } else {
         setCurrentMatrix(null);
-        const sum = await api.allocation.getSummary(undefined, summaryScope);
+        const [sum, invRes, refreshedExams, rangesRes] = await Promise.all([
+          api.allocation.getSummary(undefined, summaryScope),
+          api.invigilators.list(summaryScope).catch(() => null),
+          api.exams.list().catch(() => null),
+          api.allocation.getRoomRanges(summaryScope).catch(() => null),
+        ]);
         setSummary(sum);
+        if (invRes) setInvigilators(invRes);
+        if (refreshedExams) setExams(refreshedExams);
+        if (rangesRes) setRoomRangesReport(rangesRes);
       }
 
       toast({
@@ -915,39 +932,14 @@ function RootAllocationContent() {
       (summary?.room_occupancy as Record<string, number> | undefined)?.[String(rm.id)] ??
       0;
 
-    const next = { ...roomRosterAssignments };
-    delete next[rm.id];
-    hasEditedRoomRosterRef.current = false;
-    setRoomRosterAssignments(next);
-
-    // Optimistically clear ONLY this room from occupancy & range report
-    if (activeRoomId === rm.id) {
-      setCurrentMatrix(null);
-    }
-    setSummary((prev) => {
-      if (!prev) return prev;
-      const nextOcc = { ...prev.room_occupancy };
-      delete nextOcc[rm.id];
-      delete (nextOcc as Record<string, number>)[String(rm.id)];
-      return {
-        ...prev,
-        total_students_allocated: Math.max(0, prev.total_students_allocated - serverOcc),
-        total_rooms_utilized: Object.keys(nextOcc).length,
-        room_occupancy: nextOcc,
-      };
-    });
-    setRoomRangesReport((prev) => {
-      if (!prev) return prev;
-      const filtered = prev.rooms.filter((r) => r.room_id !== rm.id);
-      return {
-        ...prev,
-        total_rooms: filtered.length,
-        total_students: filtered.reduce((acc, r) => acc + r.total_students, 0),
-        rooms: filtered,
-      };
-    });
-
     if (serverOcc <= 0) {
+      const next = { ...roomRosterAssignments };
+      delete next[rm.id];
+      hasEditedRoomRosterRef.current = false;
+      setRoomRosterAssignments(next);
+      if (activeRoomId === rm.id) {
+        setCurrentMatrix(null);
+      }
       toast({
         title: `Room ${rm.room_number} Cleared`,
         description: `Removed branch/section assignment for Room ${rm.room_number}.`,
@@ -963,6 +955,40 @@ function RootAllocationContent() {
         ? { examId: selectedExamId }
         : undefined;
       await api.allocation.resetRoom(rm.id, scope);
+
+      setRoomRosterAssignments((prev) => {
+        const next = { ...prev };
+        delete next[rm.id];
+        return next;
+      });
+      hasEditedRoomRosterRef.current = false;
+      if (activeRoomId === rm.id) {
+        setCurrentMatrix(null);
+      }
+      setSummary((prev) => {
+        if (!prev) return prev;
+        const nextOcc = { ...prev.room_occupancy };
+        delete nextOcc[rm.id];
+        delete (nextOcc as Record<string, number>)[String(rm.id)];
+        const activeRoomsCount = Object.values(nextOcc).filter((c) => (c ?? 0) > 0).length;
+        return {
+          ...prev,
+          total_students_allocated: Math.max(0, prev.total_students_allocated - serverOcc),
+          total_rooms_utilized: activeRoomsCount,
+          room_occupancy: nextOcc,
+        };
+      });
+      setRoomRangesReport((prev) => {
+        if (!prev) return prev;
+        const filtered = prev.rooms.filter((r) => r.room_id !== rm.id);
+        return {
+          ...prev,
+          total_rooms: filtered.length,
+          total_students: filtered.reduce((acc, r) => acc + r.total_students, 0),
+          rooms: filtered,
+        };
+      });
+
       const summaryScope = currentSlot
         ? { exam_date: currentSlot.examDate, session: currentSlot.session }
         : selectedExamId
@@ -1130,6 +1156,7 @@ function RootAllocationContent() {
   };
 
   const handleUpdateAttendance = async (allocId: string, isPresent: boolean) => {
+    const previousMatrix = currentMatrix;
     setCurrentMatrix((prev) => {
       if (!prev) return prev;
       return {
@@ -1139,8 +1166,6 @@ function RootAllocationContent() {
           let seat2 = b.seat2;
           if (seat1 && seat1.id === allocId) {
             seat1 = { ...seat1, isPresent };
-
-
           }
           if (seat2 && seat2.id === allocId) {
             seat2 = { ...seat2, isPresent };
@@ -1151,20 +1176,38 @@ function RootAllocationContent() {
     });
 
     const parts = allocId.split("-");
-    const seatExamId = parts[1] ? Number(parts[1]) : (selectedExamId || Number(currentMatrix?.examId || 0));
-    const studentId = Number(parts[2]);
+    const parsedExamId = parts[1] && parts[1].trim() !== "" ? Number(parts[1]) : NaN;
+    const seatExamId =
+      Number.isInteger(parsedExamId) && parsedExamId > 0
+        ? parsedExamId
+        : (selectedExamId || Number(previousMatrix?.examId || 0));
+    const parsedStudentId = parts[2] && parts[2].trim() !== "" ? Number(parts[2]) : NaN;
 
-    if (!isNaN(studentId) && activeRoom) {
-      try {
-        await api.attendance.mark({
-          exam_id: seatExamId,
-          student_id: studentId,
-          room_id: activeRoom.id,
-          status: isPresent ? "PRESENT" : "ABSENT",
-        });
-      } catch (err) {
-        console.error("Failed to sync attendance with backend:", err);
-      }
+    if (!Number.isInteger(parsedStudentId) || parsedStudentId <= 0 || !Number.isInteger(seatExamId) || seatExamId <= 0 || !activeRoom) {
+      setCurrentMatrix(previousMatrix);
+      toast({
+        title: "Attendance Update Failed",
+        description: "Invalid seat or examination identifier.",
+        variant: "error",
+      });
+      return;
+    }
+
+    try {
+      await api.attendance.mark({
+        exam_id: seatExamId,
+        student_id: parsedStudentId,
+        room_id: activeRoom.id,
+        status: isPresent ? "PRESENT" : "ABSENT",
+      });
+    } catch (err) {
+      console.error("Failed to sync attendance with backend:", err);
+      setCurrentMatrix(previousMatrix);
+      toast({
+        title: "Attendance Update Failed",
+        description: err instanceof Error ? err.message : "Could not save attendance change.",
+        variant: "error",
+      });
     }
   };
 
@@ -2559,7 +2602,7 @@ function RootAllocationContent() {
                 {activeRoomInvigilator && (
                   <button
                     type="button"
-                    disabled={isAssigningInvig || Boolean(isFacultyConflicted)}
+                    disabled={isAssigningInvig}
                     onClick={handleHoldSupervisor}
                     className="h-8 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-[11px] flex items-center gap-1 transition whitespace-nowrap shrink-0 self-start sm:self-center"
                     title="Put current supervisor on hold / unassign hall"

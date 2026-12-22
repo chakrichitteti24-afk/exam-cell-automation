@@ -28,8 +28,10 @@ import {
   saveSystemSettings,
 } from "@/lib/settings";
 import { triggerBlobDownload } from "@/components/import/BulkImportModal";
+import { useToast } from "@/components/ui/ToastProvider";
 
 export default function RootSettingsPage() {
+  const { toast } = useToast();
   const [saved, setSaved] = useState(false);
   const [dbStatus, setDbStatus] = useState<{
     database_type: string;
@@ -96,13 +98,17 @@ export default function RootSettingsPage() {
       const res = await api.system.clearData();
       setPurgeMsg(res.message || "Data purged successfully.");
       await loadDbStatus();
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', {
-        detail: { title: "Purge Complete", body: res.message || "Demo data purged successfully." }
-      }));
+      toast({
+        variant: "success",
+        title: "Purge Complete",
+        description: res.message || "Demo data purged successfully.",
+      });
     } catch (err) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', {
-        detail: { title: 'Notice', body: `Purge failed: ${err instanceof Error ? err.message : "Unknown error"}` }
-      }));
+      toast({
+        variant: "error",
+        title: "Purge Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+      });
     } finally {
       setPurging(false);
     }

@@ -1204,6 +1204,104 @@ def parse_exam_import_with_gemini(
     return parse_exams_with_gemini(file, x_gemini_api_key or "")
 
 
+def _compute_room_suggestion(
+    db: Session,
+    exam_previews: List[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """Suggest the minimum free examination halls sufficient for the previewed exams."""
+    if not exam_previews:
+        return None
+
+    # Peak single-slot demand across all previewed (exam_date, session) slots
+    slot_demand: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for ex in exam_previews:
+        dt = str(ex.get("exam_date") or "").strip()
+        sess = str(ex.get("session") or "Morning (FN)").strip()
+        key = (dt, sess)
+        entry = slot_demand.setdefault(
+            key, {"students": 0, "is_sem": False, "subject_codes": set()}
+        )
+        entry["students"] += int(ex.get("enrolled_students_count") or 0)
+        if str(ex.get("exam_type") or "MID").upper() == "SEM":
+            entry["is_sem"] = True
+        code = str(ex.get("subject_code") or "").strip().upper()
+        if code:
+            entry["subject_codes"].add(code)
+
+    if not slot_demand:
+        return None
+
+    # Evaluate the highest-demand slot (the bottleneck for seating capacity)
+    peak_key, peak_info = max(slot_demand.items(), key=lambda kv: kv[1]["students"])
+    peak_dt, peak_sess = peak_key
+    required_seats = int(peak_info["students"])
+    is_sem = bool(peak_info["is_sem"])
+    per_bench = 1 if is_sem else 2
+
+    all_rooms = list(db.execute(select(Room).order_by(Room.room_number, Room.id)).scalars().all())
+    active_rooms = [r for r in all_rooms if (r.status or "ACTIVE").upper() == "ACTIVE"] or all_rooms
+
+    # Exclude rooms already occupied by OTHER exams in the peak slot
+    occupied_room_ids: set = set()
+    if peak_dt:
+        occ_q = (
+            select(StudentAllocation.room_id)
+            .join(Exam, Exam.id == StudentAllocation.exam_id)
+            .where(Exam.exam_date == peak_dt, Exam.session == peak_sess)
+        )
+        if peak_info["subject_codes"]:
+            occ_q = occ_q.where(func.upper(Exam.subject_code).notin_(peak_info["subject_codes"]))
+        occupied_room_ids = set(db.execute(occ_q.distinct()).scalars().all())
+
+    free_rooms = [r for r in active_rooms if r.id not in occupied_room_ids]
+    suggested: List[Dict[str, Any]] = []
+    selected_capacity = 0
+    total_available_capacity = 0
+    for rm in free_rooms:
+        benches = int(getattr(rm, "total_benches", None) or 24)
+        if benches <= 0:
+            benches = 24
+        rm_cap = benches * per_bench
+        total_available_capacity += rm_cap
+        if selected_capacity < required_seats or (required_seats == 0 and not suggested):
+            suggested.append({
+                "id": rm.id,
+                "room_number": rm.room_number,
+                "block": rm.block or "Main",
+                "capacity": rm_cap,
+            })
+            selected_capacity += rm_cap
+
+    is_sufficient = selected_capacity >= required_seats
+    deficit = max(0, required_seats - selected_capacity)
+    room_nums = ",".join(str(r["room_number"]) for r in suggested)
+    if required_seats == 0:
+        msg = "No enrolled student counts detected yet; rooms will be assigned automatically once enrolled."
+    elif is_sufficient:
+        label = ", ".join(str(r["room_number"]) for r in suggested)
+        msg = f"Room(s) {label} ({selected_capacity} seats) are sufficient for {required_seats} enrolled student(s)."
+    else:
+        msg = (
+            f"Only {selected_capacity} seat(s) available across {len(suggested)} free room(s) for "
+            f"{required_seats} student(s) (short by {deficit} seat(s))."
+        )
+
+    return {
+        "required_seats": required_seats,
+        "available_capacity": total_available_capacity,
+        "selected_capacity": selected_capacity,
+        "is_sufficient": is_sufficient,
+        "deficit_seats": deficit,
+        "seats_per_bench": per_bench,
+        "rooms_needed_count": len(suggested),
+        "suggested_rooms": suggested,
+        "suggested_room_numbers": room_nums,
+        "peak_date": peak_dt,
+        "peak_session": peak_sess,
+        "message": msg,
+    }
+
+
 @router.post("/import/validate", response_model=ImportPreflightResponse)
 def validate_exam_import_file(
     file: UploadFile = File(...),
@@ -1225,6 +1323,7 @@ def validate_exam_import_file(
     warnings: List[str] = []
     exam_previews: List[Dict[str, Any]] = []
     total_students_enrolled: Optional[int] = None
+    room_suggestion: Optional[Dict[str, Any]] = None
     if not df.empty and not missing_required:
         _, _, row_errors, warnings, pending_entries = _prepare_exam_import(
             df,
@@ -1335,6 +1434,8 @@ def validate_exam_import_file(
         if exam_previews:
             total_students_enrolled = total_enrolled_sum
 
+        room_suggestion = _compute_room_suggestion(db, exam_previews)
+
     return build_preflight_response(
         df=df,
         required_cols=_EXAM_REQUIRED_COLUMNS,
@@ -1344,6 +1445,7 @@ def validate_exam_import_file(
         warnings=warnings,
         total_students_enrolled=total_students_enrolled,
         exam_previews=exam_previews,
+        room_suggestion=room_suggestion,
     )
 
 

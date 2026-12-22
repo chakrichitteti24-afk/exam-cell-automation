@@ -400,7 +400,11 @@ export default function RootInvigilatorsPage() {
       setSelectedInvigIds((prev) => prev.filter((id) => id !== inv.id));
       await loadData();
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Delete failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        variant: "error",
+        title: "Delete Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+      });
     } finally {
       setDeletingId(null);
     }
@@ -418,9 +422,17 @@ export default function RootInvigilatorsPage() {
         room_id: 0,
       });
       await loadData();
-      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || `${inv.name}'s duty has been placed on HOLD (Standby).` } }));
+      toast({
+        variant: "success",
+        title: "Duty Placed on Hold",
+        description: res.message || `${inv.name}'s duty has been placed on HOLD (Standby).`,
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Failed to hold duty: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        variant: "error",
+        title: "Failed to Hold Duty",
+        description: err instanceof Error ? err.message : "Unknown error",
+      });
     }
   };
 
@@ -434,9 +446,17 @@ export default function RootInvigilatorsPage() {
       });
       await loadData();
       setAssignModal({ isOpen: false, invigilator: null, targetRoomId: 0 });
-      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Invigilator duty updated successfully." } }));
+      toast({
+        variant: "success",
+        title: "Duty Updated",
+        description: res.message || "Invigilator duty updated successfully.",
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Assignment failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        variant: "error",
+        title: "Assignment Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+      });
     } finally {
       setIsSavingDuty(false);
     }
@@ -469,9 +489,17 @@ export default function RootInvigilatorsPage() {
       });
       await loadData();
       setRoomAssignModal({ isOpen: false, room: null, selectedInvigId: 0 });
-      window.dispatchEvent(new CustomEvent("gkce-notification-received", { detail: { title: "Success", body: res.message || "Room supervisor updated successfully." } }));
+      toast({
+        variant: "success",
+        title: "Supervisor Updated",
+        description: res.message || "Room supervisor updated successfully.",
+      });
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Assignment failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        variant: "error",
+        title: "Assignment Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+      });
     } finally {
       setIsSavingDuty(false);
     }
@@ -496,7 +524,11 @@ export default function RootInvigilatorsPage() {
 
   const handleAutoAssignDuties = async () => {
     if (selectedInvigIds.length === 0) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: "Please select at least one faculty member to include in duty allocation." } }));
+      toast({
+        variant: "warning",
+        title: "No Faculty Selected",
+        description: "Please select at least one faculty member to include in duty allocation.",
+      });
       return;
     }
 
@@ -514,22 +546,24 @@ export default function RootInvigilatorsPage() {
           count: res.shortage_count,
           unassignedRooms: res.unassigned_rooms || [],
         });
-        window.dispatchEvent(new CustomEvent('gkce-notification-received', {
-          detail: {
-            title: "Shortage Hold Detected",
-            body: `Assigned: ${res.assignments?.length || 0} halls. Halls on Hold: ${res.shortage_count} (${res.unassigned_rooms?.join(", ")}). Standby faculty can be assigned manually.`
-          }
-        }));
+        toast({
+          variant: "warning",
+          title: "Shortage Hold Detected",
+          description: `Assigned: ${res.assignments?.length || 0} halls. Halls on Hold: ${res.shortage_count} (${res.unassigned_rooms?.join(", ")}). Standby faculty can be assigned manually.`,
+        });
       } else {
-        window.dispatchEvent(new CustomEvent('gkce-notification-received', {
-          detail: {
-            title: "Duty Roster Assigned",
-            body: `Successfully assigned ${res.assignments ? res.assignments.length : "all"} examination halls with zero-conflict subject integrity.`
-          }
-        }));
+        toast({
+          variant: "success",
+          title: "Duty Roster Assigned",
+          description: `Successfully assigned ${res.assignments ? res.assignments.length : "all"} examination halls with zero-conflict subject integrity.`,
+        });
       }
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Duty assignment failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        variant: "error",
+        title: "Duty Assignment Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+      });
     } finally {
       setIsAssigning(false);
     }

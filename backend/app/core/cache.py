@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections import OrderedDict
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -47,6 +48,21 @@ def is_remote_cache_enabled() -> bool:
     """Return True outside automated test runs so reads stay sub-millisecond with write-invalidation."""
     env = (settings.ENVIRONMENT or "").strip().lower()
     return env != "test" and "pytest" not in sys.modules
+
+
+def _is_multi_worker_without_redis() -> bool:
+    """
+    When multiple Gunicorn workers run without a shared REDIS_URL, per-process memory
+    caches cannot invalidate each other — causing deleted exams/records to reappear.
+    """
+    if (settings.REDIS_URL or "").strip():
+        return False
+    try:
+        workers = int(os.environ.get("WEB_CONCURRENCY", "1"))
+    except ValueError:
+        workers = 1
+    env = (settings.ENVIRONMENT or "").strip().lower()
+    return workers > 1 or env == "production"
 
 
 def _is_test_mode() -> bool:
@@ -157,6 +173,9 @@ def ttl_get(key: str) -> Tuple[bool, Any]:
         except Exception as exc:
             _mark_redis_unhealthy(exc)
 
+    if _is_multi_worker_without_redis():
+        return False, None
+
     now = time.monotonic()
     with _LOCK:
         entry = _STORE.get(key)
@@ -184,6 +203,9 @@ def ttl_set(key: str, value: Any, ttl_seconds: float = 12.0) -> None:
             return
         except Exception as exc:
             _mark_redis_unhealthy(exc)
+
+    if _is_multi_worker_without_redis():
+        return
 
     now = time.monotonic()
     expires_at = now + ttl_seconds

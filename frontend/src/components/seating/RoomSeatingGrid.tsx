@@ -342,7 +342,7 @@ const BenchRow = React.memo(function BenchRow({
                   allowManualOverride={allowManualOverride}
                   isHighlighted={filter.isSeat1Highlight}
                   isDimmed={filter.seat1Dimmed}
-                  isSelectedForSwap={swapSelectedBench === bench.benchNumber && swapSelectedPos === "A"}
+                  isSelectedForSwap={allowManualOverride && swapSelectedBench === bench.benchNumber && swapSelectedPos === "A"}
                   isRecentlyUpdated={Boolean(recentSet?.has(`${bench.benchNumber}-A`))}
                   swapHasSource={swapHasSource}
                   onSeatClick={onSeatClick}
@@ -372,7 +372,7 @@ const BenchRow = React.memo(function BenchRow({
                     allowManualOverride={allowManualOverride}
                     isHighlighted={filter.isSeat2Highlight}
                     isDimmed={filter.seat2Dimmed}
-                    isSelectedForSwap={swapSelectedBench === bench.benchNumber && swapSelectedPos === "B"}
+                    isSelectedForSwap={allowManualOverride && swapSelectedBench === bench.benchNumber && swapSelectedPos === "B"}
                     isRecentlyUpdated={Boolean(recentSet?.has(`${bench.benchNumber}-B`))}
                     swapHasSource={swapHasSource}
                     onSeatClick={onSeatClick}
@@ -449,14 +449,18 @@ function RoomSeatingGridInner({
     };
   }, []);
 
+  const activeSwapSource = allowManualOverride ? swapSourceSeat : null;
+
   useEffect(() => {
     window.dispatchEvent(
-      new CustomEvent("gkce-swap-mode", { detail: { active: Boolean(swapSourceSeat) } })
+      new CustomEvent("gkce-swap-mode", {
+        detail: { active: Boolean(activeSwapSource) },
+      })
     );
     return () => {
       window.dispatchEvent(new CustomEvent("gkce-swap-mode", { detail: { active: false } }));
     };
-  }, [swapSourceSeat]);
+  }, [activeSwapSource]);
 
   const matrix = useMemo(() => {
     if (Object.keys(attendanceOverrides).length === 0) return rawMatrix;
@@ -685,7 +689,7 @@ function RoomSeatingGridInner({
     markingInFlightRef.current = markingInFlight;
     attendanceOverridesRef.current = attendanceOverrides;
     allowManualOverrideRef.current = allowManualOverride;
-    swapSourceSeatRef.current = swapSourceSeat;
+    swapSourceSeatRef.current = activeSwapSource;
     onSwapSeatsRef.current = onSwapSeats;
     resolveSeatIdRef.current = resolveSeatId;
   });
@@ -842,7 +846,7 @@ function RoomSeatingGridInner({
     <div
       className={cn(
         "space-y-5 text-slate-900 print-room-sheet print:space-y-1",
-        isFullscreen && "fixed inset-0 z-50 bg-white p-4 sm:p-8 overflow-y-auto"
+        isFullscreen && "fixed inset-0 z-50 bg-white p-4 sm:p-8 overflow-y-auto print:static print:p-0 print:overflow-visible"
       )}
     >
       {/* ── Official Print Header ── */}
@@ -965,10 +969,10 @@ function RoomSeatingGridInner({
           <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-xs flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <ArrowLeftRight className="h-4 w-4 text-amber-700 shrink-0" />
-              {swapSourceSeat ? (
+              {activeSwapSource ? (
                 <span>
                   <strong className="text-amber-700">Swap Mode:</strong> Selected{" "}
-                  <strong>{swapSourceSeat.studentRoll}</strong> (Bench {swapSourceSeat.benchNumber}-{swapSourceSeat.seatPosition}).{" "}
+                  <strong>{activeSwapSource.studentRoll}</strong> (Bench {activeSwapSource.benchNumber}-{activeSwapSource.seatPosition}).{" "}
                   <span className="text-slate-600">Click target seat.</span>
                 </span>
               ) : (
@@ -977,7 +981,7 @@ function RoomSeatingGridInner({
                 </span>
               )}
             </div>
-            {swapSourceSeat && (
+            {activeSwapSource && (
               <button
                 type="button"
                 onClick={() => setSwapSourceSeat(null)}
@@ -1125,8 +1129,8 @@ function RoomSeatingGridInner({
 
             {/* Memoized Rows */}
             {gridRows.map(({ rowNumber, items }) => {
-              const swapInRow = swapSourceSeat
-                ? items.some((it) => it.bench.benchNumber === swapSourceSeat.benchNumber)
+              const swapInRow = activeSwapSource
+                ? items.some((it) => it.bench.benchNumber === activeSwapSource.benchNumber)
                 : false;
               const recentRowKeys =
                 recentUpdatedSeats.length === 0
@@ -1146,9 +1150,9 @@ function RoomSeatingGridInner({
                   isSemExam={isSemExam}
                   interactive={interactive}
                   allowManualOverride={allowManualOverride}
-                  swapSelectedBench={swapInRow ? swapSourceSeat!.benchNumber : null}
-                  swapSelectedPos={swapInRow ? swapSourceSeat!.seatPosition : null}
-                  swapHasSource={Boolean(swapSourceSeat)}
+                  swapSelectedBench={swapInRow ? activeSwapSource!.benchNumber : null}
+                  swapSelectedPos={swapInRow ? activeSwapSource!.seatPosition : null}
+                  swapHasSource={Boolean(activeSwapSource)}
                   recentRowKeys={recentRowKeys}
                   onSeatClick={handleSeatClick}
                   onToggleAttendance={handleToggleAttendance}

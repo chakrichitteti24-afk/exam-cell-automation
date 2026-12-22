@@ -433,7 +433,7 @@ export default function SemDutiesPage() {
                   <th className="py-2.5 px-3">Date &amp; Time</th>
                   <th className="py-2.5 px-3">Session</th>
                   <th className="py-2.5 px-3">Sem / Type</th>
-                  <th className="py-2.5 px-3">Enrolled / Seated</th>
+                  <th className="py-2.5 px-3">Seated / Enrolled</th>
                   <th className="py-2.5 px-3">Status</th>
                   <th className="py-2.5 px-3 text-right print:hidden">Action</th>
                 </tr>

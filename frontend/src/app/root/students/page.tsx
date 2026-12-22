@@ -425,7 +425,11 @@ export default function RootStudentsPage() {
       await api.students.delete(student.id);
       await loadData();
     } catch (err: unknown) {
-      window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Delete failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
+      toast({
+        variant: "error",
+        title: "Delete Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+      });
     } finally {
       setDeletingId(null);
     }
@@ -630,7 +634,7 @@ export default function RootStudentsPage() {
             <tbody className="divide-y divide-[#2E333D] text-slate-600">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-slate-500">
                     Loading GKCE database records...
                   </td>
                 </tr>
@@ -706,7 +710,7 @@ export default function RootStudentsPage() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-slate-500">
                     No matching students found in the database.
                   </td>
                 </tr>

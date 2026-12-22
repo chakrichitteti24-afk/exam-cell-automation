@@ -116,6 +116,12 @@ def test_validate_exam_import_returns_enrolled_student_counts():
     assert len(data["exam_previews"]) == 1
     assert data["exam_previews"][0]["enrolled_students_count"] == 4
     assert data["exam_previews"][0]["subject_code"] == "PREV-CNT-01"
+    rs = data.get("room_suggestion")
+    assert rs is not None, data
+    assert rs["required_seats"] == 4
+    assert rs["is_sufficient"] is True
+    assert rs["rooms_needed_count"] >= 1
+    assert rs["suggested_room_numbers"]
 
 
 def test_reset_room_and_reset_exam_are_strictly_isolated():

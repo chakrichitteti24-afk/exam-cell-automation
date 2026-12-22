@@ -936,7 +936,11 @@ export default function RootExamsPage() {
   };
 
   const buildMidWeekSlots = (startDateStr: string, days: number) => {
-    const base = startDateStr ? new Date(`${startDateStr}T00:00:00`) : new Date();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((startDateStr || "").trim());
+    const now = new Date();
+    const baseYear = match ? Number(match[1]) : now.getFullYear();
+    const baseMonth = match ? Number(match[2]) : now.getMonth() + 1;
+    const baseDay = match ? Number(match[3]) : now.getDate();
     const safeDays = Math.min(6, Math.max(1, days));
     const rows: Array<{
       id: string;
@@ -947,8 +951,7 @@ export default function RootExamsPage() {
       subjectName: string;
     }> = [];
     for (let i = 0; i < safeDays; i++) {
-      const d = new Date(base);
-      d.setDate(base.getDate() + i);
+      const d = new Date(Date.UTC(baseYear, baseMonth - 1, baseDay + i));
       const iso = d.toISOString().slice(0, 10);
       for (const sess of ["Morning (FN)", "Afternoon (AN)"] as const) {
         rows.push({
@@ -1295,7 +1298,9 @@ export default function RootExamsPage() {
   );
 
   const filteredExams = React.useMemo(() => {
-    return semExams.filter((exam) => {
+    const source =
+      subdivisionFilter === "MID_1" || subdivisionFilter === "MID_2" ? exams : semExams;
+    return source.filter((exam) => {
       if (subdivisionFilter !== "ALL" && exam.exam_subdivision !== subdivisionFilter) {
         return false;
       }
@@ -1307,7 +1312,7 @@ export default function RootExamsPage() {
       }
       return true;
     });
-  }, [semExams, subdivisionFilter, sessionFilter]);
+  }, [exams, semExams, subdivisionFilter, sessionFilter]);
 
   return (
     <div className="space-y-6">
@@ -2461,8 +2466,15 @@ export default function RootExamsPage() {
                     <button
                       type="button"
                       onClick={async () => {
-                        const blob = await api.exams.downloadStudentsTemplate(rosterModalExam.id, "csv");
-                        triggerBlobDownload(blob, `${rosterModalExam.subject_code.toLowerCase()}_candidates_template.csv`);
+                        try {
+                          const blob = await api.exams.downloadStudentsTemplate(rosterModalExam.id, "csv");
+                          triggerBlobDownload(blob, `${rosterModalExam.subject_code.toLowerCase()}_candidates_template.csv`);
+                        } catch (err: unknown) {
+                          setRosterNotice({
+                            text: err instanceof Error ? err.message : "Failed to download template.",
+                            ok: false,
+                          });
+                        }
                       }}
                       className="text-[11px] text-slate-600 hover:text-amber-700 underline whitespace-nowrap"
                     >

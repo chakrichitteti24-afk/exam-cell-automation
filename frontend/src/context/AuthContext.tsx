@@ -37,16 +37,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const storedUser = localStorage.getItem(STORAGE_KEY);
 
       if (storedToken) {
-        try {
-          let parsed: Partial<User> = {};
-          if (storedUser) {
-            try {
-              parsed = JSON.parse(storedUser) as Partial<User>;
-            } catch {
-              parsed = {};
-            }
+        let parsed: Partial<User> = {};
+        if (storedUser) {
+          try {
+            parsed = JSON.parse(storedUser) as Partial<User>;
+          } catch {
+            parsed = {};
           }
+        }
 
+        try {
           const me = await api.auth.getMe();
           if (cancelled) return;
 
@@ -82,13 +82,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(verifiedUser));
           setUser(verifiedUser);
           setIsLoading(false);
-        } catch {
+        } catch (err: unknown) {
           if (cancelled) return;
-          // Token invalid or expired
-          console.warn("Session token expired or unreachable, clearing auth.");
-          tokenStorage.clear();
-          localStorage.removeItem(STORAGE_KEY);
-          setUser(null);
+          const status =
+            err && typeof err === "object" && "status" in err
+              ? Number((err as { status?: number }).status)
+              : undefined;
+          if (status === 401 || status === 403) {
+            console.warn("Session token invalid or expired, clearing auth.");
+            tokenStorage.clear();
+            localStorage.removeItem(STORAGE_KEY);
+            setUser(null);
+          } else {
+            // Preserve stored session on transient network/5xx errors
+            console.warn("Session verification temporarily unavailable; keeping cached session.");
+            if (parsed && parsed.id && parsed.role && parsed.role !== "STUDENT") {
+              setUser(parsed as User);
+            }
+          }
           setIsLoading(false);
         }
       } else {

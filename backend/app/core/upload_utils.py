@@ -225,6 +225,7 @@ class ImportPreflightResponse(BaseModel):
     sample_rows: List[Dict[str, str]] = Field(default_factory=list)
     total_students_enrolled: Optional[int] = None
     exam_previews: List[Dict[str, Any]] = Field(default_factory=list)
+    room_suggestion: Optional[Dict[str, Any]] = None
 
 
 def find_missing_columns(df: pd.DataFrame, target_cols: List[str]) -> List[str]:
@@ -292,6 +293,7 @@ def build_preflight_response(
     warnings: Optional[List[str]] = None,
     total_students_enrolled: Optional[int] = None,
     exam_previews: Optional[List[Dict[str, Any]]] = None,
+    room_suggestion: Optional[Dict[str, Any]] = None,
 ) -> ImportPreflightResponse:
     """Build a non-mutating preflight validation response for tabular import files."""
     has_schema = not df.empty or len(df.columns) > 0
@@ -328,6 +330,7 @@ def build_preflight_response(
         sample_rows=sample_rows,
         total_students_enrolled=total_students_enrolled,
         exam_previews=list(exam_previews or []),
+        room_suggestion=room_suggestion,
     )
 
 

@@ -55,7 +55,7 @@ export async function subscribeToPush(registration: ServiceWorkerRegistration) {
     const token = tokenStorage.get();
     if (!token) return false; // not authenticated
 
-    await fetch(`${apiBase}/notifications/subscribe`, {
+    const subRes = await fetch(`${apiBase}/notifications/subscribe`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -69,6 +69,8 @@ export async function subscribeToPush(registration: ServiceWorkerRegistration) {
         }
       })
     });
+
+    if (!subRes.ok) return false;
 
     return true;
   } catch (error) {

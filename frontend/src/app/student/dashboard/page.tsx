@@ -51,15 +51,19 @@ export default function StudentDashboardPage() {
   const [selectedSlipIdx, setSelectedSlipIdx] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [qrState, setQrState] = useState<{ payload: string; url: string }>({ payload: "", url: "" });
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   const deskSlip = allSlips[selectedSlipIdx] ?? null;
   const qrDataUrl =
     deskSlip?.qr_payload && qrState.payload === deskSlip.qr_payload ? qrState.url : "";
 
   useEffect(() => {
+    const syncTimer = window.setTimeout(() => setNowMs(Date.now()), 0);
     const id = setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => clearInterval(id);
+    return () => {
+      window.clearTimeout(syncTimer);
+      clearInterval(id);
+    };
   }, []);
 
   useEffect(() => {
@@ -164,7 +168,7 @@ export default function StudentDashboardPage() {
   };
 
   const examCountdown = useMemo(() => {
-    if (!deskSlip) return null;
+    if (!deskSlip || nowMs === null) return null;
     const { start, end } = parseExamDateTime(deskSlip.exam_date, deskSlip.time_slot);
     if (!start) return null;
     const diffMs = start.getTime() - nowMs;

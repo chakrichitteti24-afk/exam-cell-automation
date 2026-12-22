@@ -200,6 +200,28 @@ export interface ApiExamImportPreviewItem {
   roll_numbers_preview?: string[];
 }
 
+export interface ApiRoomSuggestionItem {
+  id: number;
+  room_number: string;
+  block: string;
+  capacity: number;
+}
+
+export interface ApiRoomSuggestion {
+  required_seats: number;
+  available_capacity: number;
+  selected_capacity: number;
+  is_sufficient: boolean;
+  deficit_seats: number;
+  seats_per_bench: number;
+  rooms_needed_count: number;
+  suggested_rooms: ApiRoomSuggestionItem[];
+  suggested_room_numbers: string;
+  peak_date?: string;
+  peak_session?: string;
+  message: string;
+}
+
 export interface ApiImportValidationResult {
   valid: boolean;
   total_records: number;
@@ -213,6 +235,7 @@ export interface ApiImportValidationResult {
   sample_rows?: Record<string, string>[];
   total_students_enrolled?: number | null;
   exam_previews?: ApiExamImportPreviewItem[];
+  room_suggestion?: ApiRoomSuggestion | null;
 }
 
 export interface ApiDutyAssignment {
@@ -499,7 +522,14 @@ export function isAbortError(err: unknown): boolean {
 }
 
 function getCacheVersion(key: string): number {
-  return cacheVersions.get(getCachePrefix(key)) ?? cacheVersions.get(key) ?? 0;
+  const firstColon = key.indexOf(":");
+  const topPrefix = firstColon === -1 ? key : key.slice(0, firstColon);
+  const twoSegPrefix = getCachePrefix(key);
+  return (
+    (cacheVersions.get(topPrefix) ?? 0) +
+    (twoSegPrefix !== topPrefix ? (cacheVersions.get(twoSegPrefix) ?? 0) : 0) +
+    (key !== twoSegPrefix && key !== topPrefix ? (cacheVersions.get(key) ?? 0) : 0)
+  );
 }
 
 function cachedGet<T>(
@@ -721,6 +751,9 @@ async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<
         continue;
       }
       if (fetchErr instanceof DOMException && fetchErr.name === "AbortError") {
+        if (options.signal?.aborted) {
+          throw fetchErr;
+        }
         throw new Error(`Request timed out while contacting ${url}. Please try again.`);
       }
       if (fetchErr instanceof TypeError) {
@@ -779,8 +812,9 @@ async function requestRaw(endpoint: string, options: RequestInit = {}): Promise<
       }
     }
 
-    const isAuthLogin = endpoint.includes("/auth/login");
-    if (!isAuthLogin && response.status === 401 && typeof window !== "undefined") {
+    const isAuthExempt =
+      endpoint.includes("/auth/login") || endpoint.includes("/auth/change-password");
+    if (!isAuthExempt && response.status === 401 && typeof window !== "undefined") {
       tokenStorage.clear();
       localStorage.removeItem(AUTH_SESSION_KEY);
       if (window.location.pathname !== "/login") {

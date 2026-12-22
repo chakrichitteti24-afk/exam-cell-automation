@@ -19,7 +19,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import type { ApiExamImportPreviewItem, ApiImportValidationResult } from "@/lib/api";
+import type { ApiExamImportPreviewItem, ApiImportValidationResult, ApiRoomSuggestion } from "@/lib/api";
 
 const ALLOWED_IMPORT_EXTENSIONS = [".csv", ".json", ".xlsx"] as const;
 const AI_EXTRA_EXTENSIONS = [
@@ -114,6 +114,7 @@ interface PreflightReport {
   sampleColumns: string[];
   totalStudentsEnrolled?: number | null;
   examPreviews?: ApiExamImportPreviewItem[];
+  roomSuggestion?: ApiRoomSuggestion | null;
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string) {
@@ -693,13 +694,59 @@ function validateTabularRecords(
   };
 }
 
+function parseUniqueRolls(value: unknown): string[] {
+  const raw = Array.isArray(value)
+    ? value.map((r) => String(r ?? "").trim())
+    : String(value ?? "")
+        .split(/[,;\s]+/)
+        .map((r) => r.trim());
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of raw) {
+    if (!r) continue;
+    const key = r.toUpperCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+function findMatchingExamPreview(
+  ex: Record<string, unknown>,
+  previews: ApiExamImportPreviewItem[] | undefined
+): ApiExamImportPreviewItem | undefined {
+  if (!previews || previews.length === 0) return undefined;
+  const code = String(ex.subject_code ?? "").trim().toUpperCase();
+  const date = String(ex.exam_date ?? "").trim();
+  const session = String(ex.session ?? "").trim().toUpperCase();
+  const isAn = session.includes("AN") || session.includes("AFTERNOON");
+  return (
+    previews.find((p) => {
+      const pCode = (p.subject_code || "").trim().toUpperCase();
+      const pDate = (p.exam_date || "").trim();
+      const pSess = (p.session || "").trim().toUpperCase();
+      const pIsAn = pSess.includes("AN") || pSess.includes("AFTERNOON");
+      return pCode === code && pDate === date && pIsAn === isAn;
+    }) ||
+    previews.find(
+      (p) =>
+        (p.subject_code || "").trim().toUpperCase() === code &&
+        (p.exam_date || "").trim() === date
+    )
+  );
+}
+
 function buildReportFromBackendPreflight(
   fileName: string,
   res: ApiImportValidationResult,
   attributes: ImportAttributeSpec[]
 ): PreflightReport {
-  const detectedSet = new Set(res.detected_columns.map(normalizeColumnKey));
-  const missingSet = new Set(res.missing_required_columns.map(normalizeColumnKey));
+  const detectedColumns = res.detected_columns || [];
+  const missingRequiredColumns = res.missing_required_columns || [];
+  const detectedSet = new Set(detectedColumns.map(normalizeColumnKey));
+  const missingSet = new Set(missingRequiredColumns.map(normalizeColumnKey));
   const attributeStatuses: Record<string, AttributeCheckStatus> = {};
   const missingAttributes: PreflightReport["missingAttributes"] = [];
 
@@ -750,8 +797,8 @@ function buildReportFromBackendPreflight(
     values: row || {},
   }));
   const sampleColumns = (
-    res.detected_columns.length > 0
-      ? res.detected_columns
+    detectedColumns.length > 0
+      ? detectedColumns
       : Array.from(new Set(rawSampleRows.flatMap((row) => Object.keys(row || {}))))
   ).slice(0, 14);
 
@@ -760,7 +807,7 @@ function buildReportFromBackendPreflight(
     fileName,
     format: "xlsx",
     totalRecords: res.total_records,
-    detectedHeaders: res.detected_columns,
+    detectedHeaders: detectedColumns,
     attributeStatuses,
     missingAttributes,
     rowErrors: rowErrors.slice(0, MAX_DISPLAYED_PREFLIGHT_ERRORS),
@@ -770,6 +817,7 @@ function buildReportFromBackendPreflight(
     sampleColumns,
     totalStudentsEnrolled: res.total_students_enrolled ?? null,
     examPreviews: res.exam_previews || [],
+    roomSuggestion: res.room_suggestion ?? null,
   };
 }
 
@@ -938,6 +986,8 @@ export function BulkImportModal({
     setRunAutomation(Boolean(automationOption?.enabledByDefault));
     setRoomsInput("");
     setIsDraggingFile(false);
+    setUseGeminiAi(false);
+    setShowGeminiPanel(false);
     setGeminiModelUsed("");
     setGeminiMeta(null);
     setGeminiExamsPreview([]);
@@ -1175,7 +1225,13 @@ export function BulkImportModal({
         if (fileInputRef.current) fileInputRef.current.value = "";
         return;
       }
-      if (onGeminiParse && !shouldUseGemini && !forceGemini && errStatus !== 413 && !(errStatus && errStatus >= 500)) {
+      if (
+        onGeminiParse &&
+        !shouldUseGemini &&
+        !forceGemini &&
+        typeof errStatus === "number" &&
+        [400, 415, 422].includes(errStatus)
+      ) {
         setUseGeminiAi(true);
         setImportStatus(`Standard format check did not match "${file.name}". Trying server/AI extraction...`);
         setInspectingFile(false);
@@ -1198,7 +1254,10 @@ export function BulkImportModal({
     if (report) {
       setPreflightReport(report);
       if (!report.passed) {
-        if (onGeminiParse && !shouldUseGemini && !forceGemini) {
+        const hasHeaderMismatch = report.missingAttributes.some(
+          (m) => m.reason === "missing_column"
+        );
+        if (onGeminiParse && !shouldUseGemini && !forceGemini && hasHeaderMismatch) {
           setUseGeminiAi(true);
           setImportStatus(`"${file.name}" is a custom/non-standard format. Trying server/AI extraction...`);
           await processFile(file, true);
@@ -1252,8 +1311,13 @@ export function BulkImportModal({
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleConfirmUpload = async () => {
+  const handleConfirmUpload = async (overrideRooms?: string, forceAutoAllocate?: boolean) => {
     if (!pendingUploadFile || isBusy) return;
+
+    const effectiveAutoAllocate = forceAutoAllocate !== undefined ? forceAutoAllocate : runAutomation;
+    const effectiveRooms = (overrideRooms !== undefined ? overrideRooms : roomsInput).trim() || undefined;
+    if (overrideRooms !== undefined) setRoomsInput(overrideRooms);
+    if (forceAutoAllocate !== undefined) setRunAutomation(forceAutoAllocate);
 
     const fileToUpload = pendingUploadFile;
     setImportLoading(true);
@@ -1268,12 +1332,12 @@ export function BulkImportModal({
         fileToUpload,
         automationOption
           ? {
-              autoAllocate: runAutomation,
-              rooms: roomsInput.trim() || undefined,
+              autoAllocate: effectiveAutoAllocate,
+              rooms: effectiveRooms,
               aiParsed: isAiParsed,
             }
-          : roomsInput.trim()
-          ? { rooms: roomsInput.trim(), aiParsed: isAiParsed }
+          : effectiveRooms
+          ? { rooms: effectiveRooms, aiParsed: isAiParsed }
           : isAiParsed
           ? { aiParsed: true }
           : undefined
@@ -1314,7 +1378,18 @@ export function BulkImportModal({
       }
 
       if (onImportSuccess) {
-        await onImportSuccess();
+        try {
+          await onImportSuccess();
+        } catch (refreshErr: unknown) {
+          const refreshMsg =
+            refreshErr instanceof Error
+              ? refreshErr.message
+              : "Could not refresh the list automatically.";
+          setImportStatusType("warning");
+          setImportStatus(
+            `Imported ${res.imported_count} of ${res.total_records} ${entityLabel}, but refreshing the view failed: ${refreshMsg}`
+          );
+        }
       }
     } catch (err: unknown) {
       setPendingUploadFile(null);
@@ -1867,15 +1942,13 @@ export function BulkImportModal({
                       type="button"
                       onClick={() =>
                         handleDownloadPreviewCsv(
-                          geminiExamsPreview.map((ex, idx) => {
-                            const rawRolls = Array.isArray(ex.roll_numbers)
-                              ? ex.roll_numbers.map(String)
-                              : String(ex.roll_numbers ?? "")
-                                  .split(/[,;\s]+/)
-                                  .map((r) => r.trim())
-                                  .filter(Boolean);
+                          geminiExamsPreview.map((ex) => {
+                            const rawRolls = parseUniqueRolls(ex.roll_numbers);
                             const sortedRolls = [...rawRolls].sort();
-                            const matchedPreview = preflightReport?.examPreviews?.[idx];
+                            const matchedPreview = findMatchingExamPreview(
+                              ex,
+                              preflightReport?.examPreviews
+                            );
                             const enrolledCnt =
                               rawRolls.length > 0
                                 ? rawRolls.length
@@ -1926,16 +1999,14 @@ export function BulkImportModal({
                           const sem = ex.semester != null ? String(ex.semester) : "—";
                           const subdiv = String(ex.exam_subdivision ?? "REGULAR").toUpperCase();
                           const roomsStr = String(ex.rooms ?? "AUTO") || "AUTO";
-                          const rawRolls = Array.isArray(ex.roll_numbers)
-                            ? ex.roll_numbers.map(String)
-                            : String(ex.roll_numbers ?? "")
-                                .split(/[,;\s]+/)
-                                .map((r) => r.trim())
-                                .filter(Boolean);
+                          const rawRolls = parseUniqueRolls(ex.roll_numbers);
                           const rollPreview = rawRolls.slice(0, 3).join(", ");
                           const extraRolls = rawRolls.length > 3 ? ` +${rawRolls.length - 3}` : "";
 
-                          const matchedPreview = preflightReport?.examPreviews?.[idx];
+                          const matchedPreview = findMatchingExamPreview(
+                            ex,
+                            preflightReport?.examPreviews
+                          );
                           const enrolledCount =
                             rawRolls.length > 0
                               ? rawRolls.length
@@ -1973,7 +2044,11 @@ export function BulkImportModal({
                                       : "bg-emerald-100 text-emerald-800"
                                   }`}
                                 >
-                                  {subdiv === "SUPPLEMENTARY" ? "SUPPLY" : "REGULAR"}
+                                  {subdiv === "SUPPLEMENTARY"
+                                    ? "SUPPLY"
+                                    : subdiv === "REGULAR"
+                                    ? "REGULAR"
+                                    : subdiv}
                                 </span>
                               </td>
                               <td className="py-2 px-2.5 max-w-[160px]" title={rawRolls.join(", ") || "Enrolled by branch/semester"}>
@@ -2212,6 +2287,56 @@ export function BulkImportModal({
                 )}
             </div>
           )}
+
+          {/* Smart AI Room Sufficiency Suggestion Card (1-click Agree & Auto-Allocate) */}
+          {pendingUploadFile && !importResult && !isBusy && preflightReport?.roomSuggestion && (() => {
+            const rs = preflightReport.roomSuggestion;
+            return (
+              <div
+                className={`p-3.5 rounded-2xl border space-y-2.5 text-[11px] ${
+                  rs.is_sufficient
+                    ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                    : "bg-amber-50/70 border-amber-200 text-amber-900"
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1 min-w-0">
+                    <p className="font-bold flex items-center gap-1.5 text-xs">
+                      <Sparkles className={`h-3.5 w-3.5 shrink-0 ${rs.is_sufficient ? "text-emerald-600" : "text-amber-600"}`} />
+                      <span>
+                        {rs.is_sufficient
+                          ? `Suggested Rooms Are Sufficient (${rs.rooms_needed_count} Room${rs.rooms_needed_count === 1 ? "" : "s"})`
+                          : `Room Capacity Warning (Short by ${rs.deficit_seats} Seat${rs.deficit_seats === 1 ? "" : "s"})`}
+                      </span>
+                    </p>
+                    <p className="text-[11px] opacity-90">{rs.message}</p>
+                  </div>
+                  {rs.is_sufficient && rs.suggested_room_numbers && (
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmUpload(rs.suggested_room_numbers, true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 font-bold text-[11px] shadow-xs transition shrink-0 whitespace-nowrap"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>Agree &amp; Auto-Allocate</span>
+                    </button>
+                  )}
+                </div>
+                {rs.suggested_rooms.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {rs.suggested_rooms.map((rm) => (
+                      <span
+                        key={rm.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 font-mono text-[10px] font-semibold"
+                      >
+                        Rm {rm.room_number} · {rm.capacity} seats
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Optional Room Numbers Input before Upload & Auto-Allocate */}
           {pendingUploadFile && !importResult && !isBusy && roomsInputConfig && (!automationOption || runAutomation) && (

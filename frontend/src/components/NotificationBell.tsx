@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Clock } from "lucide-react";
-import { api, ApiNotificationItem, isAbortError } from "@/lib/api";
+import { api, ApiNotificationItem, isAbortError, tokenStorage } from "@/lib/api";
 
 function formatRelativeTime(iso?: string | null): string {
   if (!iso) return "";
@@ -25,6 +25,7 @@ export function NotificationBell() {
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const fetchNotifications = useCallback(async (showSpinner = false) => {
+    if (!tokenStorage.get()) return;
     try {
       if (showSpinner) setLoading(true);
       const data = await api.notifications.list({ limit: 25 });
@@ -42,6 +43,7 @@ export function NotificationBell() {
   useEffect(() => {
     let cancelled = false;
     const loadInitial = async () => {
+      if (!tokenStorage.get()) return;
       try {
         const data = await api.notifications.list({ limit: 25 });
         if (!cancelled) {

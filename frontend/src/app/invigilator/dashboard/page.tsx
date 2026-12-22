@@ -17,6 +17,7 @@ import { RoomSeatingGrid } from "@/components/seating/RoomSeatingGrid";
 import { api, ApiDutyAssignment, isAbortError, mapApiMatrixToRoomMatrix } from "@/lib/api";
 import { RoomSeatingMatrix } from "@/types";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/components/ui/ToastProvider";
 
 function toggleSeatPresence(
   prev: RoomSeatingMatrix | null,
@@ -36,6 +37,7 @@ function toggleSeatPresence(
 
 export default function InvigilatorDashboardPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [duty, setDuty] = useState<ApiDutyAssignment | null>(null);
   const [previousDuties, setPreviousDuties] = useState<ApiDutyAssignment[]>([]);
   const [matrix, setMatrix] = useState<RoomSeatingMatrix | null>(null);
@@ -140,18 +142,15 @@ export default function InvigilatorDashboardPage() {
         } catch (err) {
           console.error("Failed to sync attendance with backend:", err);
           setMatrix((prev) => toggleSeatPresence(prev, allocId, !isPresent));
-          window.dispatchEvent(
-            new CustomEvent("gkce-notification-received", {
-              detail: {
-                title: "Sync Failed",
-                body: "Attendance could not be saved to the server. Please retry.",
-              },
-            })
-          );
+          toast({
+            variant: "error",
+            title: "Sync Failed",
+            description: "Attendance could not be saved to the server. Please retry.",
+          });
         }
       }
     },
-    [duty, matrix]
+    [duty, matrix, toast]
   );
 
   return (

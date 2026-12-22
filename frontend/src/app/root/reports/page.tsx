@@ -136,7 +136,7 @@ function DeskSlipCards({
             {st.name}
           </div>
           <div className={`text-[10px] font-mono ${printStyle ? "" : "text-slate-600"}`}>
-            Seat 0{st.seat_number}
+            Seat {String(st.seat_number).padStart(2, "0")}
           </div>
         </div>
       ))}
@@ -151,10 +151,19 @@ export default function RootReportsPage() {
   const [exams, setExams] = useState<ApiExam[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null);
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
-  const [doorNotice, setDoorNotice] = useState<ApiDoorNoticeReport | null>(null);
-  const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
+  const [doorNoticeState, setDoorNoticeState] = useState<{
+    key: string;
+    data: ApiDoorNoticeReport | null;
+  } | null>(null);
+  const [invigilatorsState, setInvigilatorsState] = useState<{
+    key: string;
+    data: ApiInvigilator[];
+  } | null>(null);
   const [gridMatrix, setGridMatrix] = useState<RoomSeatingMatrix | null>(null);
-  const [roomRanges, setRoomRanges] = useState<ApiRoomRollRangesReport | null>(null);
+  const [roomRangesState, setRoomRangesState] = useState<{
+    examId: number;
+    data: ApiRoomRollRangesReport | null;
+  } | null>(null);
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
   const [batchNotices, setBatchNotices] = useState<ApiDoorNoticeReport[]>([]);
   const [isBatchLoading, setIsBatchLoading] = useState<boolean>(false);
@@ -165,10 +174,9 @@ export default function RootReportsPage() {
     let cancelled = false;
     async function loadMeta() {
       try {
-        const [rmList, exList, invList] = await Promise.all([
+        const [rmList, exList] = await Promise.all([
           api.rooms.list(),
           api.exams.list(),
-          api.invigilators.list(),
         ]);
         if (cancelled) return;
         const assignedExams = exList.filter(
@@ -176,7 +184,6 @@ export default function RootReportsPage() {
         );
         setRooms(rmList);
         setExams(assignedExams);
-        setInvigilators(invList);
 
         if (rmList.length > 0) setSelectedRoomId(rmList[0].id);
         if (assignedExams.length > 0) setSelectedExamId(assignedExams[0].id);
@@ -196,9 +203,15 @@ export default function RootReportsPage() {
     };
   }, [toast]);
 
+  const noticeScopeKey =
+    selectedRoomId && selectedExamId ? `${selectedRoomId}:${selectedExamId}` : "";
+  const doorNotice =
+    noticeScopeKey && doorNoticeState?.key === noticeScopeKey ? doorNoticeState.data : null;
+
   // Fetch door notice when room or exam changes (cancels stale requests on rapid switches)
   useEffect(() => {
     if (!selectedRoomId || !selectedExamId) return;
+    const key = `${selectedRoomId}:${selectedExamId}`;
     const controller = new AbortController();
     async function loadNotice() {
       try {
@@ -208,11 +221,11 @@ export default function RootReportsPage() {
           controller.signal
         );
         if (!controller.signal.aborted) {
-          setDoorNotice(notice);
+          setDoorNoticeState({ key, data: notice });
         }
       } catch (err) {
         if (controller.signal.aborted || isAbortError(err)) return;
-        setDoorNotice(null);
+        setDoorNoticeState({ key, data: null });
         toast({
           title: "Door Notice Unavailable",
           description: err instanceof Error ? err.message : "Could not load door notice for this room.",
@@ -257,17 +270,21 @@ export default function RootReportsPage() {
     return () => controller.abort();
   }, [selectedRoomId, selectedExamId, activeReport, toast]);
 
+  const roomRanges =
+    selectedExamId && roomRangesState?.examId === selectedExamId ? roomRangesState.data : null;
+
   useEffect(() => {
     if (!selectedExamId || activeReport !== "RANGES") return;
+    const examId = selectedExamId;
     const controller = new AbortController();
     api.allocation
-      .getRoomRanges({ exam_id: selectedExamId }, controller.signal)
+      .getRoomRanges({ exam_id: examId }, controller.signal)
       .then((res) => {
-        if (!controller.signal.aborted) setRoomRanges(res);
+        if (!controller.signal.aborted) setRoomRangesState({ examId, data: res });
       })
       .catch((err) => {
         if (!controller.signal.aborted && !isAbortError(err)) {
-          setRoomRanges(null);
+          setRoomRangesState({ examId, data: null });
         }
       });
     return () => controller.abort();
@@ -277,6 +294,40 @@ export default function RootReportsPage() {
     () => exams.find((e) => e.id === selectedExamId) ?? null,
     [exams, selectedExamId]
   );
+
+  const invigilatorScopeKey = selectedExam
+    ? `${selectedExam.exam_date}__${selectedExam.session}`
+    : "";
+  const invigilators = useMemo(
+    () =>
+      invigilatorScopeKey && invigilatorsState?.key === invigilatorScopeKey
+        ? invigilatorsState.data
+        : [],
+    [invigilatorScopeKey, invigilatorsState]
+  );
+
+  // Refetch session-scoped invigilators whenever the selected exam changes
+  useEffect(() => {
+    if (!selectedExam) return;
+    const key = `${selectedExam.exam_date}__${selectedExam.session}`;
+    let cancelled = false;
+    api.invigilators
+      .list({
+        exam_date: selectedExam.exam_date,
+        session: selectedExam.session,
+      })
+      .then((list) => {
+        if (!cancelled) setInvigilatorsState({ key, data: list });
+      })
+      .catch((err) => {
+        if (!cancelled && !isAbortError(err)) {
+          setInvigilatorsState({ key, data: [] });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedExam]);
 
   const selectedRoom = useMemo(
     () => rooms.find((r) => r.id === selectedRoomId) ?? null,
