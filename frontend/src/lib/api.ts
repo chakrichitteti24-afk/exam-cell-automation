@@ -1307,6 +1307,10 @@ export const api = {
     }> => {
       const formData = new FormData();
       formData.append("file", file);
+      const headers: Record<string, string> = {};
+      if (apiKey.trim()) {
+        headers["X-Gemini-API-Key"] = apiKey.trim();
+      }
       return request<{
         exams: Record<string, unknown>[];
         count: number;
@@ -1321,7 +1325,7 @@ export const api = {
         {
           method: "POST",
           body: formData,
-          headers: { "X-Gemini-API-Key": apiKey.trim() },
+          headers,
         }
       );
     },

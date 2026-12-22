@@ -1118,22 +1118,8 @@ export function BulkImportModal({
     );
     if (shouldUseGemini && onGeminiParse) {
       const trimmedKey = geminiApiKey.trim();
-      if (!trimmedKey) {
-        setInspectingFile(false);
-        setUseGeminiAi(true);
-        setShowGeminiPanel(true);
-        setPendingAiFile(file);
-        setImportStatusType("error");
-        setImportStatus(
-          isAiExtraFormat
-            ? `Paste your Gemini API key below, then click "Parse ${file.name} with AI" to extract & preview.`
-            : "Paste your Gemini API key in the Gemini AI panel before uploading."
-        );
-        if (fileInputRef.current) fileInputRef.current.value = "";
-        return;
-      }
       if (!useGeminiAi) setUseGeminiAi(true);
-      setImportStatus(`AI is reading ${file.name} and extracting SEM exam preview...`);
+      setImportStatus(`AI is reading ${file.name} and extracting exam preview...`);
       try {
         const aiRes = await onGeminiParse(file, trimmedKey);
         const normalizedName = file.name.replace(/\.[^.]+$/, "") + "_gemini.json";
@@ -1152,13 +1138,21 @@ export function BulkImportModal({
         setGeminiExamsPreview(Array.isArray(aiRes.exams) ? aiRes.exams : []);
         parsedByAi = true;
       } catch (err: unknown) {
+        const errStatus = (err as { status?: number })?.status;
+        const errMsg = err instanceof Error ? err.message : "Gemini AI could not parse this file.";
+        if (errMsg.toLowerCase().includes("missing gemini api key")) {
+          setShowGeminiPanel(true);
+          setPendingAiFile(file);
+        }
         setInspectingFile(false);
         setPendingUploadFile(null);
         setImportStatusType("error");
         setImportStatus(
-          err instanceof Error
-            ? `Gemini AI parsing failed: ${err.message}`
-            : "Gemini AI could not parse this file."
+          errStatus === 401
+            ? "Your session expired. Please sign in again and retry."
+            : errMsg.toLowerCase().includes("missing gemini api key")
+            ? `No Gemini API key configured on the server. Paste your key below to parse "${file.name}".`
+            : `Gemini AI parsing failed: ${errMsg}`
         );
         if (fileInputRef.current) fileInputRef.current.value = "";
         return;
@@ -1171,17 +1165,22 @@ export function BulkImportModal({
     try {
       report = await inspectFileBeforeUpload(fileForInspect, { aiParsed: parsedByAi });
     } catch (err: unknown) {
-      if (onGeminiParse && !shouldUseGemini && !forceGemini) {
-        if (geminiApiKey.trim()) {
-          setUseGeminiAi(true);
-          setImportStatus(`Standard format check did not match "${file.name}". Switching to Gemini AI to extract any format...`);
-          setInspectingFile(false);
-          await processFile(file, true);
-          return;
-        }
-        setLastFailedFile(file);
-        setPendingAiFile(file);
-        setShowGeminiPanel(true);
+      const errStatus = (err as { status?: number })?.status;
+      // Never open the Gemini AI key panel for auth (401/403) or server/network errors
+      if (errStatus === 401 || errStatus === 403) {
+        setInspectingFile(false);
+        setPendingUploadFile(null);
+        setImportStatusType("error");
+        setImportStatus("Session expired or unauthorized. Please sign in again and re-upload your file.");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      if (onGeminiParse && !shouldUseGemini && !forceGemini && errStatus !== 413 && !(errStatus && errStatus >= 500)) {
+        setUseGeminiAi(true);
+        setImportStatus(`Standard format check did not match "${file.name}". Trying server/AI extraction...`);
+        setInspectingFile(false);
+        await processFile(file, true);
+        return;
       }
       setInspectingFile(false);
       setPendingUploadFile(null);
@@ -1200,15 +1199,10 @@ export function BulkImportModal({
       setPreflightReport(report);
       if (!report.passed) {
         if (onGeminiParse && !shouldUseGemini && !forceGemini) {
-          if (geminiApiKey.trim()) {
-            setUseGeminiAi(true);
-            setImportStatus(`"${file.name}" is a custom/non-standard format. Parsing with Gemini AI...`);
-            await processFile(file, true);
-            return;
-          }
-          setLastFailedFile(file);
-          setPendingAiFile(file);
-          setShowGeminiPanel(true);
+          setUseGeminiAi(true);
+          setImportStatus(`"${file.name}" is a custom/non-standard format. Trying server/AI extraction...`);
+          await processFile(file, true);
+          return;
         }
         const missingCount = report.missingAttributes.length;
         const rowErrCount = report.totalRowErrors;
