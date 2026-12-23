@@ -32,7 +32,13 @@ from app.core.jntua_excel import (
 )
 
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1/interactions"
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_FALLBACK_MODELS: Tuple[str, ...] = (
+    DEFAULT_GEMINI_MODEL,
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+)
 MAX_TEXT_CHARS = 120_000
 MAX_BINARY_BYTES = 10 * 1024 * 1024  # 10 MB inline PDF/image cap
 MAX_AI_EXAMS = 500
@@ -112,19 +118,34 @@ _SYSTEM_PROMPT = (
 )
 
 
+MAX_DOCX_UNCOMPRESSED_BYTES = 20 * 1024 * 1024
+
+
 def _extract_docx_text(raw: bytes) -> str:
     """Extract header, paragraph, table, and footer text from a .docx archive without extra dependencies."""
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             names = set(zf.namelist())
-            xml_bytes = zf.read("word/document.xml")
             header_names = sorted(
                 n for n in names if re.fullmatch(r"word/header\d*\.xml", n)
             )
             footer_names = sorted(
                 n for n in names if re.fullmatch(r"word/footer\d*\.xml", n)
             )
+            target_names = ["word/document.xml"] + header_names + footer_names
+            total_uncompressed = 0
+            for n in target_names:
+                info = zf.getinfo(n)
+                total_uncompressed += int(info.file_size or 0)
+                if total_uncompressed > MAX_DOCX_UNCOMPRESSED_BYTES:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Word (.docx) document exceeds the uncompressed size limit (20 MB).",
+                    )
+            xml_bytes = zf.read("word/document.xml")
             extra_xmls = [zf.read(n) for n in header_names + footer_names]
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(
             status_code=400,
@@ -180,10 +201,12 @@ def _extract_docx_text(raw: bytes) -> str:
 def _extract_upload_text(file: UploadFile) -> Tuple[str, str]:
     filename = (file.filename or "").lower()
     file.file.seek(0)
-    raw = file.file.read()
+    raw = file.file.read(MAX_BINARY_BYTES + 1)
     file.file.seek(0)
     if not raw:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw) > MAX_BINARY_BYTES:
+        raise HTTPException(status_code=400, detail="Uploaded file exceeds the 10 MB limit for Gemini AI parsing.")
 
     if filename.endswith(".xlsx"):
         import openpyxl
@@ -661,8 +684,10 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
     # parse it with our exact parser for 100% zero-error precision without risking LLM drift.
     if filename.endswith(".xlsx"):
         file.file.seek(0)
-        xlsx_bytes = file.file.read()
+        xlsx_bytes = file.file.read(MAX_BINARY_BYTES + 1)
         file.file.seek(0)
+        if len(xlsx_bytes) > MAX_BINARY_BYTES:
+            raise HTTPException(status_code=400, detail="Excel file exceeds the 10 MB limit for inline Gemini AI parsing.")
         if is_jntua_exam_center_xlsx(xlsx_bytes):
             try:
                 jntua_df, _ = parse_jntua_exam_center_xlsx(xlsx_bytes)
@@ -689,8 +714,10 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
         from app.core.jntua_pdf import is_jntua_exam_center_pdf, parse_jntua_exam_center_pdf
 
         file.file.seek(0)
-        raw_pdf_check = file.file.read()
+        raw_pdf_check = file.file.read(MAX_BINARY_BYTES + 1)
         file.file.seek(0)
+        if len(raw_pdf_check) > MAX_BINARY_BYTES:
+            raise HTTPException(status_code=400, detail="PDF exceeds the 10 MB limit for inline Gemini AI parsing.")
         if is_jntua_exam_center_pdf(raw_pdf_check):
             try:
                 jntua_pdf_df, _ = parse_jntua_exam_center_pdf(raw_pdf_check)
@@ -713,7 +740,7 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
 
     if is_pdf:
         file.file.seek(0)
-        pdf_bytes = file.file.read()
+        pdf_bytes = file.file.read(MAX_BINARY_BYTES + 1)
         file.file.seek(0)
         if not pdf_bytes:
             raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
@@ -741,7 +768,7 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
         ]
     elif image_mime:
         file.file.seek(0)
-        img_bytes = file.file.read()
+        img_bytes = file.file.read(MAX_BINARY_BYTES + 1)
         file.file.seek(0)
         if not img_bytes:
             raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
@@ -786,8 +813,12 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
 
     resp: Optional[httpx.Response] = None
     last_exc: Optional[Exception] = None
-    max_attempts = 3
-    for attempt in range(max_attempts):
+    active_model = DEFAULT_GEMINI_MODEL
+    model_candidates = list(GEMINI_FALLBACK_MODELS)
+    for idx, candidate_model in enumerate(model_candidates):
+        active_model = candidate_model
+        request_body["model"] = candidate_model
+        is_last_model = idx == len(model_candidates) - 1
         try:
             with httpx.Client(timeout=120.0) as client:
                 resp = client.post(
@@ -798,21 +829,21 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
                     },
                     json=request_body,
                 )
-            if resp.status_code not in _RETRYABLE_STATUSES or attempt == max_attempts - 1:
+            if resp.status_code not in (_RETRYABLE_STATUSES | {404}) or is_last_model:
                 break
         except httpx.TimeoutException as exc:
             last_exc = exc
-            if attempt == max_attempts - 1:
+            if is_last_model:
                 raise HTTPException(
                     status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-                    detail="Gemini AI request timed out after retries. Please try again with a smaller file.",
+                    detail="Gemini AI request timed out across all Flash models. Please try again with a smaller file.",
                 ) from exc
         except httpx.HTTPError as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"Could not reach Gemini API: {type(exc).__name__}",
             ) from exc
-        time.sleep(1.0 * (attempt + 1))
+        time.sleep(0.5 * (idx + 1))
 
     if resp is None:
         raise HTTPException(
@@ -901,7 +932,7 @@ def parse_exams_with_gemini(file: UploadFile, api_key: str) -> Dict[str, Any]:
     return {
         "exams": normalized,
         "count": len(normalized),
-        "model": DEFAULT_GEMINI_MODEL,
+        "model": active_model,
         "detected_format": ai_format_label or detected_format,
         "total_students": total_students,
         "departments": departments,
