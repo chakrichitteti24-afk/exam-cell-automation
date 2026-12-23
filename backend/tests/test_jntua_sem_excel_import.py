@@ -126,6 +126,8 @@ def test_jntua_sem_excel_validate_and_auto_allocate():
     assert val_res2.status_code == 200, val_res2.text
     assert val_res2.json()["valid"] is True, val_res2.json()
     assert val_res2.json()["row_errors"] == []
+    assert any("Already uploaded" in w for w in val_res2.json()["warnings"]), val_res2.json()["warnings"]
+    assert all(p.get("already_exists") is True for p in val_res2.json()["exam_previews"]), val_res2.json()["exam_previews"]
 
     imp_res2 = client.post(
         "/api/v1/exams/import",

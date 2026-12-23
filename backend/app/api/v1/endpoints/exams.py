@@ -1038,6 +1038,7 @@ def _prepare_exam_import(
                 else (has_explicit_rooms or auto_rooms_requested or bool(invig_ids))
             )
             pending_entries.append({
+                "row_index": int(idx),
                 "exam": exam_obj,
                 "is_existing": is_existing,
                 "enrolled_ids": enrolled_ids,
@@ -1056,7 +1057,7 @@ def _prepare_exam_import(
     return skipped, errors, blocking_errors, non_blocking_warnings, pending_entries
 
 
-def _ensure_jntua_entities(df, dept_full_names: Dict[str, str], db: Session) -> None:
+def _ensure_jntua_entities(df, dept_full_names: Dict[str, str], db: Session, commit: bool = True) -> None:
     """Ensure departments and student roll numbers from a JNTUA SEM Excel sheet exist in DB."""
     if df.empty:
         return
@@ -1127,7 +1128,10 @@ def _ensure_jntua_entities(df, dept_full_names: Dict[str, str], db: Session) -> 
     if new_students:
         db.add_all(new_students)
     if new_depts or new_students:
-        db.commit()
+        if commit:
+            db.commit()
+        else:
+            db.flush()
 
 
 def _read_exam_upload_dataframe(
@@ -1158,7 +1162,7 @@ def _read_exam_upload_dataframe(
                     detail=str(exc),
                 )
             if create_missing_entities and not df.empty:
-                _ensure_jntua_entities(df, dept_full_names, db)
+                _ensure_jntua_entities(df, dept_full_names, db, commit=False)
             return df, True
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1178,7 +1182,7 @@ def _read_exam_upload_dataframe(
                     detail=str(exc),
                 )
             if create_missing_entities and not df.empty:
-                _ensure_jntua_entities(df, dept_full_names, db)
+                _ensure_jntua_entities(df, dept_full_names, db, commit=False)
             return df, True
 
     df = parse_tabular_upload(
@@ -1239,7 +1243,7 @@ def _compute_room_suggestion(
     per_bench = 1 if is_sem else 2
 
     all_rooms = list(db.execute(select(Room).order_by(Room.room_number, Room.id)).scalars().all())
-    active_rooms = [r for r in all_rooms if (r.status or "ACTIVE").upper() == "ACTIVE"] or all_rooms
+    active_rooms = [r for r in all_rooms if (r.status or "AVAILABLE").upper() == "AVAILABLE"]
 
     # Exclude rooms already occupied by OTHER exams in the peak slot
     occupied_room_ids: set = set()
@@ -1340,14 +1344,23 @@ def validate_exam_import_file(
                     warnings.append(msg.replace(" — skipped.", " (will be auto-created on import)."))
 
         total_enrolled_sum = 0
-        pending_by_code = {
-            (e["exam"].subject_code or "").strip().upper(): e
+        pending_by_key = {
+            (
+                (e["exam"].subject_code or "").strip().upper(),
+                (e["exam"].exam_date or "").strip(),
+                (e["exam"].session or "").strip().upper(),
+            ): e
             for e in pending_entries
         }
+        pending_by_code: Dict[str, List[Dict[str, Any]]] = {}
+        for e in pending_entries:
+            code_k = (e["exam"].subject_code or "").strip().upper()
+            pending_by_code.setdefault(code_k, []).append(e)
         if pending_entries and (not is_auto_entity_mode or len(pending_entries) == len(df)):
             for idx, entry in enumerate(pending_entries):
                 ex_obj = entry["exam"]
-                raw_row = df.iloc[idx] if idx < len(df) else None
+                orig_idx = entry.get("row_index", idx)
+                raw_row = df.loc[orig_idx] if orig_idx in df.index else (df.iloc[idx] if idx < len(df) else None)
                 row_rolls: List[str] = []
                 if raw_row is not None:
                     row_rolls = _parse_roll_number_tokens(raw_row.get("roll_numbers"))
@@ -1386,6 +1399,7 @@ def validate_exam_import_file(
                     "roll_from": sorted_rolls[0] if sorted_rolls else None,
                     "roll_to": sorted_rolls[-1] if sorted_rolls else None,
                     "roll_numbers_preview": sorted_rolls[:3],
+                    "already_exists": bool(entry.get("is_existing")),
                 })
         elif is_auto_entity_mode and not row_errors:
             # Build previews for ALL rows (mix of existing and auto-created departments).
@@ -1393,7 +1407,13 @@ def validate_exam_import_file(
                 subj_code = clean_cell_str(raw_row.get("subject_code", "")).upper()
                 subj_name = clean_cell_str(raw_row.get("subject_name", ""))
                 row_rolls = _parse_roll_number_tokens(raw_row.get("roll_numbers"))
-                matched_entry = pending_by_code.get(subj_code)
+                exam_date_str, _ = _parse_exam_date(raw_row.get("exam_date"))
+                sess_str, def_start, def_end, _ = _normalize_exam_session(raw_row.get("session"))
+                matched_entry = pending_by_key.get(
+                    (subj_code, (exam_date_str or "").strip(), (sess_str or "").strip().upper())
+                )
+                if matched_entry is None and len(pending_by_code.get(subj_code, [])) == 1:
+                    matched_entry = pending_by_code[subj_code][0]
                 if row_rolls:
                     enrolled_cnt = len(row_rolls)
                     roll_source = "roll_numbers"
@@ -1404,8 +1424,6 @@ def validate_exam_import_file(
                     enrolled_cnt = 0
                     roll_source = "branch_sem"
                 total_enrolled_sum += enrolled_cnt
-                exam_date_str, _ = _parse_exam_date(raw_row.get("exam_date"))
-                sess_str, def_start, def_end, _ = _normalize_exam_session(raw_row.get("session"))
                 ex_type, ex_subdiv, _ = _normalize_exam_type_and_subdivision(
                     raw_row.get("exam_type"), raw_row.get("exam_subdivision")
                 )
@@ -1430,9 +1448,21 @@ def validate_exam_import_file(
                     "roll_from": sorted_rolls[0] if sorted_rolls else None,
                     "roll_to": sorted_rolls[-1] if sorted_rolls else None,
                     "roll_numbers_preview": sorted_rolls[:3],
+                    "already_exists": bool(matched_entry and matched_entry.get("is_existing")),
                 })
         if exam_previews:
             total_students_enrolled = total_enrolled_sum
+            already_cnt = sum(1 for item in exam_previews if item.get("already_exists"))
+            if already_cnt == len(exam_previews):
+                warnings.insert(
+                    0,
+                    f"Already uploaded: All {already_cnt} examination(s) in this file already exist in the system. Proceeding will update & re-allocate them.",
+                )
+            elif already_cnt > 0:
+                warnings.insert(
+                    0,
+                    f"Already uploaded: {already_cnt} of {len(exam_previews)} examination(s) in this file already exist in the system. Proceeding will update & re-allocate them.",
+                )
 
         room_suggestion = _compute_room_suggestion(db, exam_previews)
 
@@ -1479,7 +1509,13 @@ def import_exams_from_file(
         df = coalesce_renamed_columns(df, EXAM_COL_MAPPING)
 
     if ai_parsed and not is_jntua and not df.empty:
-        _ensure_jntua_entities(df, {}, db)
+        validate_required_columns(
+            df,
+            required_cols=_EXAM_REQUIRED_COLUMNS,
+            col_mapping=EXAM_COL_MAPPING,
+            entity_label="exams",
+        )
+        _ensure_jntua_entities(df, {}, db, commit=False)
 
     if rooms is not None and rooms.strip() and not df.empty:
         df["rooms"] = rooms.strip()
@@ -1603,9 +1639,11 @@ def import_exams_from_file(
             engine = SeatingEngine(db)
             all_invigilators = list(db.execute(select(Invigilator)).scalars().all())
             inv_by_id = {inv.id: inv for inv in all_invigilators}
-            all_rooms_ordered = list(
-                db.execute(select(Room).order_by(Room.room_number, Room.id)).scalars().all()
-            )
+            all_rooms_ordered = [
+                r
+                for r in db.execute(select(Room).order_by(Room.room_number, Room.id)).scalars().all()
+                if (r.status or "AVAILABLE").upper() == "AVAILABLE"
+            ]
             claimed_rooms_by_slot: Dict[Tuple[str, str], set] = defaultdict(set)
 
             # Process explicit-room groups before AUTO-room groups so AUTO groups exclude claimed rooms
@@ -1978,7 +2016,7 @@ def launch_exam_session(
 
     invalidate_cache("read:exams:", "read:allocation:")
     return ExamLaunchResponse(
-        message=f"Successfully launched {len(launched_exams_res)} examination(s). {summary.total_students_allocated} candidates allocated across {summary.rooms_utilized} halls with 100% branch-mixing compliance.",
+        message=f"Successfully launched {len(launched_exams_res)} examination(s). {summary.total_students_allocated} candidates allocated across {summary.rooms_utilized} halls with {summary.branch_mixing_compliance_percent}% branch-mixing compliance.",
         status="ACTIVE",
         launched_exams=launched_exams_res,
         total_students_allocated=summary.total_students_allocated,

@@ -198,6 +198,7 @@ export interface ApiExamImportPreviewItem {
   roll_from?: string | null;
   roll_to?: string | null;
   roll_numbers_preview?: string[];
+  already_exists?: boolean;
 }
 
 export interface ApiRoomSuggestionItem {
@@ -1455,8 +1456,7 @@ export const api = {
         `allocation:ranges:${q || "global"}`,
         () =>
           request<ApiRoomRollRangesReport>(
-            `/allocation/reports/room-ranges${q ? `?${q}` : ""}`,
-            { signal }
+            `/allocation/reports/room-ranges${q ? `?${q}` : ""}`
           ),
         20_000,
         120_000
