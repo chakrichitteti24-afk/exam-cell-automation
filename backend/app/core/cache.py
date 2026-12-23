@@ -52,10 +52,10 @@ def is_remote_cache_enabled() -> bool:
 
 def _is_multi_worker_without_redis() -> bool:
     """
-    When multiple Gunicorn workers run without a shared REDIS_URL, per-process memory
+    When multiple Gunicorn workers run without an active shared Redis connection, per-process memory
     caches cannot invalidate each other — causing deleted exams/records to reappear.
     """
-    if (settings.REDIS_URL or "").strip():
+    if (settings.REDIS_URL or "").strip() and time.monotonic() >= _REDIS_DISABLED_UNTIL:
         return False
     try:
         workers = int(os.environ.get("WEB_CONCURRENCY", "1"))

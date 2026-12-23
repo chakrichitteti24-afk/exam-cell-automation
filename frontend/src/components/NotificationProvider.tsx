@@ -68,7 +68,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
             body: newest.body,
           });
           window.dispatchEvent(
-            new CustomEvent("gkce-notification-received", { detail: newest })
+            new CustomEvent("gkce-notification-received", { detail: { ...newest, silentToast: true } })
           );
         }
       } catch {
@@ -97,7 +97,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
               const payload = JSON.parse(event.data);
               triggerForegroundAlert(payload);
               window.dispatchEvent(
-                new CustomEvent("gkce-notification-received", { detail: payload })
+                new CustomEvent("gkce-notification-received", { detail: { ...payload, silentToast: true } })
               );
             } catch (e) {
               console.error("Failed to parse SSE payload", e);
@@ -142,7 +142,7 @@ export default function NotificationProvider({ children }: { children: React.Rea
             triggerForegroundAlert(event.data.payload);
             window.dispatchEvent(
               new CustomEvent("gkce-notification-received", {
-                detail: event.data.payload,
+                detail: { ...event.data.payload, silentToast: true },
               })
             );
           }

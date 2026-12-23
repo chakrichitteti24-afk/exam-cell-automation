@@ -137,6 +137,13 @@ function RootAllocationContent() {
     Array<{ room: ApiRoom; matrix: RoomSeatingMatrix; invigilator?: ApiInvigilator }>
   >([]);
   const autoPrintTriggeredRef = React.useRef(false);
+  const viewedRoomExamRef = React.useRef<{ roomId: number | null; examId: number | null }>({
+    roomId: null,
+    examId: null,
+  });
+  useEffect(() => {
+    viewedRoomExamRef.current = { roomId: activeRoomId, examId: selectedExamId };
+  }, [activeRoomId, selectedExamId]);
 
   // Group non-completed examinations by (exam_date, session) so Morning (FN) and Afternoon (AN) stay strictly isolated
   const departmentalExams = React.useMemo(
@@ -1237,8 +1244,11 @@ function RootAllocationContent() {
                 exam_id: activeExamId,
               });
               if (activeRoomId && selectedExamId) {
-                const reverted = await api.allocation.getRoomMatrix(activeRoomId, selectedExamId);
-                setCurrentMatrix(mapApiMatrixToRoomMatrix(reverted, selectedExamId));
+                const current = viewedRoomExamRef.current;
+                if (current.roomId === activeRoomId && current.examId === selectedExamId) {
+                  const reverted = await api.allocation.getRoomMatrix(activeRoomId, selectedExamId);
+                  setCurrentMatrix(mapApiMatrixToRoomMatrix(reverted, selectedExamId));
+                }
               }
               toast({
                 title: "Swap undone",

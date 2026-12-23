@@ -452,7 +452,11 @@ async def sse_stream(
     with _sse_lock:
         queues = user_sse_queues.setdefault(uid, [])
         if len(queues) >= _MAX_SSE_QUEUES_PER_USER:
-            queues.pop(0)
+            old_loop, old_q = queues.pop(0)
+            try:
+                old_loop.call_soon_threadsafe(old_q.put_nowait, None)
+            except Exception:
+                pass
         queues.append(conn_entry)
 
     async def event_generator():
@@ -460,6 +464,8 @@ async def sse_stream(
             while True:
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=_SSE_HEARTBEAT_SECONDS)
+                    if msg is None:
+                        break
                     yield f"data: {json.dumps(msg)}\n\n"
                 except asyncio.TimeoutError:
                     # Keepalive comment prevents load-balancer/proxy idle timeouts

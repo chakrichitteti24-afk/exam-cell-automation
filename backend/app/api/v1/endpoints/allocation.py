@@ -197,7 +197,7 @@ def get_room_seating_matrix(
         dept_code = dept_map.get(st.department_id) if st else "GEN"
         dept_breakdown[dept_code] = dept_breakdown.get(dept_code, 0) + 1
         cand_exam = exam_map.get(alloc.exam_id)
-        att_status = att_status_map.get((alloc.exam_id, st.id), "PRESENT") if st else "PRESENT"
+        att_status = att_status_map.get((alloc.exam_id, st.id), "UNMARKED") if st else "UNMARKED"
         return SeatStudent(
             student_id=st.id if st else 0,
             roll_number=st.roll_number if st else "",
@@ -1037,7 +1037,9 @@ def manual_swap_seats(
                 for j in range(i + 1, len(occupants)):
                     st_a = occupants[i][2]
                     st_b = occupants[j][2]
-                    if st_a.department_id == st_b.department_id:
+                    ex_a = occupants[i][3]
+                    ex_b = occupants[j][3]
+                    if st_a.department_id == st_b.department_id and ex_a.id == ex_b.id:
                         dept_code = dept_map.get(st_a.department_id, str(st_a.department_id))
                         raise HTTPException(
                             status_code=400,
@@ -1070,14 +1072,51 @@ def manual_swap_seats(
         )
         db.add(new_alloc1)
         db.add(new_alloc2)
+        if bench1.room_id != bench2.room_id:
+            att1 = db.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.exam_id == exam1_id,
+                    AttendanceRecord.student_id == st1_id,
+                )
+            ).scalars().all()
+            for rec in att1:
+                rec.room_id = bench2.room_id
+            att2 = db.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.exam_id == exam2_id,
+                    AttendanceRecord.student_id == st2_id,
+                )
+            ).scalars().all()
+            for rec in att2:
+                rec.room_id = bench1.room_id
     elif alloc1 and not alloc2:
+        old_room_id = alloc1.room_id
         alloc1.seat_id = seat2.id
         alloc1.bench_id = bench2.id
         alloc1.room_id = bench2.room_id
+        if old_room_id != bench2.room_id:
+            att1 = db.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.exam_id == alloc1.exam_id,
+                    AttendanceRecord.student_id == alloc1.student_id,
+                )
+            ).scalars().all()
+            for rec in att1:
+                rec.room_id = bench2.room_id
     elif alloc2 and not alloc1:
+        old_room_id = alloc2.room_id
         alloc2.seat_id = seat1.id
         alloc2.bench_id = bench1.id
         alloc2.room_id = bench1.room_id
+        if old_room_id != bench1.room_id:
+            att2 = db.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.exam_id == alloc2.exam_id,
+                    AttendanceRecord.student_id == alloc2.student_id,
+                )
+            ).scalars().all()
+            for rec in att2:
+                rec.room_id = bench1.room_id
 
     db.commit()
     invalidate_cache("read:exams:", "read:allocation:")

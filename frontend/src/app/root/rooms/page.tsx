@@ -951,7 +951,9 @@ export default function RootRoomsPage() {
                             {/* Capacity Tag */}
                             <div className="pt-0.5 text-center">
                               <span className="text-[9px] font-semibold text-slate-600 uppercase tracking-wider">
-                                Dual Seater • 2 Candidates
+                                {previewRoom.seatsPerBench === 1
+                                  ? "Single Seater • 1 Candidate"
+                                  : `Dual Seater • ${previewRoom.seatsPerBench || 2} Candidates`}
                               </span>
                             </div>
                           </div>

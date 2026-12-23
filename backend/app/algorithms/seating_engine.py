@@ -160,15 +160,24 @@ class SeatingEngine:
 
         def _match_exam_for_student(student: Student, dept_code: str, candidate_exams: List[Exam]) -> Exam:
             d_clean = dept_code.strip().upper()
+            # Pass 1: exact / full department code prefix or alias match
             for ex in candidate_exams:
                 code = ex.subject_code.strip().upper()
                 if (
                     (d_clean == "CIVIL" and code.startswith("CE"))
                     or (d_clean == "MECH" and code.startswith("ME"))
-                    or code.startswith(d_clean[:2])
-                    or d_clean in code
-                    or code in d_clean
+                    or (d_clean and code.startswith(d_clean))
                 ):
+                    return ex
+            # Pass 2: containment match (prefer longer department code match)
+            for ex in candidate_exams:
+                code = ex.subject_code.strip().upper()
+                if d_clean and (d_clean in code or code in d_clean):
+                    return ex
+            # Pass 3: legacy 2-char prefix fallback
+            for ex in candidate_exams:
+                code = ex.subject_code.strip().upper()
+                if len(d_clean) >= 2 and code.startswith(d_clean[:2]):
                     return ex
             return candidate_exams[0]
 
@@ -397,6 +406,8 @@ class SeatingEngine:
             if len(room_ids) == 0:
                 raise ValueError("No examination rooms selected. Please select at least one examination hall for allocation.")
             room_stmt = room_stmt.where(Room.id.in_(room_ids))
+        else:
+            room_stmt = room_stmt.where(func.upper(func.coalesce(Room.status, "AVAILABLE")) == "AVAILABLE")
         rooms = self.db.execute(room_stmt).scalars().all()
         if not rooms:
             raise ValueError("No available examination rooms found for the selected room criteria.")
@@ -867,7 +878,7 @@ class SeatingEngine:
                 # Mixing verification for occupied bench
                 if bench.id in alternating_pair_cands:
                     cand1, cand2 = alternating_pair_cands[bench.id]
-                elif is_sem:
+                if is_sem:
                     if cand1:
                         total_benches_verified += 1
                         total_mixed_benches += 1
@@ -1045,8 +1056,9 @@ class SeatingEngine:
             try:
                 from app.core.analysis_archive import snapshot_allocations_to_analysis
                 snapshot_allocations_to_analysis(self.db, exam_ids=target_exam_ids, reset_reason="ALLOCATED")
-            except Exception:
-                pass
+            except Exception as snap_exc:
+                self.db.rollback()
+                warnings.append(f"Analysis snapshot skipped: {snap_exc}")
 
         # Calculate Compliance
         compliance = (

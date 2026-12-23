@@ -159,7 +159,7 @@ export default function StudentDashboardPage() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast({
       title: "Calendar Invite Downloaded",
       description: `Saved ${deskSlip.subject_code} exam reminder (.ics).`,
@@ -172,7 +172,8 @@ export default function StudentDashboardPage() {
     const { start, end } = parseExamDateTime(deskSlip.exam_date, deskSlip.time_slot);
     if (!start) return null;
     const diffMs = start.getTime() - nowMs;
-    const todayStr = new Date(nowMs).toISOString().slice(0, 10);
+    const localNow = new Date(nowMs);
+    const todayStr = `${localNow.getFullYear()}-${String(localNow.getMonth() + 1).padStart(2, "0")}-${String(localNow.getDate()).padStart(2, "0")}`;
     if (end && nowMs > end.getTime()) {
       return { label: "Completed", tone: "neutral" as const };
     }
@@ -207,8 +208,8 @@ export default function StudentDashboardPage() {
     () => Array.from({ length: totalRows }, (_, i) => i + 1),
     [totalRows]
   );
-  const myRow = deskSlip?.row_index || Math.floor((myBenchNum - 1) / totalCols) + 1;
-  const myCol = deskSlip?.col_index || ((myBenchNum - 1) % totalCols) + 1;
+  const myRow = deskSlip?.row_index || (myBenchNum > 0 ? Math.floor((myBenchNum - 1) / totalCols) + 1 : 1);
+  const myCol = deskSlip?.col_index || (myBenchNum > 0 ? ((myBenchNum - 1) % totalCols) + 1 : 1);
   const isSem = deskSlip?.exam_type === "SEM";
 
   return (

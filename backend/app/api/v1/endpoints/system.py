@@ -150,15 +150,26 @@ def test_neon_connection(
     current_user: User = Depends(require_role(['ROOT']))
 ):
     url = validate_database_url_ssrf(payload.neon_url)
-    engine_url = url.replace("postgresql://", "postgresql+psycopg2://", 1) if url.startswith("postgresql://") else url
+    use_pg8000 = False
+    if url.startswith("postgresql://"):
+        try:
+            import psycopg2  # noqa: F401
+            engine_url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
+        except ImportError:
+            engine_url = url.replace("postgresql://", "postgresql+pg8000://", 1)
+            use_pg8000 = True
+    else:
+        engine_url = url
+        use_pg8000 = "pg8000" in engine_url
 
     t0 = time.time()
     test_engine = None
     try:
+        connect_args = {'timeout': 10} if use_pg8000 else {'connect_timeout': 10}
         test_engine = create_engine(
             engine_url,
             pool_pre_ping=True,
-            connect_args={'connect_timeout': 10}
+            connect_args=connect_args
         )
         with test_engine.connect() as conn:
             version_str = conn.execute(text('SELECT version();')).scalar()

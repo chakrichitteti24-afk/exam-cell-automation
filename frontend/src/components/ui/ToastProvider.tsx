@@ -151,11 +151,39 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       setServerWaking(Boolean(customEvent.detail?.waking));
     };
 
+    const handleNotificationReceived = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        title?: string;
+        body?: string;
+        variant?: ToastVariant;
+        silentToast?: boolean;
+      }>;
+      const detail = customEvent.detail;
+      if (!detail || detail.silentToast || (!detail.title && !detail.body)) return;
+      const title = detail.title || "Notice";
+      const body = detail.body || "";
+      const lower = `${title} ${body}`.toLowerCase();
+      const variant: ToastVariant =
+        detail.variant ??
+        (lower.includes("fail") || lower.includes("error") || lower.includes("cannot") || lower.includes("conflict")
+          ? "error"
+          : lower.includes("warning") || lower.includes("please")
+          ? "warning"
+          : "info");
+      toast({
+        title,
+        description: body || undefined,
+        variant,
+      });
+    };
+
     window.addEventListener("gkce-server-waking", handleServerWaking);
+    window.addEventListener("gkce-notification-received", handleNotificationReceived);
     return () => {
       window.removeEventListener("gkce-server-waking", handleServerWaking);
+      window.removeEventListener("gkce-notification-received", handleNotificationReceived);
     };
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     const timers = timersRef.current;

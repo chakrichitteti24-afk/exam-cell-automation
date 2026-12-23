@@ -330,13 +330,21 @@ def parse_jntua_exam_center_pdf(content: bytes) -> Tuple[pd.DataFrame, Dict[str,
     for blk in blocks:
         exam_date = blk["exam_date"]
         if not exam_date:
-            continue
+            raise ValueError(
+                f"Missing exam date for {blk.get('department', 'GEN')} - {blk.get('subject_name', 'Unknown subject')} in JNTUA PDF."
+            )
         yr_num = int(exam_date[:4])
         academic_year = f"{yr_num}-{yr_num + 1}"
         subj_code, subj_name = _clean_subject_and_code(
             blk["department"], blk["subject_name"], exam_date, used_codes
         )
         rolls_sorted = sorted(blk["roll_numbers"])
+        expected_total = blk.get("expected_total")
+        if expected_total is not None and len(rolls_sorted) != expected_total:
+            raise ValueError(
+                f"Roll number count mismatch for {blk.get('department', 'GEN')} - {subj_name}: "
+                f"expected {expected_total} from PDF, extracted {len(rolls_sorted)}."
+            )
         rows_out.append({
             "subject_code": subj_code,
             "subject_name": subj_name,

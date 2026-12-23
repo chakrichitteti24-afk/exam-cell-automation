@@ -35,9 +35,12 @@ function InvigilatorRoomsContent() {
   const { toast } = useToast();
   const queryRoomParam = searchParams.get("room_id");
   const queryRoomId = queryRoomParam ? Number(queryRoomParam) : null;
+  const queryExamParam = searchParams.get("exam_id");
+  const queryExamId = queryExamParam ? Number(queryExamParam) : null;
 
   const [duties, setDuties] = useState<ApiDutyAssignment[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(queryRoomId);
+  const [selectedExamId, setSelectedExamId] = useState<number | null>(queryExamId);
   const [matrix, setMatrix] = useState<RoomSeatingMatrix | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAccessDenied, setIsAccessDenied] = useState(false);
@@ -53,9 +56,14 @@ function InvigilatorRoomsContent() {
         setDuties(dutyList);
 
         if (queryRoomId) {
-          setSelectedRoomId(queryRoomId);
+          const matched = dutyList.find(
+            (d) => d.room_id === queryRoomId && (queryExamId === null || d.exam_id === queryExamId)
+          );
+          setSelectedRoomId(matched ? matched.room_id : queryRoomId);
+          setSelectedExamId(matched ? matched.exam_id : queryExamId);
         } else if (dutyList.length > 0) {
           setSelectedRoomId(dutyList[0].room_id);
+          setSelectedExamId(dutyList[0].exam_id);
         }
       } catch (err) {
         if (!cancelled) {
@@ -73,14 +81,19 @@ function InvigilatorRoomsContent() {
     return () => {
       cancelled = true;
     };
-  }, [queryRoomId, toast]);
+  }, [queryRoomId, queryExamId, toast]);
 
   useEffect(() => {
     if (!selectedRoomId || duties.length === 0) return;
     const controller = new AbortController();
 
     async function fetchMatrixForRoom() {
-      const relevantDuty = duties.find((d) => d.room_id === selectedRoomId) ?? duties[0];
+      const relevantDuty =
+        duties.find(
+          (d) => d.room_id === selectedRoomId && (selectedExamId === null || d.exam_id === selectedExamId)
+        ) ??
+        duties.find((d) => d.room_id === selectedRoomId) ??
+        duties[0];
       const examId = relevantDuty.exam_id;
 
       try {
@@ -113,13 +126,18 @@ function InvigilatorRoomsContent() {
 
     fetchMatrixForRoom();
     return () => controller.abort();
-  }, [selectedRoomId, duties, toast]);
+  }, [selectedRoomId, selectedExamId, duties, toast]);
 
   const handleUpdateAttendance = useCallback(
     async (allocId: string, isPresent: boolean) => {
       setMatrix((prev) => toggleSeatPresence(prev, allocId, isPresent));
 
-      const relevantDuty = duties.find((d) => d.room_id === selectedRoomId) ?? duties[0];
+      const relevantDuty =
+        duties.find(
+          (d) => d.room_id === selectedRoomId && (selectedExamId === null || d.exam_id === selectedExamId)
+        ) ??
+        duties.find((d) => d.room_id === selectedRoomId) ??
+        duties[0];
       const parts = allocId.split("-");
       const seatExamId = parts[1] ? Number(parts[1]) : (relevantDuty?.exam_id ?? 0);
       const studentId = Number(parts[2]);
@@ -142,12 +160,17 @@ function InvigilatorRoomsContent() {
         }
       }
     },
-    [duties, selectedRoomId, toast]
+    [duties, selectedRoomId, selectedExamId, toast]
   );
 
   const handleMarkRemainingPresent = async () => {
     if (!matrix) return;
-    const relevantDuty = duties.find((d) => d.room_id === selectedRoomId) ?? duties[0];
+    const relevantDuty =
+      duties.find(
+        (d) => d.room_id === selectedRoomId && (selectedExamId === null || d.exam_id === selectedExamId)
+      ) ??
+      duties.find((d) => d.room_id === selectedRoomId) ??
+      duties[0];
     if (!relevantDuty) return;
 
     const candidates: StudentAllocation[] = [];
@@ -223,11 +246,16 @@ function InvigilatorRoomsContent() {
       {duties.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-white border border-slate-200">
           {duties.map((duty) => {
-            const isSelected = selectedRoomId === duty.room_id;
+            const isSelected =
+              selectedRoomId === duty.room_id &&
+              (selectedExamId === null || selectedExamId === duty.exam_id);
             return (
               <button
                 key={`${duty.exam_id}-${duty.room_id}`}
-                onClick={() => setSelectedRoomId(duty.room_id)}
+                onClick={() => {
+                  setSelectedRoomId(duty.room_id);
+                  setSelectedExamId(duty.exam_id);
+                }}
                 className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold transition whitespace-nowrap ${
                   isSelected
                     ? "apple-btn-primary"

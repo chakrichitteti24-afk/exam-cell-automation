@@ -326,7 +326,13 @@ def assign_invigilator_duty(
         db.flush()
 
         from collections import defaultdict
-        assigned_invig_ids = set()
+        assigned_invig_ids = set(
+            db.execute(
+                select(InvigilatorAllocation.invigilator_id).where(
+                    InvigilatorAllocation.exam_id.in_(target_exam_ids)
+                )
+            ).scalars().all()
+        )
         assignments = []
         unassigned_rooms = []
 

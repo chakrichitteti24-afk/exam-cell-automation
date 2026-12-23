@@ -462,6 +462,14 @@ function RoomSeatingGridInner({
     };
   }, [activeSwapSource]);
 
+  const [prevRawMatrix, setPrevRawMatrix] = useState(rawMatrix);
+  if (prevRawMatrix !== rawMatrix) {
+    setPrevRawMatrix(rawMatrix);
+    if (Object.keys(attendanceOverrides).length > 0) {
+      setAttendanceOverrides({});
+    }
+  }
+
   const matrix = useMemo(() => {
     if (Object.keys(attendanceOverrides).length === 0) return rawMatrix;
     return {
@@ -647,7 +655,13 @@ function RoomSeatingGridInner({
     const deptCounts: Record<string, number> = {};
 
     matrix.benches.forEach((bench) => {
-      if (bench.seat1 && bench.seat2 && bench.seat1.departmentCode === bench.seat2.departmentCode) {
+      if (
+        !bench.isSemSingleSeater &&
+        !isSemExam &&
+        bench.seat1 &&
+        bench.seat2 &&
+        bench.seat1.departmentCode === bench.seat2.departmentCode
+      ) {
         sameBranch++;
       }
       if (bench.seat1) {
@@ -716,13 +730,14 @@ function RoomSeatingGridInner({
       prev && prev.id === allocation.id ? { ...prev, isPresent: newStatus } : prev
     );
 
-    setTimeout(() => {
+    const flightTimer = setTimeout(() => {
       setMarkingInFlight((prev) => {
         const next = new Set(prev);
         next.delete(allocation.id);
         return next;
       });
     }, 1200);
+    recentTimersRef.current.push(flightTimer);
   }, [markRecentlyUpdated]);
 
   // Seat Click Handler: handles inspection & manual swap mode
@@ -777,7 +792,8 @@ function RoomSeatingGridInner({
               student ? student.studentRoll : "Empty Seat"
             } (Bench ${bench.benchNumber}-${seatPos})`
           );
-          setTimeout(() => setSwapSuccessMessage(null), 4000);
+          const swapMsgTimer = setTimeout(() => setSwapSuccessMessage(null), 4000);
+          recentTimersRef.current.push(swapMsgTimer);
         } catch (err: unknown) {
           window.dispatchEvent(new CustomEvent('gkce-notification-received', { detail: { title: 'Notice', body: `Seat swap failed: ${err instanceof Error ? err.message : "Unknown error"}` } }));
         } finally {

@@ -708,18 +708,27 @@ def update_student(
         new_roll = payload.roll_number.strip().upper()
         if not new_roll:
             raise HTTPException(status_code=400, detail="Roll number cannot be empty.")
+        if has_formula_prefix(new_roll):
+            raise HTTPException(status_code=400, detail="Roll number cannot start with a formula character (=, +, -, @).")
         if new_roll != student.roll_number.upper():
             dup = db.execute(
-                select(Student.id).where(Student.roll_number == new_roll, Student.id != student.id)
+                select(Student.id).where(func.lower(Student.roll_number) == new_roll.lower(), Student.id != student.id)
             ).scalar_one_or_none()
             if dup:
                 raise HTTPException(status_code=409, detail=f"Roll number '{new_roll}' already exists.")
+            dup_user = db.execute(
+                select(User.id).where(func.lower(User.username) == new_roll.lower(), User.id != (student.user_id or -1))
+            ).scalar_one_or_none()
+            if dup_user:
+                raise HTTPException(status_code=409, detail=f"Username '{new_roll}' is already in use.")
         student.roll_number = new_roll
 
     if payload.name is not None:
         new_name = payload.name.strip()
         if not new_name:
             raise HTTPException(status_code=400, detail="Student name cannot be empty.")
+        if has_formula_prefix(new_name):
+            raise HTTPException(status_code=400, detail="Student name cannot start with a formula character (=, +, -, @).")
         student.name = new_name
 
     if payload.department_code is not None:
@@ -755,10 +764,15 @@ def update_student(
             raise HTTPException(status_code=400, detail="Email cannot be empty.")
         if new_email != (student.email or "").lower():
             dup_email = db.execute(
-                select(Student.id).where(Student.email == new_email, Student.id != student.id)
+                select(Student.id).where(func.lower(Student.email) == new_email, Student.id != student.id)
             ).scalar_one_or_none()
             if dup_email:
                 raise HTTPException(status_code=409, detail=f"Email '{new_email}' is already in use.")
+            dup_user_email = db.execute(
+                select(User.id).where(func.lower(User.email) == new_email, User.id != (student.user_id or -1))
+            ).scalar_one_or_none()
+            if dup_user_email:
+                raise HTTPException(status_code=409, detail=f"Email '{new_email}' is already in use by another account.")
         student.email = new_email
 
     if payload.phone is not None:
