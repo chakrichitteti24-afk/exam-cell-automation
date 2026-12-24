@@ -22,6 +22,7 @@ class AnalysisReportResponse(BaseModel):
     invigilator_faculty_id: str
     department_breakdown: Dict[str, int] = {}
     roll_ranges: List[str] = []
+    seating_grid: List[dict] = []
     reset_reason: str
     archived_at: datetime
 

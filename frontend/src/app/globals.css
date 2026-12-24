@@ -574,6 +574,7 @@ input, select, textarea {
 
 @media print {
   @page { size: A4 landscape; margin: 5mm; }
+  @page sem_portrait { size: A4 portrait; margin: 6mm; }
 
   *, *::before, *::after {
     box-shadow: none !important;
@@ -624,6 +625,11 @@ input, select, textarea {
     width: 100% !important;
     max-height: 186mm !important;
     box-sizing: border-box !important;
+  }
+
+  .print-sem-portrait {
+    page: sem_portrait;
+    max-height: 282mm !important;
   }
 
   .print-room-sheet.hidden {

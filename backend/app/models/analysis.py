@@ -26,6 +26,7 @@ class AnalysisReport(Base):
     invigilator_faculty_id: Mapped[str] = mapped_column(String(50), default="")
     department_breakdown: Mapped[str] = mapped_column(Text, default="{}")
     roll_ranges: Mapped[str] = mapped_column(Text, default="[]")
+    seating_grid: Mapped[str] = mapped_column(Text, default="[]")
     reset_reason: Mapped[str] = mapped_column(String(50), default="ALLOCATED")
     archived_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), index=True

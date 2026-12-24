@@ -98,7 +98,8 @@ def test_sem_examination_one_student_per_bench():
         ).scalars().all()
         assert len(benches) == 32
 
-        last_dept_id = None
+        dept_grid = {}
+        room_depts = set()
         for b in benches:
             seats = db.execute(
                 select(Seat).where(Seat.bench_id == b.id).order_by(Seat.seat_number)
@@ -122,9 +123,17 @@ def test_sem_examination_one_student_per_bench():
             assert alloc2 is None, f'SEM Exam: Bench {b.bench_number} Seat 2 must remain EMPTY (1 student per bench policy)'
 
             st1 = db.execute(select(Student).where(Student.id == alloc1.student_id)).scalar_one()
-            if last_dept_id is not None:
-                assert st1.department_id != last_dept_id, 'SEM Exam: Consecutive benches should alternate departments'
-            last_dept_id = st1.department_id
+            dept_grid[(b.row_index, b.col_index)] = st1.department_id
+            room_depts.add(st1.department_id)
+
+        assert summary.arrangement_direction == 'SNAKE_COLUMN'
+        assert len(room_depts) <= 2, f'SEM Exam: Expected at most 2 branches per room, got {room_depts}'
+        for (r_idx, c_idx), dept_id in dept_grid.items():
+            for nr, nc in ((r_idx - 1, c_idx), (r_idx + 1, c_idx), (r_idx, c_idx - 1), (r_idx, c_idx + 1)):
+                if (nr, nc) in dept_grid:
+                    assert dept_grid[(nr, nc)] != dept_id, (
+                        f'SEM Exam: Anti-cheating violation at ({r_idx},{c_idx}) and ({nr},{nc}) sharing dept {dept_id}'
+                    )
 
     finally:
         db.close()
@@ -612,17 +621,21 @@ def test_mid_and_sem_strict_roll_number_order_across_sections():
             )
 
             rows = db.execute(
-                select(Student.roll_number, Student.department_id)
+                select(Student.roll_number, Student.department_id, Room.block, Room.room_number, Bench.col_index, Bench.row_index, Seat.seat_number)
                 .join(StudentAllocation, StudentAllocation.student_id == Student.id)
                 .join(Bench, Bench.id == StudentAllocation.bench_id)
                 .join(Room, Room.id == StudentAllocation.room_id)
                 .join(Seat, Seat.id == StudentAllocation.seat_id)
                 .where(StudentAllocation.exam_id == ex_obj.id)
-                .order_by(Room.block, Room.room_number, Bench.col_index, Bench.row_index, Seat.seat_number)
             ).all()
 
-            cse_rolls = [r for r, d in rows if d == cse_dept.id]
-            ece_rolls = [r for r, d in rows if d == ece_dept.id]
+            if ex_type == "SEM":
+                rows.sort(key=lambda t: (t[2], t[3], t[4], -t[5] if t[4] % 2 == 0 else t[5], t[6]))
+            else:
+                rows.sort(key=lambda t: (t[2], t[3], t[4], t[5], t[6]))
+
+            cse_rolls = [r for r, d, *_ in rows if d == cse_dept.id]
+            ece_rolls = [r for r, d, *_ in rows if d == ece_dept.id]
             assert len(cse_rolls) == 16
             assert len(ece_rolls) == 16
             assert cse_rolls == sorted(cse_rolls), f"{ex_type} CSE not roll-number-wise: {cse_rolls}"

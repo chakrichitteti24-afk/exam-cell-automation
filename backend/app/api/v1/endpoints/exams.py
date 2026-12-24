@@ -99,7 +99,11 @@ def list_exams(
 ):
     """
     List all scheduled examinations with enrollment and allocation counts in a single SQL query.
+    Runs a throttled check to archive and auto-delete exams whose time period has ended.
     """
+    from app.core.analysis_archive import maybe_auto_reset_expired_sem
+
+    maybe_auto_reset_expired_sem(db)
     cache_key = "read:exams:list"
     hit, cached = ttl_get(cache_key)
     if hit:

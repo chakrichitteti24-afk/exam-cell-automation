@@ -77,6 +77,7 @@ def init_db(db: Session, force: bool = False) -> None:
     if engine.dialect.name == "postgresql":
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE exams ADD COLUMN IF NOT EXISTS arrangement_direction VARCHAR(50) DEFAULT 'COLUMN_WISE'"))
+            conn.execute(text("ALTER TABLE analysis_reports ADD COLUMN IF NOT EXISTS seating_grid TEXT DEFAULT '[]'"))
             for _, ddl in index_statements:
                 conn.execute(text(ddl))
     else:
@@ -87,6 +88,11 @@ def init_db(db: Session, force: bool = False) -> None:
             if "arrangement_direction" not in exam_cols:
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE exams ADD COLUMN arrangement_direction VARCHAR(50) DEFAULT 'COLUMN_WISE'"))
+        if "analysis_reports" in existing_tables:
+            ar_cols = [c["name"] for c in inspector.get_columns("analysis_reports")]
+            if "seating_grid" not in ar_cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE analysis_reports ADD COLUMN seating_grid TEXT DEFAULT '[]'"))
         with engine.begin() as conn:
             for tbl_name, ddl in index_statements:
                 if tbl_name in existing_tables:

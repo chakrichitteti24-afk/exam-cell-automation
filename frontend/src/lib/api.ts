@@ -345,6 +345,21 @@ export interface ApiRoomRollRangesReport {
   rooms: ApiRoomRollRangeItem[];
 }
 
+export interface ApiAnalysisGridSeat {
+  seat_number: number;
+  roll_number: string;
+  name?: string;
+  department_code: string;
+  subject_code?: string;
+}
+
+export interface ApiAnalysisGridBench {
+  bench_number: number;
+  row_index: number;
+  col_index: number;
+  seats: ApiAnalysisGridSeat[];
+}
+
 export interface ApiAnalysisReport {
   id: number;
   exam_type: "SEM" | "MID" | string;
@@ -364,6 +379,7 @@ export interface ApiAnalysisReport {
   invigilator_faculty_id: string;
   department_breakdown: Record<string, number>;
   roll_ranges: string[];
+  seating_grid?: ApiAnalysisGridBench[];
   reset_reason: string;
   archived_at: string;
 }
@@ -1587,6 +1603,13 @@ export const api = {
     },
     archiveExpiredSem: (): Promise<{ archived_rooms_count: number; message: string }> =>
       request<{ archived_rooms_count: number; message: string }>("/analysis/archive-expired-sem", {
+        method: "POST",
+      }).then((res) => {
+        invalidateApiCache("exams:", "allocation:", "invigilators:", "analysis:");
+        return res;
+      }),
+    archiveEnded: (): Promise<{ archived_rooms_count: number; deleted_exams_count: number; message: string }> =>
+      request<{ archived_rooms_count: number; deleted_exams_count: number; message: string }>("/analysis/archive-ended", {
         method: "POST",
       }).then((res) => {
         invalidateApiCache("exams:", "allocation:", "invigilators:", "analysis:");

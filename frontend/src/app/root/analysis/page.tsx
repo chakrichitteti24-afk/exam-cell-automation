@@ -11,9 +11,13 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  Grid3X3,
+  X,
+  Archive,
 } from "lucide-react";
 import {
   api,
+  ApiAnalysisGridBench,
   ApiAnalysisReport,
   ApiExam,
   ApiInvigilator,
@@ -40,6 +44,14 @@ interface CombinedDutyRow {
   examSubdivision: string;
   resetReason?: string;
   rollRanges: string[];
+  seatingGrid: ApiAnalysisGridBench[];
+  departmentBreakdown: Record<string, number>;
+}
+
+function hasDistinctName(name?: string, roll?: string): boolean {
+  const n = (name || "").trim();
+  const r = (roll || "").trim();
+  return Boolean(n && n.toUpperCase() !== r.toUpperCase());
 }
 
 export default function RootAnalysisPage() {
@@ -57,6 +69,8 @@ export default function RootAnalysisPage() {
   const [invigilators, setInvigilators] = useState<ApiInvigilator[]>([]);
   const [exams, setExams] = useState<ApiExam[]>([]);
   const [loading, setLoading] = useState(true);
+  const [archiving, setArchiving] = useState(false);
+  const [selectedGridRow, setSelectedGridRow] = useState<CombinedDutyRow | null>(null);
 
   const loadAll = useCallback(
     async (signal?: AbortSignal) => {
@@ -88,6 +102,27 @@ export default function RootAnalysisPage() {
     },
     [toast]
   );
+
+  const handleArchiveEnded = useCallback(async () => {
+    setArchiving(true);
+    try {
+      const res = await api.analysis.archiveEnded();
+      toast({
+        title: res.deleted_exams_count > 0 ? "Ended Exams Archived" : "No Ended Exams",
+        description: res.message,
+        variant: res.deleted_exams_count > 0 ? "success" : "info",
+      });
+      await loadAll();
+    } catch (err) {
+      toast({
+        title: "Archive Failed",
+        description: err instanceof Error ? err.message : "Could not archive ended exams.",
+        variant: "error",
+      });
+    } finally {
+      setArchiving(false);
+    }
+  }, [loadAll, toast]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -164,6 +199,8 @@ export default function RootAnalysisPage() {
           subjectName: d.subject_name,
           examSubdivision: ex?.exam_subdivision || "REGULAR",
           rollRanges: [],
+          seatingGrid: [],
+          departmentBreakdown: {},
         });
       }
     }
@@ -174,7 +211,7 @@ export default function RootAnalysisPage() {
       const exType = (rec.exam_type?.toUpperCase() === "SEM" ? "SEM" : "MID") as "SEM" | "MID";
       const matchKey = `${exType}|${rec.exam_date}|${rec.session}|${rec.room_number}|${rec.invigilator_faculty_id || ""}|${rec.subject_code}`;
       if (seenLiveKeys.has(matchKey)) {
-        // Enrich the matching live row with student count & roll ranges
+        // Enrich the matching live row with student count, roll ranges, and saved seating grid
         const idx = combined.findIndex((row) => {
           const rk = `${row.examType}|${row.examDate}|${row.session}|${row.roomNumber}|${row.invigilatorFacultyId}|${row.subjectCode}`;
           return rk === matchKey;
@@ -184,6 +221,8 @@ export default function RootAnalysisPage() {
             ...combined[idx],
             studentCount: rec.student_count,
             rollRanges: rec.roll_ranges || [],
+            seatingGrid: rec.seating_grid || [],
+            departmentBreakdown: rec.department_breakdown || {},
           };
         }
         continue;
@@ -208,6 +247,8 @@ export default function RootAnalysisPage() {
         examSubdivision: rec.exam_subdivision,
         resetReason: rec.reset_reason,
         rollRanges: rec.roll_ranges || [],
+        seatingGrid: rec.seating_grid || [],
+        departmentBreakdown: rec.department_breakdown || {},
       });
     }
 
@@ -333,6 +374,15 @@ export default function RootAnalysisPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleArchiveEnded()}
+            disabled={archiving || loading}
+            className="apple-btn-secondary h-9 px-3.5 rounded-2xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
+          >
+            <Archive className={`h-3.5 w-3.5 shrink-0 text-amber-700 ${archiving ? "animate-pulse" : ""}`} />
+            <span>{archiving ? "Archiving..." : "Archive Ended"}</span>
+          </button>
           <button
             type="button"
             onClick={() => void loadAll()}
@@ -613,10 +663,15 @@ export default function RootAnalysisPage() {
                         <div className="font-semibold text-slate-900">
                           {rec.subjectCode} — {rec.subjectName}
                         </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">
-                          {rec.examSubdivision}
+                        <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span>{rec.examSubdivision}</span>
+                          {rec.resetReason === "AUTO_TIME_ENDED" && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 font-semibold">
+                              Auto-Archived (Time Ended)
+                            </span>
+                          )}
                           {rec.resetReason === "AUTO_1_DAY_SEM_RESET" && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                               Auto-Archived (1-Day Reset)
                             </span>
                           )}
@@ -633,6 +688,16 @@ export default function RootAnalysisPage() {
                             ))}
                           </div>
                         )}
+                        {rec.seatingGrid.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedGridRow(rec)}
+                            className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[10.5px] font-bold hover:bg-slate-800 transition print:hidden"
+                          >
+                            <Grid3X3 className="h-3 w-3 shrink-0" />
+                            <span>View Seating Grid ({rec.seatingGrid.length} benches)</span>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -642,6 +707,143 @@ export default function RootAnalysisPage() {
           </div>
         )}
       </div>
+
+      {/* Archived Seating Grid Report Card Modal */}
+      {selectedGridRow && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs print:static print:bg-white print:p-0"
+          onClick={() => setSelectedGridRow(null)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden print:max-h-none print:max-w-none print:border-none print:shadow-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {selectedGridRow.examType === "SEM" && (
+              <style media="print">{`@page { size: A4 portrait; margin: 6mm; }`}</style>
+            )}
+            <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-slate-200 bg-slate-50 print:bg-white">
+              <div className="min-w-0">
+                <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-900 text-white uppercase">
+                  {selectedGridRow.examType} Analysis Report Card
+                </span>
+                <h2 className="text-lg font-black text-slate-900 mt-1">
+                  Room {selectedGridRow.roomNumber} ({selectedGridRow.block}) — {selectedGridRow.subjectCode}
+                </h2>
+                <p className="text-xs text-slate-600 font-mono">
+                  {selectedGridRow.examDate} · {selectedGridRow.session} ({selectedGridRow.startTime} – {selectedGridRow.endTime}) · Invigilator: <strong>{selectedGridRow.invigilatorName}</strong>
+                  {selectedGridRow.invigilatorFacultyId ? ` (${selectedGridRow.invigilatorFacultyId})` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="apple-btn-primary h-8 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedGridRow(null)}
+                  aria-label="Close seating grid"
+                  className="h-8 w-8 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:text-slate-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {Object.keys(selectedGridRow.departmentBreakdown).length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-bold text-slate-700">Branches:</span>
+                  {Object.entries(selectedGridRow.departmentBreakdown).map(([dept, cnt]) => (
+                    <span
+                      key={dept}
+                      className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono font-bold text-slate-800"
+                    >
+                      {dept}: {cnt}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {(() => {
+                const isSem = selectedGridRow.examType === "SEM";
+                const maxCol = Math.max(
+                  1,
+                  ...selectedGridRow.seatingGrid.map((b) => b.col_index || 1)
+                );
+                const maxRow = Math.max(
+                  1,
+                  ...selectedGridRow.seatingGrid.map((b) => b.row_index || 1)
+                );
+                const byCoord = new Map<string, ApiAnalysisGridBench>();
+                for (const b of selectedGridRow.seatingGrid) {
+                  byCoord.set(`${b.row_index}:${b.col_index}`, b);
+                }
+                return (
+                  <div
+                    className="grid gap-2"
+                    style={{ gridTemplateColumns: `repeat(${maxCol}, minmax(0, 1fr))` }}
+                  >
+                    {Array.from({ length: maxRow }, (_, rIdx) =>
+                      Array.from({ length: maxCol }, (_, cIdx) => {
+                        const rowNum = rIdx + 1;
+                        const colNum = cIdx + 1;
+                        const bench = byCoord.get(`${rowNum}:${colNum}`);
+                        return (
+                          <div
+                            key={`${rowNum}-${colNum}`}
+                            className="rounded-lg border border-slate-300 bg-white p-2 flex flex-col justify-between min-h-[68px]"
+                          >
+                            <div className="flex items-center justify-between text-[9px] font-mono text-slate-500 border-b border-slate-200 pb-0.5">
+                              <span className="font-bold text-slate-800">
+                                {bench ? `Bench ${bench.bench_number}` : `R${rowNum}C${colNum}`}
+                              </span>
+                              <span>R{rowNum}</span>
+                            </div>
+                            {!bench || bench.seats.length === 0 ? (
+                              <div className="text-[10px] font-mono text-slate-400 text-center py-2">
+                                Empty
+                              </div>
+                            ) : (
+                              <div className={isSem ? "grid grid-cols-1 gap-1 mt-1" : "grid grid-cols-2 gap-1 mt-1"}>
+                                {bench.seats.map((seat) => (
+                                  <div
+                                    key={seat.seat_number}
+                                    className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-center"
+                                  >
+                                    <div className="flex items-center justify-between text-[8px] font-bold text-slate-600">
+                                      <span>{isSem ? "Seat A" : seat.seat_number === 1 ? "A" : "B"}</span>
+                                      <span className="px-1 rounded bg-white border border-slate-300 text-slate-900">
+                                        {seat.department_code}
+                                      </span>
+                                    </div>
+                                    <div className="font-mono font-black text-[11px] text-slate-900 mt-0.5 truncate">
+                                      {seat.roll_number}
+                                    </div>
+                                    {hasDistinctName(seat.name, seat.roll_number) && (
+                                      <div className="text-[8.5px] text-slate-600 truncate">
+                                        {seat.name!.split(" ")[0]}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

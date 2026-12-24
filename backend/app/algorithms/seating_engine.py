@@ -636,7 +636,11 @@ class SeatingEngine:
             benches = list(benches_by_room.get(room.id, []))
 
             # Arrange benches based on configured direction
-            norm_dir = (arrangement_direction or "COLUMN_WISE").upper()
+            # SEM exams default to strict snake-column order:
+            # Col 1 (top->bottom), Col 2 (bottom->top), Col 3 (top->bottom), Col 4 (bottom->top)
+            norm_dir = (arrangement_direction or ("SNAKE_COLUMN" if is_sem else "COLUMN_WISE")).upper()
+            if is_sem and norm_dir in ("COLUMN_WISE", ""):
+                norm_dir = "SNAKE_COLUMN"
             if norm_dir == "COLUMN_WISE":
                 benches.sort(key=lambda b: (b.col_index, b.row_index))
             elif norm_dir == "ROW_WISE":
@@ -649,6 +653,87 @@ class SeatingEngine:
                 benches.sort(key=lambda b: (b.col_index, b.row_index))
             else:
                 benches.sort(key=lambda b: b.bench_number)
+
+            # For SEM mode: limit each room to at most 2 active branches at a time.
+            # Pick the 2 largest available branches first; only bring in another branch
+            # when one of the active branches is exhausted before the room is full.
+            def _remaining_count_by_dept() -> Dict[int, int]:
+                totals: Dict[int, int] = defaultdict(int)
+                for pool in branch_pools.values():
+                    if pool:
+                        totals[pool[0][0].department_id] += len(pool)
+                return totals
+
+            sem_room_depts: List[int] = []
+            if is_sem:
+                init_dept_totals = _remaining_count_by_dept()
+                sem_room_depts = [
+                    d_id
+                    for d_id, _ in sorted(
+                        init_dept_totals.items(), key=lambda kv: (-kv[1], kv[0])
+                    )[:2]
+                ]
+
+            def _pick_sem_candidate(
+                blocked_depts: Set[int],
+                prev_dept_id: Optional[int],
+            ) -> Optional[Tuple[Student, int, str]]:
+                dept_totals = _remaining_count_by_dept()
+                sem_room_depts[:] = [d for d in sem_room_depts if dept_totals.get(d, 0) > 0]
+
+                if len(sem_room_depts) < 2:
+                    for d_id, _ in sorted(dept_totals.items(), key=lambda kv: (-kv[1], kv[0])):
+                        if d_id not in sem_room_depts:
+                            sem_room_depts.append(d_id)
+                        if len(sem_room_depts) >= 2:
+                            break
+
+                def _pop_from_depts(allowed: Set[int]) -> Optional[Tuple[Student, int, str]]:
+                    candidates = [
+                        k for k, pool in branch_pools.items()
+                        if pool and pool[0][0].department_id in allowed
+                    ]
+                    if not candidates:
+                        return None
+                    return _pop_best(candidates)
+
+                # Priority 1: Room's 2 active branches with zero neighbor collision (anti-cheating first)
+                safe_pair = {d for d in sem_room_depts if d not in blocked_depts}
+                if safe_pair:
+                    if prev_dept_id is not None and len(safe_pair) > 1 and prev_dept_id in safe_pair:
+                        res = _pop_from_depts(safe_pair - {prev_dept_id})
+                        if res:
+                            return res
+                    res = _pop_from_depts(safe_pair)
+                    if res:
+                        return res
+
+                # Priority 2: Pull in the next largest remaining branch that avoids ALL adjacent neighbors
+                other_safe = [
+                    d_id for d_id, _ in sorted(dept_totals.items(), key=lambda kv: (-kv[1], kv[0]))
+                    if d_id not in sem_room_depts and d_id not in blocked_depts
+                ]
+                if other_safe:
+                    promoted = other_safe[0]
+                    if len(sem_room_depts) < 2:
+                        sem_room_depts.append(promoted)
+                    else:
+                        sem_room_depts.sort(key=lambda d: dept_totals.get(d, 0))
+                        sem_room_depts[0] = promoted
+                    res = _pop_from_depts({promoted})
+                    if res:
+                        return res
+
+                # Priority 3: Fallback only if no branch anywhere avoids a neighbor
+                if sem_room_depts:
+                    res = _pop_from_depts(set(sem_room_depts))
+                    if res:
+                        return res
+
+                return get_next_candidate(
+                    preferred_exclude_dept_ids=blocked_depts,
+                    allow_same_branch_fallback=True,
+                )
 
             room_alloc_count = 0
             effective_room_cap = min(room.capacity or (len(benches) * (1 if is_sem else 2)), len(benches) * (1 if is_sem else 2))
@@ -743,36 +828,37 @@ class SeatingEngine:
                 back_bench = grid_seated.get((r_idx + 1, c_idx))
                 # 3. Left neighbor across aisle / bench (row, col - 1)
                 left_bench = grid_seated.get((r_idx, c_idx - 1))
+                # 4. Right neighbor across aisle / bench (row, col + 1)
+                right_bench = grid_seated.get((r_idx, c_idx + 1))
 
+                sem_has_adj_violation = False
                 if bench.id in alternating_pair_cands:
                     cand1, cand2 = alternating_pair_cands[bench.id]
                 elif is_sem:
                     # ── SEMESTER EXAMINATION (SEM) POLICY ──
                     # Exactly 1 candidate per bench (Seat 01 only). Seat 02 remains strictly vacant.
-                    # Anti-cheating: Exclude departments of front, back, left, and preceding bench.
+                    # Rule 1 (Anti-cheating first): NEVER seat same branch on front, back, left, or right neighbor.
+                    # Rule 2: At most 2 active branches per room; pull another branch only when one runs out.
+                    # Rule 3: Fill in snake-column order (Col 1 top->bottom, Col 2 bottom->top, ...).
                     if pinned1:
                         cand1 = pinned1
                     else:
-                        preferred_depts: Set[int] = set()
-                        preferred_exams: Set[int] = set()
-
+                        blocked_depts: Set[int] = set()
                         if front_bench and front_bench[0]:
-                            preferred_depts.add(front_bench[0][0].department_id)
-                            preferred_exams.add(front_bench[0][1])
+                            blocked_depts.add(front_bench[0][0].department_id)
                         if back_bench and back_bench[0]:
-                            preferred_depts.add(back_bench[0][0].department_id)
-                            preferred_exams.add(back_bench[0][1])
+                            blocked_depts.add(back_bench[0][0].department_id)
                         if left_bench and left_bench[0]:
-                            preferred_depts.add(left_bench[0][0].department_id)
-                            preferred_exams.add(left_bench[0][1])
-                        if prev_bench_seat1:
-                            preferred_depts.add(prev_bench_seat1[0].department_id)
-                            preferred_exams.add(prev_bench_seat1[1])
+                            blocked_depts.add(left_bench[0][0].department_id)
+                        if right_bench and right_bench[0]:
+                            blocked_depts.add(right_bench[0][0].department_id)
 
-                        cand1 = get_next_candidate(
-                            preferred_exclude_dept_ids=preferred_depts,
-                            preferred_exclude_exam_ids=preferred_exams if len(target_exam_ids) > 1 else None
+                        cand1 = _pick_sem_candidate(
+                            blocked_depts=blocked_depts,
+                            prev_dept_id=prev_bench_seat1[0].department_id if prev_bench_seat1 else None,
                         )
+                        if cand1 and cand1[0].department_id in blocked_depts:
+                            sem_has_adj_violation = True
                     cand2 = None
                 else:
                     # ── MID EXAMINATION (MID) POLICY ──
@@ -881,7 +967,13 @@ class SeatingEngine:
                 if is_sem:
                     if cand1:
                         total_benches_verified += 1
-                        total_mixed_benches += 1
+                        if sem_has_adj_violation:
+                            d_code_v = dept_id_to_code.get(cand1[0].department_id, "GEN")
+                            warnings.append(
+                                f"Adjacent same-branch ({d_code_v}) unavoidable on Bench {bench.bench_number} in Room {room.room_number}."
+                            )
+                        else:
+                            total_mixed_benches += 1
                 else:
                     if cand1 and cand2:
                         total_benches_verified += 1
@@ -1084,7 +1176,7 @@ class SeatingEngine:
             branch_mixing_compliance_percent=compliance,
             violations_count=total_benches_verified - total_mixed_benches,
             details_by_room=room_allocation_counts,
-            arrangement_direction=arrangement_direction,
+            arrangement_direction=norm_dir,
             warnings=warnings,
             question_paper_breakdown=question_paper_breakdown
         )

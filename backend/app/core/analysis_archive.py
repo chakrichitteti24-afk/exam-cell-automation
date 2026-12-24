@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import json
+import re
 import time
 from typing import Dict, List, Optional, Tuple
 from sqlalchemy import delete, select, tuple_
@@ -9,12 +10,78 @@ from sqlalchemy.orm import Session
 from app.core.cache import invalidate_cache
 from app.models.academic import Department, Invigilator, Student
 from app.models.analysis import AnalysisReport
-from app.models.exam import Exam
-from app.models.infrastructure import Room
+from app.models.exam import Exam, ExamStudent
+from app.models.infrastructure import Bench, Room, Seat
 from app.models.seating import AttendanceRecord, InvigilatorAllocation, StudentAllocation
 
 _LAST_AUTO_CHECK_TS = 0.0
 _AUTO_CHECK_INTERVAL_SECONDS = 60.0
+_IST_TZ = timezone(timedelta(hours=5, minutes=30))
+_TIME_12H_RE = re.compile(r"(\d{1,2}):(\d{2})\s*(AM|PM)", re.IGNORECASE)
+_TIME_24H_RE = re.compile(r"(\d{1,2}):(\d{2})")
+
+
+def parse_exam_end_datetime(
+    exam_date: Optional[str],
+    end_time: Optional[str],
+    session: Optional[str] = None,
+) -> Optional[datetime]:
+    """
+    Parse an exam's (exam_date, end_time) into a timezone-aware IST datetime.
+    Supports YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY and 12h/24h times.
+    Falls back to 13:00 (FN) or 17:00 (AN) if end_time is missing/unparseable.
+    """
+    raw_date = (exam_date or "").strip()
+    if not raw_date:
+        return None
+
+    parsed_date = None
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d"):
+        try:
+            parsed_date = datetime.strptime(raw_date, fmt).date()
+            break
+        except ValueError:
+            continue
+    if parsed_date is None:
+        return None
+
+    raw_time = (end_time or "").strip()
+    hour: Optional[int] = None
+    minute: int = 0
+
+    m12 = _TIME_12H_RE.search(raw_time)
+    if m12:
+        h = int(m12.group(1))
+        minute = int(m12.group(2))
+        mer = m12.group(3).upper()
+        if mer == "PM" and h != 12:
+            h += 12
+        elif mer == "AM" and h == 12:
+            h = 0
+        hour = h
+    else:
+        m24 = _TIME_24H_RE.search(raw_time)
+        if m24:
+            h = int(m24.group(1))
+            minute = int(m24.group(2))
+            if 0 <= h <= 23 and 0 <= minute <= 59:
+                hour = h
+
+    if hour is None:
+        sess_up = (session or "").upper()
+        if "AFTERNOON" in sess_up or "(AN)" in sess_up or sess_up == "AN":
+            hour, minute = 17, 0
+        else:
+            hour, minute = 13, 0
+
+    return datetime(
+        parsed_date.year,
+        parsed_date.month,
+        parsed_date.day,
+        hour,
+        minute,
+        tzinfo=_IST_TZ,
+    )
 
 
 def snapshot_allocations_to_analysis(
@@ -24,7 +91,7 @@ def snapshot_allocations_to_analysis(
 ) -> int:
     """
     Snapshot current room-wise allocations (exam type, room, student count,
-    invigilator name, session FN/AN, timing, branches, and roll ranges)
+    invigilator name, session FN/AN, timing, branches, roll ranges, and full seating_grid)
     into the `analysis_reports` table.
     """
     stmt = (
@@ -32,8 +99,13 @@ def snapshot_allocations_to_analysis(
             StudentAllocation.exam_id,
             StudentAllocation.room_id,
             Student.roll_number,
+            Student.name.label("student_name"),
             Student.section,
             Department.code.label("dept_code"),
+            Bench.bench_number,
+            Bench.row_index,
+            Bench.col_index,
+            Seat.seat_number,
             Exam.exam_type,
             Exam.exam_subdivision,
             Exam.subject_code,
@@ -48,6 +120,8 @@ def snapshot_allocations_to_analysis(
         .select_from(StudentAllocation)
         .join(Exam, Exam.id == StudentAllocation.exam_id)
         .join(Room, Room.id == StudentAllocation.room_id)
+        .join(Bench, Bench.id == StudentAllocation.bench_id)
+        .join(Seat, Seat.id == StudentAllocation.seat_id)
         .join(Student, Student.id == StudentAllocation.student_id)
         .join(Department, Department.id == Student.department_id)
     )
@@ -84,6 +158,7 @@ def snapshot_allocations_to_analysis(
     grouped_meta: Dict[Tuple[int, int], dict] = {}
     grouped_depts: Dict[Tuple[int, int], Dict[str, int]] = defaultdict(lambda: defaultdict(int))
     grouped_rolls: Dict[Tuple[int, int], Dict[Tuple[str, str], List[str]]] = defaultdict(lambda: defaultdict(list))
+    grouped_benches: Dict[Tuple[int, int], Dict[int, dict]] = defaultdict(dict)
 
     for r in rows:
         key = (r.exam_id, r.room_id)
@@ -106,7 +181,24 @@ def snapshot_allocations_to_analysis(
             }
         grouped_depts[key][r.dept_code] += 1
         sec = (getattr(r, "section", None) or "A").strip().upper()
-        grouped_rolls[key][(r.dept_code, sec)].append((r.roll_number or "").strip())
+        roll_clean = (r.roll_number or "").strip()
+        grouped_rolls[key][(r.dept_code, sec)].append(roll_clean)
+
+        b_map = grouped_benches[key]
+        if r.bench_number not in b_map:
+            b_map[r.bench_number] = {
+                "bench_number": r.bench_number,
+                "row_index": r.row_index,
+                "col_index": r.col_index,
+                "seats": [],
+            }
+        b_map[r.bench_number]["seats"].append({
+            "seat_number": r.seat_number,
+            "roll_number": roll_clean,
+            "name": (getattr(r, "student_name", None) or "").strip(),
+            "department_code": r.dept_code,
+            "subject_code": r.subject_code,
+        })
 
     # Replace existing snapshot rows for these exact (exam_id, room_id) pairs to avoid duplicates
     target_pairs = list(grouped_meta.keys())
@@ -134,6 +226,13 @@ def snapshot_allocations_to_analysis(
                     f"{d_code}-{sec}: {r_sorted[0]} → {r_sorted[-1]} ({len(r_sorted)})"
                 )
 
+        grid_list = sorted(
+            grouped_benches[key].values(),
+            key=lambda b: (b["row_index"], b["col_index"], b["bench_number"]),
+        )
+        for bench_entry in grid_list:
+            bench_entry["seats"].sort(key=lambda s: s["seat_number"])
+
         to_insert.append(
             AnalysisReport(
                 exam_type=meta["exam_type"],
@@ -153,6 +252,7 @@ def snapshot_allocations_to_analysis(
                 invigilator_faculty_id=inv_fid,
                 department_breakdown=json.dumps(dept_counts),
                 roll_ranges=json.dumps(ranges_list),
+                seating_grid=json.dumps(grid_list),
                 reset_reason=reset_reason,
                 archived_at=now_utc,
             )
@@ -163,6 +263,76 @@ def snapshot_allocations_to_analysis(
         db.commit()
         invalidate_cache("read:analysis:")
     return len(to_insert)
+
+
+def archive_and_delete_ended_exams(
+    db: Session,
+    now_ist: Optional[datetime] = None,
+    min_allocation_age_seconds: float = 0.0,
+) -> Dict[str, int]:
+    """
+    Archive and auto-delete allocated exams whose scheduled time period (exam_date + end_time) has ended.
+    Saves each allocated room's full snapshot (date, timing, invigilator, branches, roll ranges,
+    and full seating_grid) into `analysis_reports`, then removes the live exam & its room allocations
+    so rooms are freed and active lists stay clean.
+
+    When `min_allocation_age_seconds > 0` (used by automatic background checks), only exams whose
+    allocations are at least that old are auto-deleted so freshly created test/backdated allocations
+    are never wiped immediately after creation.
+    """
+    ref_now = now_ist or datetime.now(_IST_TZ)
+    all_exams = list(db.execute(select(Exam)).scalars().all())
+    if not all_exams:
+        return {"archived_rooms_count": 0, "deleted_exams_count": 0}
+
+    alloc_time_rows = db.execute(
+        select(StudentAllocation.exam_id, StudentAllocation.allocated_at)
+    ).all()
+    latest_alloc_by_exam: Dict[int, datetime] = {}
+    for eid, alloc_dt in alloc_time_rows:
+        if alloc_dt is None:
+            continue
+        if alloc_dt.tzinfo is None:
+            alloc_dt = alloc_dt.replace(tzinfo=timezone.utc)
+        prev = latest_alloc_by_exam.get(eid)
+        if prev is None or alloc_dt > prev:
+            latest_alloc_by_exam[eid] = alloc_dt
+
+    now_utc = datetime.now(timezone.utc)
+    ended_exam_ids: List[int] = []
+    for ex in all_exams:
+        end_dt = parse_exam_end_datetime(ex.exam_date, ex.end_time, ex.session)
+        if end_dt is None or ref_now <= end_dt:
+            continue
+        if min_allocation_age_seconds > 0:
+            latest_alloc = latest_alloc_by_exam.get(ex.id)
+            if latest_alloc is None:
+                continue
+            if (now_utc - latest_alloc).total_seconds() < min_allocation_age_seconds:
+                continue
+        ended_exam_ids.append(ex.id)
+
+    if not ended_exam_ids:
+        return {"archived_rooms_count": 0, "deleted_exams_count": 0}
+
+    archived_cnt = snapshot_allocations_to_analysis(
+        db,
+        exam_ids=ended_exam_ids,
+        reset_reason="AUTO_TIME_ENDED",
+    )
+
+    db.execute(delete(AttendanceRecord).where(AttendanceRecord.exam_id.in_(ended_exam_ids)))
+    db.execute(delete(StudentAllocation).where(StudentAllocation.exam_id.in_(ended_exam_ids)))
+    db.execute(delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(ended_exam_ids)))
+    db.execute(delete(ExamStudent).where(ExamStudent.exam_id.in_(ended_exam_ids)))
+    db.execute(delete(Exam).where(Exam.id.in_(ended_exam_ids)))
+    db.commit()
+
+    invalidate_cache("read:exams:", "read:allocation:", "read:invigilators:", "read:analysis:")
+    return {
+        "archived_rooms_count": archived_cnt,
+        "deleted_exams_count": len(ended_exam_ids),
+    }
 
 
 def archive_and_reset_expired_sem_allocations(
@@ -216,14 +386,16 @@ def archive_and_reset_expired_sem_allocations(
 
 
 def maybe_auto_reset_expired_sem(db: Session) -> int:
-    """Throttled check (at most once per 60s) to auto-archive and reset >1-day-old SEM allocations."""
+    """Throttled check (at most once per 60s) to auto-archive ended exams and >1-day-old SEM allocations."""
     global _LAST_AUTO_CHECK_TS
     now = time.monotonic()
     if (now - _LAST_AUTO_CHECK_TS) < _AUTO_CHECK_INTERVAL_SECONDS:
         return 0
     _LAST_AUTO_CHECK_TS = now
     try:
-        return archive_and_reset_expired_sem_allocations(db, max_age_hours=24.0)
+        ended_res = archive_and_delete_ended_exams(db, min_allocation_age_seconds=3600.0)
+        sem_cnt = archive_and_reset_expired_sem_allocations(db, max_age_hours=24.0)
+        return ended_res["archived_rooms_count"] + sem_cnt
     except Exception:
         db.rollback()
         return 0

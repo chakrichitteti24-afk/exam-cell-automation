@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_role
 from app.core.analysis_archive import (
+    archive_and_delete_ended_exams,
     archive_and_reset_expired_sem_allocations,
     maybe_auto_reset_expired_sem,
     snapshot_allocations_to_analysis,
@@ -28,6 +29,10 @@ def _to_response(row: AnalysisReport) -> AnalysisReportResponse:
         ranges = json.loads(row.roll_ranges or "[]")
     except Exception:
         ranges = []
+    try:
+        grid = json.loads(getattr(row, "seating_grid", None) or "[]")
+    except Exception:
+        grid = []
     return AnalysisReportResponse(
         id=row.id,
         exam_type=row.exam_type,
@@ -47,6 +52,7 @@ def _to_response(row: AnalysisReport) -> AnalysisReportResponse:
         invigilator_faculty_id=row.invigilator_faculty_id,
         department_breakdown=dept_map if isinstance(dept_map, dict) else {},
         roll_ranges=ranges if isinstance(ranges, list) else [],
+        seating_grid=grid if isinstance(grid, list) else [],
         reset_reason=row.reset_reason,
         archived_at=row.archived_at,
     )
@@ -97,6 +103,25 @@ def trigger_archive_expired_sem(
     return {
         "archived_rooms_count": reset_rooms_count,
         "message": f"Archived and reset {reset_rooms_count} SEM room allocation(s).",
+    }
+
+
+@router.post("/archive-ended")
+def trigger_archive_ended_exams(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["ROOT"])),
+):
+    """
+    Archive all exams whose scheduled time period has ended (saving date, timing,
+    invigilator, and full seating grid) and auto-delete them from active schedules.
+    """
+    result = archive_and_delete_ended_exams(db)
+    return {
+        **result,
+        "message": (
+            f"Archived {result['archived_rooms_count']} room grid(s) and "
+            f"removed {result['deleted_exams_count']} ended exam(s)."
+        ),
     }
 
 

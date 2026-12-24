@@ -47,6 +47,12 @@ function formatBlockLabel(block?: string): string {
   return block.length <= 2 ? `Block ${block}` : block;
 }
 
+function hasDistinctName(name?: string, roll?: string): boolean {
+  const n = (name || "").trim();
+  const r = (roll || "").trim();
+  return Boolean(n && n.toUpperCase() !== r.toUpperCase());
+}
+
 function DoorNoticeTable({
   notice,
   emptyMessage,
@@ -80,7 +86,9 @@ function DoorNoticeTable({
                 <td className="py-2 px-3 border border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
                   {st.roll_number}
                 </td>
-                <td className="py-2 px-3 border border-slate-200">{st.name}</td>
+                <td className="py-2 px-3 border border-slate-200">
+                  {hasDistinctName(st.name, st.roll_number) ? st.name : "—"}
+                </td>
                 <td className="py-2 px-3 border border-slate-200 font-semibold text-amber-700 whitespace-nowrap">
                   {st.department}
                 </td>
@@ -132,9 +140,11 @@ function DeskSlipCards({
           <div className={`font-mono font-bold text-xs ${printStyle ? "" : "text-slate-900"}`}>
             {st.roll_number} ({st.department})
           </div>
-          <div className={`text-[11px] font-medium truncate ${printStyle ? "" : "text-slate-600"}`}>
-            {st.name}
-          </div>
+          {hasDistinctName(st.name, st.roll_number) && (
+            <div className={`text-[11px] font-medium truncate ${printStyle ? "" : "text-slate-600"}`}>
+              {st.name}
+            </div>
+          )}
           <div className={`text-[10px] font-mono ${printStyle ? "" : "text-slate-600"}`}>
             Seat {String(st.seat_number).padStart(2, "0")}
           </div>

@@ -1495,6 +1495,7 @@ function RootAllocationContent() {
                   type="button"
                   onClick={() => {
                     setExamType("SEM");
+                    setArrangementDirection("SNAKE_COLUMN");
                     if (examSubdivision !== "REGULAR" && examSubdivision !== "SUPPLEMENTARY") {
                       setExamSubdivision("REGULAR");
                     }
@@ -2878,13 +2879,15 @@ function RootAllocationContent() {
         </div>
       )}
 
-      {/* Dedicated Multi-Room Print Container (1 Complete Room per Page, Landscape A4) */}
+      {/* Dedicated Multi-Room Print Container (1 Complete Room per Page) */}
       {isPrintingAll && printAllItems.length > 0 && (
         <div id="print-all-rooms-container" className="hidden print:block space-y-0 print:m-0 print:p-0">
           {printAllItems.map(({ room, matrix, invigilator }) => (
             <div
               key={room.id}
-              className="bg-white text-slate-900 print-room-page-break"
+              className={`bg-white text-slate-900 print-room-page-break ${
+                matrix.examType === "SEM" ? "print-sem-portrait" : ""
+              }`}
             >
               <RoomSeatingGrid
                 matrix={matrix}
