@@ -2176,11 +2176,15 @@ export function BulkImportModal({
                                     <p className="text-[10px] text-slate-600 truncate" title={ex.subject_name}>
                                       {ex.subject_name}
                                     </p>
-                                    {ex.already_exists && (
+                                    {ex.already_allocated ? (
+                                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9px] font-bold">
+                                        Already Allocated{ex.allocated_students_count ? ` (${ex.allocated_students_count} seated)` : ""}
+                                      </span>
+                                    ) : ex.already_exists ? (
                                       <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-bold">
                                         Already Uploaded
                                       </span>
-                                    )}
+                                    ) : null}
                                   </td>
                                   <td className="py-2 px-2.5 whitespace-nowrap">
                                     <p className="font-mono text-slate-900">{ex.exam_date}</p>

@@ -607,11 +607,12 @@ def notify_assigned_invigilators(
     db: Session,
     exam_ids: List[int],
     source: str = "DUTY_ASSIGNMENT",
+    invigilator_ids: Optional[List[int]] = None,
 ) -> int:
     """
     Build personalized duty notifications for every invigilator assigned to the given
-    exam_ids (grouped by user so each faculty member gets their exact room, date,
-    session, and subjects), persist them, and push over SSE + Web Push.
+    exam_ids (optionally restricted to invigilator_ids so manual edits only notify
+    the affected faculty member), persist them, and push over SSE + Web Push.
     Returns the number of unique faculty users notified.
     """
     from collections import defaultdict
@@ -623,7 +624,7 @@ def notify_assigned_invigilators(
     if not exam_ids:
         return 0
 
-    rows = db.execute(
+    stmt = (
         select(
             Invigilator.user_id,
             Invigilator.name,
@@ -642,7 +643,14 @@ def notify_assigned_invigilators(
             InvigilatorAllocation.exam_id.in_(exam_ids),
             Invigilator.user_id.is_not(None),
         )
-    ).all()
+    )
+    if invigilator_ids is not None:
+        clean_inv_ids = [int(iid) for iid in invigilator_ids if iid]
+        if not clean_inv_ids:
+            return 0
+        stmt = stmt.where(InvigilatorAllocation.invigilator_id.in_(clean_inv_ids))
+
+    rows = db.execute(stmt).all()
 
     if not rows:
         return 0
@@ -706,3 +714,37 @@ def notify_assigned_invigilators(
         notified += 1
 
     return notified
+
+
+def notify_invigilator_unassigned(
+    db: Session,
+    user_id: int,
+    room_label: Optional[str] = None,
+    source: str = "DUTY_REMOVED",
+) -> bool:
+    """Notify a faculty invigilator when their assigned hall duty is placed on hold or reassigned."""
+    if not user_id:
+        return False
+    where_part = f" for {room_label}" if room_label else ""
+    title = f"Duty Updated • {room_label}" if room_label else "Duty Placed on Hold"
+    body = (
+        f"Your invigilation duty{where_part} has been removed or reassigned by the exam cell. "
+        "Open your dashboard to check your current schedule."
+    )
+    broadcast_notification(
+        db,
+        [int(user_id)],
+        {
+            "title": title,
+            "body": body,
+            "url": "/invigilator/dashboard",
+            "vibrate": [250, 100, 250],
+            "data": {
+                "type": "INVIGILATOR_DUTY_REMOVED",
+                "source": source,
+                "room": room_label or "",
+            },
+        },
+        persist=True,
+    )
+    return True

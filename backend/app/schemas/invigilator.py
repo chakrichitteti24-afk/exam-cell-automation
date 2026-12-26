@@ -78,6 +78,7 @@ class DutyAssignResult(BaseModel):
     assignments: Optional[list] = []
     shortage_count: Optional[int] = 0
     unassigned_rooms: Optional[list[str]] = []
+    notified_count: int = 0
 
 
 class InvigilatorImportedCredential(BaseModel):

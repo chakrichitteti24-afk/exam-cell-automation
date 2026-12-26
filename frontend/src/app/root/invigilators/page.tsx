@@ -422,10 +422,14 @@ export default function RootInvigilatorsPage() {
         room_id: 0,
       });
       await loadData();
+      const notifText =
+        res.notified_count && res.notified_count > 0
+          ? " • Notification sent to faculty."
+          : "";
       toast({
         variant: "success",
         title: "Duty Placed on Hold",
-        description: res.message || `${inv.name}'s duty has been placed on HOLD (Standby).`,
+        description: `${res.message || `${inv.name}'s duty has been placed on HOLD (Standby).`}${notifText}`,
       });
     } catch (err: unknown) {
       toast({
@@ -446,10 +450,14 @@ export default function RootInvigilatorsPage() {
       });
       await loadData();
       setAssignModal({ isOpen: false, invigilator: null, targetRoomId: 0 });
+      const notifText =
+        res.notified_count && res.notified_count > 0
+          ? " • Notification sent to faculty."
+          : "";
       toast({
         variant: "success",
         title: "Duty Updated",
-        description: res.message || "Invigilator duty updated successfully.",
+        description: `${res.message || "Invigilator duty updated successfully."}${notifText}`,
       });
     } catch (err: unknown) {
       toast({
@@ -489,10 +497,14 @@ export default function RootInvigilatorsPage() {
       });
       await loadData();
       setRoomAssignModal({ isOpen: false, room: null, selectedInvigId: 0 });
+      const notifText =
+        res.notified_count && res.notified_count > 0
+          ? " • Notification sent to faculty."
+          : "";
       toast({
         variant: "success",
         title: "Supervisor Updated",
-        description: res.message || "Room supervisor updated successfully.",
+        description: `${res.message || "Room supervisor updated successfully."}${notifText}`,
       });
     } catch (err: unknown) {
       toast({
@@ -541,6 +553,10 @@ export default function RootInvigilatorsPage() {
       });
       await loadData();
 
+      const notifSuffix =
+        typeof res.notified_count === "number" && res.notified_count > 0
+          ? ` • ${res.notified_count} notification(s) sent.`
+          : "";
       if (res.shortage_count && res.shortage_count > 0) {
         setShortageResult({
           count: res.shortage_count,
@@ -549,13 +565,13 @@ export default function RootInvigilatorsPage() {
         toast({
           variant: "warning",
           title: "Shortage Hold Detected",
-          description: `Assigned: ${res.assignments?.length || 0} halls. Halls on Hold: ${res.shortage_count} (${res.unassigned_rooms?.join(", ")}). Standby faculty can be assigned manually.`,
+          description: `Assigned: ${res.assignments?.length || 0} halls. Halls on Hold: ${res.shortage_count} (${res.unassigned_rooms?.join(", ")}). Standby faculty can be assigned manually.${notifSuffix}`,
         });
       } else {
         toast({
           variant: "success",
           title: "Duty Roster Assigned",
-          description: `Successfully assigned ${res.assignments ? res.assignments.length : "all"} examination halls with zero-conflict subject integrity.`,
+          description: `Successfully assigned ${res.assignments ? res.assignments.length : "all"} examination halls with zero-conflict subject integrity.${notifSuffix}`,
         });
       }
     } catch (err: unknown) {

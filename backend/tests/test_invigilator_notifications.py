@@ -207,3 +207,127 @@ def test_notifications_security_idor_auth_and_url_sanitization():
         assert n.is_read is False
     finally:
         db.close()
+
+
+def test_manual_assign_notifies_only_target_invigilator_and_hold_notifies_removal():
+    root_token = _get_token("admin@gkce.edu.in", "Admin@123")
+    db = SessionLocal()
+    try:
+        invs = db.execute(select(Invigilator).where(Invigilator.user_id.is_not(None))).scalars().all()
+        rooms = db.execute(select(Room).order_by(Room.room_number)).scalars().all()
+        assert len(invs) >= 2 and len(rooms) >= 2
+        inv1, inv2 = invs[0], invs[1]
+        room1, room2 = rooms[0], rooms[1]
+
+        ex = Exam(
+            subject_code="NT303",
+            subject_name="Manual Assign Notif Test",
+            exam_type="MID",
+            exam_date="2026-12-27",
+            start_time="10:00 AM",
+            end_time="12:00 PM",
+            session="Morning (FN)",
+            academic_year="2026-27",
+            semester=5,
+            status="SCHEDULED",
+        )
+        db.add(ex)
+        db.commit()
+        db.refresh(ex)
+
+        for row in db.execute(select(Notification)).scalars().all():
+            db.delete(row)
+        db.commit()
+
+        # Assign inv1 to room1
+        r1 = client.post(
+            "/api/v1/invigilators/assign",
+            json={"invigilator_id": inv1.id, "room_id": room1.id, "exam_id": ex.id},
+            headers=_auth(root_token),
+        )
+        assert r1.status_code == 200, r1.text
+        assert r1.json()["notified_count"] == 1
+
+        # Clear notifications, then assign inv2 to room2 -> inv1 must NOT be re-notified!
+        for row in db.execute(select(Notification)).scalars().all():
+            db.delete(row)
+        db.commit()
+
+        r2 = client.post(
+            "/api/v1/invigilators/assign",
+            json={"invigilator_id": inv2.id, "room_id": room2.id, "exam_id": ex.id},
+            headers=_auth(root_token),
+        )
+        assert r2.status_code == 200, r2.text
+        assert r2.json()["notified_count"] == 1
+
+        notifs_after_inv2 = db.execute(select(Notification)).scalars().all()
+        assert len(notifs_after_inv2) == 1
+        assert notifs_after_inv2[0].user_id == inv2.user_id
+        assert f"Room {room2.room_number}" in notifs_after_inv2[0].title
+
+        # Put inv2 on Hold -> inv2 must receive a Duty Updated/Removed notification
+        for row in db.execute(select(Notification)).scalars().all():
+            db.delete(row)
+        db.commit()
+
+        r_hold = client.post(
+            "/api/v1/invigilators/assign",
+            json={"invigilator_id": inv2.id, "room_id": 0, "exam_id": ex.id},
+            headers=_auth(root_token),
+        )
+        assert r_hold.status_code == 200, r_hold.text
+        assert r_hold.json()["notified_count"] == 1
+
+        hold_notifs = db.execute(select(Notification)).scalars().all()
+        assert len(hold_notifs) == 1
+        assert hold_notifs[0].user_id == inv2.user_id
+        assert "Duty Updated" in hold_notifs[0].title
+        assert hold_notifs[0].notification_type == "INVIGILATOR_DUTY_REMOVED"
+    finally:
+        db.close()
+
+
+def test_allocation_generate_notifies_assigned_invigilators():
+    root_token = _get_token("admin@gkce.edu.in", "Admin@123")
+    db = SessionLocal()
+    try:
+        student = db.execute(select(Student)).scalars().first()
+        room = db.execute(select(Room)).scalars().first()
+        assert student is not None and room is not None
+
+        ex = Exam(
+            subject_code="NT404",
+            subject_name="Allocation Generate Notif Test",
+            exam_type="MID",
+            exam_date="2026-12-28",
+            start_time="10:00 AM",
+            end_time="12:00 PM",
+            session="Morning (FN)",
+            academic_year="2026-27",
+            semester=student.semester,
+            status="SCHEDULED",
+        )
+        db.add(ex)
+        db.flush()
+        db.add(ExamStudent(exam_id=ex.id, student_id=student.id))
+        for row in db.execute(select(Notification)).scalars().all():
+            db.delete(row)
+        db.commit()
+
+        gen_resp = client.post(
+            "/api/v1/allocation/generate",
+            json={"exam_id": ex.id, "room_ids": [room.id], "exam_type": "MID"},
+            headers=_auth(root_token),
+        )
+        assert gen_resp.status_code == 200, gen_resp.text
+
+        invig_user_ids = {
+            u.id for u in db.execute(select(User).where(User.role == "INVIGILATOR")).scalars().all()
+        }
+        notifs = db.execute(select(Notification)).scalars().all()
+        assert len(notifs) >= 1
+        assert all(n.user_id in invig_user_ids for n in notifs)
+        assert any("NT404" in n.body for n in notifs)
+    finally:
+        db.close()

@@ -92,7 +92,6 @@ export default function InvigilatorDashboardPage() {
 
   useEffect(() => {
     if (activeTab !== "PRESENT" || !selectedDuty) {
-      setMatrix(null);
       return;
     }
 
@@ -120,28 +119,30 @@ export default function InvigilatorDashboardPage() {
       }
     }
 
-    loadMatrix();
+    void loadMatrix();
     return () => controller.abort();
   }, [activeTab, selectedDuty]);
 
+  const activeMatrix = activeTab === "PRESENT" && selectedDuty ? matrix : null;
+
   const presentCount = useMemo(() => {
-    if (!matrix) return selectedDuty?.present_count || 0;
-    return matrix.benches.reduce((acc, b) => {
+    if (!activeMatrix) return selectedDuty?.present_count || 0;
+    return activeMatrix.benches.reduce((acc, b) => {
       const s1 = b.seat1 && b.seat1.isPresent !== false ? 1 : 0;
       const s2 =
-        b.seat2 && !b.isSemSingleSeater && matrix.examType !== "SEM" && b.seat2.isPresent !== false
+        b.seat2 && !b.isSemSingleSeater && activeMatrix.examType !== "SEM" && b.seat2.isPresent !== false
           ? 1
           : 0;
       return acc + s1 + s2;
     }, 0);
-  }, [matrix, selectedDuty]);
+  }, [activeMatrix, selectedDuty]);
 
-  const totalAllocated = matrix ? matrix.allocatedCount : selectedDuty?.total_students || 0;
+  const totalAllocated = activeMatrix ? activeMatrix.allocatedCount : selectedDuty?.total_students || 0;
   const absentCount = Math.max(0, totalAllocated - presentCount);
 
   const handleUpdateAttendance = useCallback(
     async (allocId: string, isPresent: boolean) => {
-      if (!selectedDuty || !matrix) return;
+      if (!selectedDuty || !activeMatrix) return;
 
       setMatrix((prev) => toggleSeatPresence(prev, allocId, isPresent));
 
@@ -168,7 +169,7 @@ export default function InvigilatorDashboardPage() {
         }
       }
     },
-    [selectedDuty, matrix, toast]
+    [selectedDuty, activeMatrix, toast]
   );
 
   return (
@@ -368,9 +369,9 @@ export default function InvigilatorDashboardPage() {
                   <div className="p-10 text-center text-xs text-slate-500">
                     Loading Room {selectedDuty.room_number} seating layout...
                   </div>
-                ) : matrix ? (
+                ) : activeMatrix ? (
                   <RoomSeatingGrid
-                    matrix={matrix}
+                    matrix={activeMatrix}
                     onUpdateAttendance={handleUpdateAttendance}
                     interactive={true}
                   />

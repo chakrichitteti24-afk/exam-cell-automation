@@ -707,7 +707,8 @@ class SeatingEngine:
                     if d_id not in sem_room_depts
                     and d_id not in blocked_depts
                     and cnt > 0
-                    and active_remaining <= cnt + 2
+                    and len(dept_totals) == 3
+                    and active_remaining <= cnt + 1
                 ]
                 if urgent_small:
                     promoted = urgent_small[0]

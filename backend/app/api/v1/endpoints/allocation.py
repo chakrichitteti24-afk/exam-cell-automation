@@ -1,3 +1,4 @@
+import logging
 from collections import defaultdict
 from typing import Dict, List, Optional
 from pydantic import BaseModel
@@ -28,6 +29,7 @@ from app.schemas.seating import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("security")
 
 @router.post("/generate", response_model=AllocationRunSummary)
 def generate_seating_allocation(
@@ -54,7 +56,19 @@ def generate_seating_allocation(
             shuffle_students=payload.shuffle_students or False,
             room_assignments=payload.room_assignments,
         )
-        invalidate_cache("read:exams:", "read:allocation:")
+        invalidate_cache("read:exams:", "read:allocation:", "read:invigilators:")
+        target_exam_ids = list(
+            dict.fromkeys(
+                [eid for eid in (payload.exam_ids or []) if eid]
+                + ([payload.exam_id] if payload.exam_id else [])
+            )
+        )
+        if target_exam_ids:
+            from app.api.v1.endpoints.notifications import notify_assigned_invigilators
+            try:
+                notify_assigned_invigilators(db, target_exam_ids, source="SEATING_ALLOCATION")
+            except Exception as notif_err:
+                logger.warning("[NOTIFICATIONS] Failed to notify invigilators after allocation generate: %s", notif_err)
         return summary
     except ValueError as e:
         db.rollback()

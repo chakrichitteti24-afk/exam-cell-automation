@@ -1,21 +1,31 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { registerServiceWorker, subscribeToPush } from "@/lib/notifications";
 import { api, getApiBaseUrl, tokenStorage } from "@/lib/api";
-import { BellRing, X } from "lucide-react";
+import { ArrowRight, BellRing, X } from "lucide-react";
 
 const PROMPT_DISMISSED_KEY = "gkce_notif_prompt_dismissed";
 
 export default function NotificationProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [showPrompt, setShowPrompt] = useState(false);
-  const [toast, setToast] = useState<{ id?: number; title: string; body: string } | null>(null);
+  const [toast, setToast] = useState<{
+    id?: number;
+    title: string;
+    body: string;
+    url?: string;
+    extraUnread?: number;
+  } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const triggerForegroundAlert = (payload: {
     id?: number;
     title: string;
     body: string;
+    url?: string;
+    extraUnread?: number;
     vibrate?: number[];
   }) => {
     if ("vibrate" in navigator) {
@@ -25,7 +35,13 @@ export default function NotificationProvider({ children }: { children: React.Rea
         // Ignore vibration error on unsupported hardware
       }
     }
-    setToast({ id: payload.id, title: payload.title, body: payload.body });
+    setToast({
+      id: payload.id,
+      title: payload.title,
+      body: payload.body,
+      url: payload.url,
+      extraUnread: payload.extraUnread,
+    });
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
@@ -62,10 +78,13 @@ export default function NotificationProvider({ children }: { children: React.Rea
         if (cancelled) return;
         if (data.items.length > 0) {
           const newest = data.items[0];
+          const extraUnread = Math.max(0, (data.unread_count || data.items.length) - 1);
           triggerForegroundAlert({
             id: newest.id,
             title: newest.title,
             body: newest.body,
+            url: newest.url || "/invigilator/dashboard",
+            extraUnread,
           });
           window.dispatchEvent(
             new CustomEvent("gkce-notification-received", { detail: { ...newest, silentToast: true } })
@@ -251,6 +270,28 @@ export default function NotificationProvider({ children }: { children: React.Rea
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed break-words">
                   {toast.body}
                 </p>
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetUrl =
+                        toast.url && /^\/(?!\/|\\)/.test(toast.url)
+                          ? toast.url
+                          : "/invigilator/dashboard";
+                      setToast(null);
+                      router.push(targetUrl);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900 transition"
+                  >
+                    <span>View Duty</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                  {toast.extraUnread && toast.extraUnread > 0 ? (
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      +{toast.extraUnread} more in bell
+                    </span>
+                  ) : null}
+                </div>
               </div>
             </div>
             <button

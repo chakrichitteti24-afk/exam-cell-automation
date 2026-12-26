@@ -199,6 +199,8 @@ export interface ApiExamImportPreviewItem {
   roll_to?: string | null;
   roll_numbers_preview?: string[];
   already_exists?: boolean;
+  already_allocated?: boolean;
+  allocated_students_count?: number;
 }
 
 export interface ApiRoomSuggestionItem {
@@ -1175,6 +1177,7 @@ export const api = {
       assignments?: unknown[];
       shortage_count?: number;
       unassigned_rooms?: string[];
+      notified_count?: number;
     }> =>
       request<{
         message: string;
@@ -1186,6 +1189,7 @@ export const api = {
         assignments?: unknown[];
         shortage_count?: number;
         unassigned_rooms?: string[];
+        notified_count?: number;
       }>("/invigilators/assign", {
         method: "POST",
         body: JSON.stringify(data),

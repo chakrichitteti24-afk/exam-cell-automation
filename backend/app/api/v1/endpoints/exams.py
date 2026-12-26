@@ -1360,6 +1360,20 @@ def validate_exam_import_file(
         for e in pending_entries:
             code_k = (e["exam"].subject_code or "").strip().upper()
             pending_by_code.setdefault(code_k, []).append(e)
+        existing_preview_exam_ids = [
+            e["exam"].id
+            for e in pending_entries
+            if e.get("is_existing") and getattr(e["exam"], "id", None)
+        ]
+        alloc_count_by_exam_id: Dict[int, int] = {}
+        if existing_preview_exam_ids:
+            alloc_rows = db.execute(
+                select(StudentAllocation.exam_id, func.count(StudentAllocation.id))
+                .where(StudentAllocation.exam_id.in_(existing_preview_exam_ids))
+                .group_by(StudentAllocation.exam_id)
+            ).all()
+            alloc_count_by_exam_id = {int(eid): int(cnt) for eid, cnt in alloc_rows}
+
         if pending_entries and (not is_auto_entity_mode or len(pending_entries) == len(df)):
             for idx, entry in enumerate(pending_entries):
                 ex_obj = entry["exam"]
@@ -1404,6 +1418,15 @@ def validate_exam_import_file(
                     "roll_to": sorted_rolls[-1] if sorted_rolls else None,
                     "roll_numbers_preview": sorted_rolls[:3],
                     "already_exists": bool(entry.get("is_existing")),
+                    "already_allocated": bool(
+                        entry.get("is_existing")
+                        and alloc_count_by_exam_id.get(ex_obj.id, 0) > 0
+                    ),
+                    "allocated_students_count": (
+                        alloc_count_by_exam_id.get(ex_obj.id, 0)
+                        if entry.get("is_existing")
+                        else 0
+                    ),
                 })
         elif is_auto_entity_mode and not row_errors:
             # Build previews for ALL rows (mix of existing and auto-created departments).
@@ -1453,11 +1476,32 @@ def validate_exam_import_file(
                     "roll_to": sorted_rolls[-1] if sorted_rolls else None,
                     "roll_numbers_preview": sorted_rolls[:3],
                     "already_exists": bool(matched_entry and matched_entry.get("is_existing")),
+                    "already_allocated": bool(
+                        matched_entry
+                        and matched_entry.get("is_existing")
+                        and alloc_count_by_exam_id.get(matched_entry["exam"].id, 0) > 0
+                    ),
+                    "allocated_students_count": (
+                        alloc_count_by_exam_id.get(matched_entry["exam"].id, 0)
+                        if matched_entry and matched_entry.get("is_existing")
+                        else 0
+                    ),
                 })
         if exam_previews:
             total_students_enrolled = total_enrolled_sum
+            already_alloc_cnt = sum(1 for item in exam_previews if item.get("already_allocated"))
             already_cnt = sum(1 for item in exam_previews if item.get("already_exists"))
-            if already_cnt == len(exam_previews):
+            if already_alloc_cnt == len(exam_previews):
+                warnings.insert(
+                    0,
+                    f"Already uploaded — Already Allocated: All {already_alloc_cnt} examination(s) in this file already have seating allocated. You can view them directly in Seating Grid.",
+                )
+            elif already_alloc_cnt > 0:
+                warnings.insert(
+                    0,
+                    f"Already uploaded — Already Allocated: {already_alloc_cnt} of {len(exam_previews)} examination(s) in this file already have seating allocated.",
+                )
+            elif already_cnt == len(exam_previews):
                 warnings.insert(
                     0,
                     f"Already uploaded: All {already_cnt} examination(s) in this file already exist in the system. Proceeding will update & re-allocate them.",

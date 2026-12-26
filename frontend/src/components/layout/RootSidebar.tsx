@@ -10,6 +10,7 @@ import {
   UserCheck,
   DoorOpen,
   Grid3X3,
+  LayoutGrid,
   ClipboardCheck,
   FileSpreadsheet,
   BarChart3,
@@ -42,6 +43,11 @@ const NAV_SECTIONS = [
         label: "Upload & Auto-Allocate",
         href: "/root/exams?upload=1",
         icon: UploadCloud,
+      },
+      {
+        label: "Seating Grid",
+        href: "/root/seating-grid",
+        icon: LayoutGrid,
       },
       {
         label: "Reports & Print",
@@ -172,6 +178,11 @@ export function RootSidebar({
       void Promise.all([
         api.exams.list().catch(() => undefined),
         api.invigilators.list().catch(() => undefined),
+      ]);
+    } else if (cleanPath === "/root/seating-grid") {
+      void Promise.all([
+        api.exams.list().catch(() => undefined),
+        api.rooms.list().catch(() => undefined),
       ]);
     } else if (cleanPath === "/root/allocation") {
       void Promise.all([

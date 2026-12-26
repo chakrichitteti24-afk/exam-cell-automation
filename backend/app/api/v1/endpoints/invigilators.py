@@ -1,3 +1,4 @@
+import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Literal, Optional
@@ -70,6 +71,7 @@ from app.schemas.invigilator import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("security")
 
 @router.get("/", response_model=List[InvigilatorResponse])
 def list_invigilators(
@@ -455,14 +457,22 @@ def assign_invigilator_duty(
             db.add_all(allocs_to_add)
         db.commit()
 
-        # Notify every faculty invigilator assigned via auto-distribute
+        # Notify every faculty invigilator newly assigned via auto-distribute
+        notified_count = 0
         if assignments:
             from app.api.v1.endpoints.notifications import notify_assigned_invigilators
+            assigned_ids = [int(a["invigilator_id"]) for a in assignments if a.get("invigilator_id")]
             try:
-                notify_assigned_invigilators(db, target_exam_ids, source="AUTO_DISTRIBUTE")
-            except Exception:
-                pass
+                notified_count = notify_assigned_invigilators(
+                    db,
+                    target_exam_ids,
+                    source="AUTO_DISTRIBUTE",
+                    invigilator_ids=assigned_ids,
+                )
+            except Exception as notif_err:
+                logger.warning("[NOTIFICATIONS] Auto-distribute notification failed: %s", notif_err)
 
+        invalidate_cache("read:invigilators:")
         unassigned_room_numbers = [r.room_number for r in unassigned_rooms]
         shortage_count = len(unassigned_room_numbers)
 
@@ -485,7 +495,8 @@ def assign_invigilator_duty(
             status=status_str,
             assignments=assignments,
             shortage_count=shortage_count,
-            unassigned_rooms=unassigned_room_numbers
+            unassigned_rooms=unassigned_room_numbers,
+            notified_count=notified_count,
         )
 
     # 3. Case: Manual Assignment or Unassignment
@@ -495,6 +506,17 @@ def assign_invigilator_duty(
     inv = db.execute(select(Invigilator).where(Invigilator.id == payload.invigilator_id)).scalar_one_or_none()
     if not inv:
         raise HTTPException(status_code=404, detail="Invigilator not found.")
+
+    # Capture previous room(s) held by this invigilator for unassign/hold notifications
+    prev_self_rooms = db.execute(
+        select(Room.room_number, Room.block)
+        .join(InvigilatorAllocation, InvigilatorAllocation.room_id == Room.id)
+        .where(
+            InvigilatorAllocation.invigilator_id == inv.id,
+            InvigilatorAllocation.exam_id.in_(target_exam_ids),
+        )
+        .distinct()
+    ).all()
 
     # Remove prior allocations for this invigilator
     db.execute(
@@ -508,6 +530,16 @@ def assign_invigilator_duty(
     # If room_id is None, 0, or negative, treat as Unassign (Standby)
     if not payload.room_id or payload.room_id <= 0:
         db.commit()
+        invalidate_cache("read:invigilators:")
+        notified_count = 0
+        if inv.user_id and prev_self_rooms:
+            from app.api.v1.endpoints.notifications import notify_invigilator_unassigned
+            room_lbl = ", ".join(f"Room {rn}" + (f" ({bl})" if bl else "") for rn, bl in prev_self_rooms)
+            try:
+                if notify_invigilator_unassigned(db, inv.user_id, room_label=room_lbl, source="DUTY_HOLD"):
+                    notified_count = 1
+            except Exception as notif_err:
+                logger.warning("[NOTIFICATIONS] Hold/unassign notification failed: %s", notif_err)
         return DutyAssignResult(
             message=f"Duty cleared for {inv.name}. Faculty is now on Standby.",
             status="SUCCESS",
@@ -515,13 +547,31 @@ def assign_invigilator_duty(
             invigilator_name=inv.name,
             room_id=None,
             room_number=None,
-            assignments=[]
+            assignments=[],
+            notified_count=notified_count,
         )
 
     # Assign to specified room
     room = db.execute(select(Room).where(Room.id == payload.room_id)).scalar_one_or_none()
     if not room:
         raise HTTPException(status_code=404, detail="Examination hall not found.")
+
+    # Capture any other invigilator displaced from this room
+    displaced_user_ids = [
+        int(uid)
+        for uid in db.execute(
+            select(Invigilator.user_id)
+            .join(InvigilatorAllocation, InvigilatorAllocation.invigilator_id == Invigilator.id)
+            .where(
+                InvigilatorAllocation.room_id == room.id,
+                InvigilatorAllocation.exam_id.in_(target_exam_ids),
+                InvigilatorAllocation.invigilator_id != inv.id,
+                Invigilator.user_id.is_not(None),
+            )
+            .distinct()
+        ).scalars().all()
+        if uid
+    ]
 
     # Clear any previous duty assigned to this room for these exams
     db.execute(
@@ -567,13 +617,24 @@ def assign_invigilator_duty(
         db.add(alloc)
 
     db.commit()
+    invalidate_cache("read:invigilators:")
 
-    # Notify the manually assigned faculty invigilator
+    # Notify ONLY the newly assigned faculty invigilator (and any displaced supervisor)
+    notified_count = 0
+    from app.api.v1.endpoints.notifications import (
+        broadcast_notification,
+        notify_assigned_invigilators,
+        notify_invigilator_unassigned,
+    )
     if inv.user_id:
-        from app.api.v1.endpoints.notifications import notify_assigned_invigilators, broadcast_notification
         try:
-            notified = notify_assigned_invigilators(db, list(applicable_eids or target_exam_ids), source="MANUAL_ASSIGN")
-            if notified == 0:
+            notified_count = notify_assigned_invigilators(
+                db,
+                list(applicable_eids or target_exam_ids),
+                source="MANUAL_ASSIGN",
+                invigilator_ids=[inv.id],
+            )
+            if notified_count == 0:
                 broadcast_notification(db, [inv.user_id], {
                     "title": f"Hall Duty Assigned • Room {room.room_number}",
                     "body": f"You are assigned to Room {room.room_number} ({room.block}). Open your dashboard to view the seating roster.",
@@ -585,8 +646,16 @@ def assign_invigilator_duty(
                         "room_id": room.id,
                     },
                 })
-        except Exception:
-            pass
+                notified_count = 1
+        except Exception as notif_err:
+            logger.warning("[NOTIFICATIONS] Manual assign notification failed: %s", notif_err)
+
+    room_label = f"Room {room.room_number}" + (f" ({room.block})" if room.block else "")
+    for displaced_uid in displaced_user_ids:
+        try:
+            notify_invigilator_unassigned(db, displaced_uid, room_label=room_label, source="DUTY_REASSIGNED")
+        except Exception as notif_err:
+            logger.warning("[NOTIFICATIONS] Displaced supervisor notification failed: %s", notif_err)
 
     return DutyAssignResult(
         message=f"{inv.name} manually assigned to Room {room.room_number} ({room.block}).",
@@ -595,7 +664,8 @@ def assign_invigilator_duty(
         invigilator_name=inv.name,
         room_id=room.id,
         room_number=room.room_number,
-        assignments=[{"invigilator_id": inv.id, "room_id": room.id}]
+        assignments=[{"invigilator_id": inv.id, "room_id": room.id}],
+        notified_count=notified_count,
     )
 
 @router.get("/my-duties", response_model=List[DutyAssignmentResponse])
