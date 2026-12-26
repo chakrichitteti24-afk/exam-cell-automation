@@ -1,3 +1,4 @@
+import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
@@ -6,8 +7,34 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, select, func
 from app.db.session import get_db
 from app.api.deps import invalidate_auth_cache, require_role, get_current_user
-from app.core.cache import ttl_get, ttl_set
-from app.core.security import get_password_hash, generate_temp_password, validate_password_policy
+from app.core.cache import invalidate_cache, ttl_get, ttl_set
+from app.core.security import get_password_hash, validate_password_policy
+
+DEFAULT_INVIGILATOR_PASSWORD = "gkce@1234"
+_NAME_TITLE_PREFIXES = {"dr", "prof", "mr", "mrs", "ms", "smt", "sri", "shri", "miss"}
+
+
+def _name_to_email_slug(name: str, fallback_id: str) -> str:
+    """Convert a faculty name into a clean lowercase email local-part (e.g. 'Dr. Ramesh Sharma' -> 'ramesh.sharma')."""
+    cleaned = re.sub(r"[^a-zA-Z0-9\s.]", " ", (name or "").strip().lower())
+    parts = [p.strip(".") for p in re.split(r"[\s.]+", cleaned) if p.strip(".")]
+    while parts and parts[0] in _NAME_TITLE_PREFIXES and len(parts) > 1:
+        parts.pop(0)
+    slug = ".".join(parts)
+    if not slug:
+        slug = re.sub(r"[^a-zA-Z0-9]", "", (fallback_id or "faculty").lower()) or "faculty"
+    return slug
+
+
+def _build_unique_invigilator_email(name: str, fallback_id: str, taken_emails: set) -> str:
+    """Build a unique '<name>@gkce.edu.in' email address avoiding collisions."""
+    base_slug = _name_to_email_slug(name, fallback_id)
+    candidate = f"{base_slug}@gkce.edu.in"
+    suffix = 2
+    while candidate in taken_emails:
+        candidate = f"{base_slug}{suffix}@gkce.edu.in"
+        suffix += 1
+    return candidate
 from app.core.upload_utils import (
     ImportPreflightResponse,
     build_export_response,
@@ -167,13 +194,24 @@ def create_invigilator(
     Restricted to ROOT administrators.
     """
     clean_fid = payload.faculty_id.strip().upper()
-    clean_email = payload.email.strip().lower()
     clean_name = payload.name.strip()
+    raw_email = (payload.email or "").strip().lower()
 
-    if not clean_fid or not clean_name or not clean_email:
-        raise HTTPException(status_code=400, detail="Faculty ID, name, and email are required.")
-    if has_formula_prefix(clean_fid) or has_formula_prefix(clean_email):
+    if not clean_fid or not clean_name:
+        raise HTTPException(status_code=400, detail="Faculty ID and name are required.")
+    if has_formula_prefix(clean_fid) or (raw_email and has_formula_prefix(raw_email)):
         raise HTTPException(status_code=400, detail="Invalid characters in faculty ID or email.")
+
+    if raw_email:
+        clean_email = raw_email
+    else:
+        existing_slug_emails = {
+            (e or "").lower()
+            for e in db.execute(
+                select(User.email).where(func.lower(User.email).like("%@gkce.edu.in"))
+            ).scalars().all()
+        }
+        clean_email = _build_unique_invigilator_email(clean_name, clean_fid, existing_slug_emails)
 
     dept = db.execute(select(Department).where(Department.id == payload.department_id)).scalar_one_or_none()
     if not dept:
@@ -205,7 +243,7 @@ def create_invigilator(
             raise HTTPException(status_code=400, detail=pw_err)
         pwd = payload.password
     else:
-        pwd = generate_temp_password()
+        pwd = DEFAULT_INVIGILATOR_PASSWORD
         generated_temp_pw = pwd
 
     # Create User account
@@ -232,6 +270,7 @@ def create_invigilator(
     db.add(inv)
     db.commit()
     db.refresh(inv)
+    invalidate_cache("read:invigilators:")
 
     return InvigilatorResponse(
         id=inv.id,
@@ -706,6 +745,7 @@ def delete_invigilator(
     db.commit()
     if deleted_user_id:
         invalidate_auth_cache(deleted_user_id)
+    invalidate_cache("read:invigilators:")
     return {"message": f"Invigilator '{inv.name}' ({inv.faculty_id}) and all duty assignments have been permanently removed."}
 
 _INVIGILATOR_TEMPLATE_SAMPLE_ROWS = [
@@ -913,6 +953,7 @@ def _prepare_invigilator_import(
 
     for _, row in df.iterrows():
         fid_raw = clean_cell_str(row.get("faculty_id", "")).upper()
+        name_raw = clean_cell_str(row.get("name", ""))
         if fid_raw and not has_formula_prefix(fid_raw):
             fid_low = fid_raw.lower()
             if fid_low not in seen_cand_fids:
@@ -920,7 +961,7 @@ def _prepare_invigilator_import(
                 candidate_fids_lower.append(fid_low)
             em = clean_cell_str(row.get("email", "")).lower()
             if not em:
-                em = f"{fid_low}@gkce.edu.in"
+                em = f"{_name_to_email_slug(name_raw, fid_raw)}@gkce.edu.in"
             if not has_formula_prefix(em) and em not in seen_cand_emails:
                 seen_cand_emails.add(em)
                 candidate_emails_lower.append(em)
@@ -1007,7 +1048,7 @@ def _prepare_invigilator_import(
 
             em = clean_cell_str(row.get("email", "")).lower()
             if not em:
-                em = f"{f_id_lower}@gkce.edu.in"
+                em = _build_unique_invigilator_email(f_name_raw, f_id, existing_emails | seen_emails)
             if has_formula_prefix(em) or "@" not in em or " " in em:
                 skipped += 1
                 errors.append(f"Row {row_num}: Invalid email '{em}' — skipped.")
@@ -1042,7 +1083,7 @@ def _prepare_invigilator_import(
                     continue
                 temp_pw = explicit_pw
             else:
-                temp_pw = generate_temp_password(12)
+                temp_pw = DEFAULT_INVIGILATOR_PASSWORD
 
             seen_fids.add(f_id_lower)
             seen_emails.add(em)
@@ -1198,6 +1239,7 @@ def import_invigilators_from_file(
             ]
             db.add_all(inv_objs)
             db.commit()
+            invalidate_cache("read:invigilators:")
         except IntegrityError:
             db.rollback()
             raise HTTPException(

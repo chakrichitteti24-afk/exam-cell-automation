@@ -697,6 +697,29 @@ class SeatingEngine:
                         return None
                     return _pop_best(candidates)
 
+                # Priority 0 (Anti-clustering for small remaining branches):
+                # If a non-active branch would be forced to sit adjacent to itself once the active
+                # pair finishes (e.g. CSE=8, ECE=8, M.Tech=2 -> after 7+7 seated, CSE=1, ECE=1, M.Tech=2),
+                # promote that branch early while other branches are still available to separate it.
+                active_remaining = sum(dept_totals.get(d, 0) for d in sem_room_depts)
+                urgent_small = [
+                    d_id for d_id, cnt in sorted(dept_totals.items(), key=lambda kv: (-kv[1], kv[0]))
+                    if d_id not in sem_room_depts
+                    and d_id not in blocked_depts
+                    and cnt > 0
+                    and active_remaining <= cnt + 2
+                ]
+                if urgent_small:
+                    promoted = urgent_small[0]
+                    if len(sem_room_depts) < 2:
+                        sem_room_depts.append(promoted)
+                    else:
+                        sem_room_depts.sort(key=lambda d: dept_totals.get(d, 0))
+                        sem_room_depts[0] = promoted
+                    res = _pop_from_depts({promoted})
+                    if res:
+                        return res
+
                 # Priority 1: Room's 2 active branches with zero neighbor collision (anti-cheating first)
                 safe_pair = {d for d in sem_room_depts if d not in blocked_depts}
                 if safe_pair:

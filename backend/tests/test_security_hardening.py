@@ -284,7 +284,7 @@ def test_random_passwords_on_invigilator_and_bulk_imports_and_csv_sanitization()
     for sid in st_ids:
         client.delete(f"/api/v1/students/{sid}", headers=root_headers)
 
-    # 3. Bulk invigilator CSV import: returns unique random credentials, never Password@123
+    # 3. Bulk invigilator CSV import: returns credentials using institutional default password
     inv_csv = (
         "faculty_id,name,department,email\n"
         "FACIMP01,Dr. Imp One,CSE,facimp01@gkce.edu.in\n"
@@ -300,8 +300,8 @@ def test_random_passwords_on_invigilator_and_bulk_imports_and_csv_sanitization()
     assert inv_imp_json["imported_count"] == 2
     inv_creds = inv_imp_json["credentials"]
     assert len(inv_creds) == 2
-    assert inv_creds[0]["temp_password"] != "Password@123"
-    assert inv_creds[0]["temp_password"] != inv_creds[1]["temp_password"]
+    assert inv_creds[0]["temp_password"] == "gkce@1234"
+    assert inv_creds[1]["temp_password"] == "gkce@1234"
 
     db = SessionLocal()
     inv_ids = [

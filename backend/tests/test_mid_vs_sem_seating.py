@@ -651,3 +651,129 @@ def test_mid_and_sem_strict_roll_number_order_across_sections():
             db.execute(delete(Student).where(Student.id.in_(created_student_ids)))
         db.commit()
         db.close()
+
+
+def test_sem_small_branch_interleaving_zero_conflicts():
+    """
+    When 3 branches have imbalanced counts (e.g. CSE=20, ECE=20, M.TECH=2),
+    SEM mode must promote the small branch early so its students are separated
+    by other branches with zero front/back/left/right adjacent same-branch conflicts.
+    """
+    from sqlalchemy import delete
+    from app.models.exam import ExamStudent
+    from app.models.seating import InvigilatorAllocation, AttendanceRecord
+
+    db = SessionLocal()
+    created_student_ids = []
+    created_exam_ids = []
+    created_dept_id = None
+    try:
+        cse_dept = db.execute(select(Department).where(Department.code == "CSE")).scalar_one()
+        ece_dept = db.execute(select(Department).where(Department.code == "ECE")).scalar_one()
+        mtech_dept = db.execute(select(Department).where(Department.code == "MTECH")).scalar_one_or_none()
+        if not mtech_dept:
+            mtech_dept = Department(code="MTECH", name="M.Tech Test")
+            db.add(mtech_dept)
+            db.flush()
+            created_dept_id = mtech_dept.id
+
+        rooms = db.execute(select(Room).order_by(Room.block, Room.room_number)).scalars().all()[:2]
+        assert len(rooms) == 2
+
+        students = []
+        for i in range(1, 21):
+            students.append(
+                Student(
+                    roll_number=f"T3CS{i:02d}",
+                    name=f"CSE {i}",
+                    department_id=cse_dept.id,
+                    semester=5,
+                    section="A",
+                    academic_year="2026-2027",
+                    email=f"t3cs{i:02d}@gkce.edu.in",
+                )
+            )
+            students.append(
+                Student(
+                    roll_number=f"T3EC{i:02d}",
+                    name=f"ECE {i}",
+                    department_id=ece_dept.id,
+                    semester=5,
+                    section="A",
+                    academic_year="2026-2027",
+                    email=f"t3ec{i:02d}@gkce.edu.in",
+                )
+            )
+        for i in range(1, 3):
+            students.append(
+                Student(
+                    roll_number=f"T3MT{i:02d}",
+                    name=f"MTech {i}",
+                    department_id=mtech_dept.id,
+                    semester=5,
+                    section="A",
+                    academic_year="2026-2027",
+                    email=f"t3mt{i:02d}@gkce.edu.in",
+                )
+            )
+        db.add_all(students)
+        db.flush()
+        created_student_ids = [s.id for s in students]
+
+        ex_sem = Exam(
+            subject_code="T3-SEM",
+            subject_name="Three Branch SEM Test",
+            exam_type="SEM",
+            exam_subdivision="REGULAR",
+            exam_date="2026-12-29",
+            start_time="10:00 AM",
+            end_time="01:00 PM",
+            session="Morning (FN)",
+            academic_year="2026-2027",
+            semester=5,
+            status="SCHEDULED",
+        )
+        db.add(ex_sem)
+        db.flush()
+        created_exam_ids = [ex_sem.id]
+
+        db.add_all([ExamStudent(exam_id=ex_sem.id, student_id=s.id) for s in students])
+        db.commit()
+
+        engine = SeatingEngine(db)
+        summary = engine.run_allocation(
+            exam_id=ex_sem.id,
+            room_ids=[r.id for r in rooms],
+            exam_type="SEM",
+            arrangement_direction="SNAKE_COLUMN",
+            auto_assign_invigilators=False,
+        )
+        assert summary.total_students_allocated == 42
+        assert summary.rooms_utilized == 2
+        assert summary.warnings == []
+
+        for room in rooms:
+            rows = db.execute(
+                select(Bench.row_index, Bench.col_index, Student.department_id)
+                .join(StudentAllocation, StudentAllocation.bench_id == Bench.id)
+                .join(Student, Student.id == StudentAllocation.student_id)
+                .where(StudentAllocation.exam_id == ex_sem.id, StudentAllocation.room_id == room.id)
+            ).all()
+            grid = {(r, c): d for r, c, d in rows}
+            for (r, c), dept_id in grid.items():
+                for dr, dc in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
+                    nb_dept = grid.get((r + dr, c + dc))
+                    assert nb_dept != dept_id, f"Adjacent conflict in Room {room.room_number} at ({r},{c})"
+    finally:
+        if created_exam_ids:
+            db.execute(delete(AttendanceRecord).where(AttendanceRecord.exam_id.in_(created_exam_ids)))
+            db.execute(delete(InvigilatorAllocation).where(InvigilatorAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(StudentAllocation).where(StudentAllocation.exam_id.in_(created_exam_ids)))
+            db.execute(delete(ExamStudent).where(ExamStudent.exam_id.in_(created_exam_ids)))
+            db.execute(delete(Exam).where(Exam.id.in_(created_exam_ids)))
+        if created_student_ids:
+            db.execute(delete(Student).where(Student.id.in_(created_student_ids)))
+        if created_dept_id is not None:
+            db.execute(delete(Department).where(Department.id == created_dept_id))
+        db.commit()
+        db.close()

@@ -211,7 +211,7 @@ def test_invigilator_multi_format_import_templates_and_xlsx_exports():
 
         creds = {c["faculty_id"]: c for c in summary["credentials"]}
         assert creds["FAC9001"]["temp_password"] == "Invig@2026!"
-        assert len(creds["FAC9002"]["temp_password"]) == 12
+        assert creds["FAC9002"]["temp_password"] == "gkce@1234"
 
         # Both can log in
         inv_token = _login("FAC9001", "Invig@2026!")

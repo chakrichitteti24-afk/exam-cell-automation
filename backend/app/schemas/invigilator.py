@@ -13,6 +13,7 @@ class InvigilatorBase(BaseModel):
 
 
 class InvigilatorCreate(InvigilatorBase):
+    email: Optional[str] = Field("", max_length=255)
     password: Optional[str] = Field(None, max_length=72)
 
 

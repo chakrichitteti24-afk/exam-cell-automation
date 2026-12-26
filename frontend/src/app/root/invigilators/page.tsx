@@ -128,7 +128,7 @@ const INVIGILATOR_IMPORT_ATTRIBUTES: ImportAttributeSpec[] = [
     label: "Email Address",
     required: false,
     uniqueInFile: true,
-    hint: "Auto-generated as <faculty_id>@gkce.edu.in if omitted.",
+    hint: "Auto-generated as <name>@gkce.edu.in if omitted.",
     aliases: ["email", "email_id", "emailid", "email_address", "faculty_email", "mail"],
     validateCell: validateOptionalEmail,
   },
@@ -143,7 +143,7 @@ const INVIGILATOR_IMPORT_ATTRIBUTES: ImportAttributeSpec[] = [
     key: "password",
     label: "Password",
     required: false,
-    hint: "Auto-generated if omitted (min 8 chars if provided).",
+    hint: "Defaults to gkce@1234 if omitted (min 8 chars if provided).",
     aliases: [
       "password",
       "temp_password",
@@ -345,7 +345,7 @@ export default function RootInvigilatorsPage() {
         name: newInv.name.trim(),
         department_id: deptId,
         designation: newInv.designation,
-        email: newInv.email.trim() || `${newInv.facultyId.trim().toLowerCase()}@gkce.edu.in`,
+        email: newInv.email.trim(),
         phone: newInv.phone.trim() || "+91 98765 43210",
         ...(newInv.password.trim() ? { password: newInv.password } : {}),
       });
@@ -1104,11 +1104,22 @@ export default function RootInvigilatorsPage() {
                       }
                       className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs font-medium"
                     >
-                      <option value="CSE">CSE</option>
-                      <option value="ECE">ECE</option>
-                      <option value="EEE">EEE</option>
-                      <option value="MECH">MECH</option>
-                      <option value="CIVIL">CIVIL</option>
+                      {departments.length > 0 ? (
+                        departments.map((d) => (
+                          <option key={d.id} value={d.code}>
+                            {d.code}
+                          </option>
+                        ))
+                      ) : (
+                        <>
+                          <option value="CSE">CSE</option>
+                          <option value="ECE">ECE</option>
+                          <option value="EEE">EEE</option>
+                          <option value="MECH">MECH</option>
+                          <option value="CIVIL">CIVIL</option>
+                          <option value="MBA">MBA</option>
+                        </>
+                      )}
                     </select>
                   </div>
                 </div>
@@ -1138,10 +1149,10 @@ export default function RootInvigilatorsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1.5">Email Address</label>
+                  <label className="block font-semibold text-slate-600 mb-1.5">Email Address (Optional)</label>
                   <input
                     type="email"
-                    placeholder="e.g. s.patel@gkce.edu.in"
+                    placeholder="Auto-generated as <name>@gkce.edu.in if blank"
                     value={newInv.email}
                     onChange={(e) => setNewInv({ ...newInv, email: e.target.value })}
                     className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
@@ -1149,11 +1160,11 @@ export default function RootInvigilatorsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1.5">Temporary Password (Optional)</label>
+                  <label className="block font-semibold text-slate-600 mb-1.5">Password (Optional)</label>
                   <input
                     type="password"
                     autoComplete="new-password"
-                    placeholder="Enter initial password (or leave blank if auto-generated)"
+                    placeholder="Defaults to gkce@1234 if left blank"
                     value={newInv.password}
                     onChange={(e) => setNewInv({ ...newInv, password: e.target.value })}
                     className="w-full h-10 px-3 rounded-2xl border border-slate-200 bg-white focus:ring-2 focus:ring-[#D4B483]/20 focus:border-[#D4B483] focus:outline-none transition shadow-2xs"
@@ -1472,7 +1483,7 @@ export default function RootInvigilatorsPage() {
         title="Bulk Import Faculty Invigilators"
         entityLabel="faculty invigilators"
         columnsText="faculty_id, name, subjects_handled, department, designation, email, phone, password"
-        requiredHint="Required: faculty_id, name, and subjects_handled (or subject_handling / subject_handling_name). Email auto-generates if omitted; optional password (>= 8 chars) is securely auto-generated if blank."
+        requiredHint="Required: faculty_id, name, and subjects_handled. Email auto-generates as <name>@gkce.edu.in if blank; password defaults to gkce@1234 if blank."
         attributes={INVIGILATOR_IMPORT_ATTRIBUTES}
         jsonWrapperKeys={INVIGILATOR_JSON_WRAPPER_KEYS}
         onPreflight={(file) => api.invigilators.validateImportFile(file, { requireSubjects: true })}
